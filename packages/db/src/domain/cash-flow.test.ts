@@ -369,7 +369,21 @@ describe("projectCashFlow from the snapshot date", () => {
 });
 
 describe("suggestTransfers", () => {
-  it("moves the shortfall from a bank with enough surplus, the day before the balance drops", () => {
+  const suggestionFor = (
+    destination: string,
+    deadline: string,
+    shortfall: number,
+    transfers: [string, number][],
+    uncovered = 0,
+  ) => ({
+    destination: account(destination),
+    deadline,
+    shortfall,
+    transfers: transfers.map(([source, amount]) => ({ source: account(source), amount })),
+    uncovered,
+  });
+
+  it("moves the shortfall from a bank with spare money, the day before the balance drops", () => {
     const projection = projectCashFlow(
       december([bank("a", 488_600, { floor: 100_000 }), bank("b", 631_400, { floor: 100_000 })], {
         cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400)],
@@ -377,11 +391,11 @@ describe("suggestTransfers", () => {
     );
 
     expect(suggestTransfers(projection)).toEqual([
-      { source: account("b"), destination: account("a"), amount: 51_800, deadline: "2026-12-09" },
+      suggestionFor("a", "2026-12-09", 51_800, [["b", 51_800]]),
     ]);
   });
 
-  it("prefers the donor with the largest surplus", () => {
+  it("takes from the bank with the most spare money first", () => {
     const projection = projectCashFlow(
       december([
         bank("a", 50_000, { floor: 100_000 }),
@@ -391,20 +405,63 @@ describe("suggestTransfers", () => {
     );
 
     expect(suggestTransfers(projection)).toEqual([
-      { source: account("c"), destination: account("a"), amount: 50_000, deadline: "2026-12-01" },
+      suggestionFor("a", "2026-12-01", 50_000, [["c", 50_000]]),
     ]);
   });
 
-  it("suggests nothing when no single bank covers the shortfall", () => {
+  it("splits a shortfall across banks when no single bank can cover it", () => {
     const projection = projectCashFlow(
       december([
-        bank("a", 50_000, { floor: 100_000 }),
+        bank("a", 150_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-10", amount: -100_000 }] }),
         bank("b", 130_000, { floor: 100_000 }),
         bank("c", 130_000, { floor: 100_000 }),
       ]),
     );
 
-    expect(suggestTransfers(projection)).toEqual([]);
+    expect(suggestTransfers(projection)).toEqual([
+      suggestionFor("a", "2026-12-09", 50_000, [
+        ["b", 30_000],
+        ["c", 20_000],
+      ]),
+    ]);
+  });
+
+  it("covers a later bank after the earlier one took from the bank with the most spare money", () => {
+    const projection = projectCashFlow(
+      december([
+        bank("a", 110_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -20_000 }] }),
+        bank("b", 150_000, { floor: 100_000, manual: [{ id: 2, date: "2026-12-20", amount: -100_000 }] }),
+        bank("x", 155_000, { floor: 100_000 }),
+        bank("y", 112_000, { floor: 100_000 }),
+      ]),
+    );
+
+    expect(suggestTransfers(projection)).toEqual([
+      suggestionFor("a", "2026-12-04", 10_000, [["x", 10_000]]),
+      suggestionFor("b", "2026-12-19", 50_000, [
+        ["x", 45_000],
+        ["y", 5_000],
+      ]),
+    ]);
+  });
+
+  it("covers both banks when the larger donor alone would cover only the first", () => {
+    const projection = projectCashFlow(
+      december([
+        bank("big", 100_000),
+        bank("small", 60_000),
+        bank("early", 150_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -100_000 }] }),
+        bank("late", 100_000, { floor: 100_000, manual: [{ id: 2, date: "2026-12-20", amount: -90_000 }] }),
+      ]),
+    );
+
+    expect(suggestTransfers(projection)).toEqual([
+      suggestionFor("early", "2026-12-04", 50_000, [["big", 50_000]]),
+      suggestionFor("late", "2026-12-19", 90_000, [
+        ["small", 60_000],
+        ["big", 30_000],
+      ]),
+    ]);
   });
 
   it("sets the deadline before the first day below the floor, not the lowest day", () => {
@@ -422,11 +479,11 @@ describe("suggestTransfers", () => {
     );
 
     expect(suggestTransfers(projection)).toEqual([
-      { source: account("b"), destination: account("a"), amount: 50_000, deadline: "2026-12-09" },
+      suggestionFor("a", "2026-12-09", 50_000, [["b", 50_000]]),
     ]);
   });
 
-  it("does not spend one donor's surplus twice", () => {
+  it("reports what the spare money cannot cover and keeps every donor at its floor", () => {
     const projection = projectCashFlow(
       december([
         bank("a", 50_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -10_000 }] }),
@@ -436,7 +493,8 @@ describe("suggestTransfers", () => {
     );
 
     expect(suggestTransfers(projection)).toEqual([
-      { source: account("c"), destination: account("a"), amount: 60_000, deadline: "2026-12-01" },
+      suggestionFor("a", "2026-12-01", 60_000, [["c", 60_000]]),
+      suggestionFor("b", "2026-12-01", 40_000, [["c", 10_000]], 30_000),
     ]);
   });
 });

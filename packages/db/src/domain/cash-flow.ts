@@ -87,11 +87,14 @@ export type CashFlowProjection = {
   unmappedCards: UnmappedCard[];
 };
 
+// One per bank that falls below its floor. The transfers plus uncovered
+// add up to the shortfall.
 export type TransferSuggestion = {
-  source: AccountSummary;
   destination: AccountSummary;
-  amount: Yen;
   deadline: IsoDate;
+  shortfall: Yen;
+  transfers: { source: AccountSummary; amount: Yen }[];
+  uncovered: Yen;
 };
 
 // Projects each bank and the total of all banks over [from, to]. A bank's
@@ -185,16 +188,18 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   };
 }
 
-// For each bank whose balance falls below its floor, finds one other bank
-// whose lowest balance stays above its own floor by at least the shortfall,
-// preferring the largest surplus. The deadline is the day before the balance
-// first falls below the floor, or the bank's effectiveFrom if that is later.
-// A donor's surplus shrinks by each transfer it is asked for. A bank that no
-// single donor can cover gets no suggestion.
+// Covers each bank that falls below its floor, earliest deadline first, from
+// the spare money of the other banks: how far each one's lowest balance stays
+// above its own floor. A shortfall takes from the bank with the most spare
+// money first and splits across banks when one is not enough. Each transfer
+// spends that much of the donor's spare money, so no donor falls below its
+// floor. What no donor can cover is uncovered. The deadline is the day before
+// the balance first falls below the floor, or the bank's effectiveFrom if
+// that is later.
 export function suggestTransfers(projection: CashFlowProjection): TransferSuggestion[] {
   const donors = projection.banks.map((bank) => ({
     account: bank.account,
-    surplus: bank.minBalance - bank.floor,
+    spare: Math.max(bank.minBalance - bank.floor, 0),
   }));
   const shortBanks = projection.banks
     .flatMap((bank) =>
@@ -213,26 +218,26 @@ export function suggestTransfers(projection: CashFlowProjection): TransferSugges
         compare(a.deadline, b.deadline) || compare(a.account.externalId, b.account.externalId),
     );
 
-  const suggestions: TransferSuggestion[] = [];
-  for (const { account, shortfall, deadline } of shortBanks) {
-    const [donor] = donors
-      .filter(
-        (candidate) =>
-          candidate.account.externalId !== account.externalId && candidate.surplus >= shortfall,
-      )
-      .toSorted(
-        (a, b) => b.surplus - a.surplus || compare(a.account.externalId, b.account.externalId),
-      );
-    if (!donor) continue;
-    donor.surplus -= shortfall;
-    suggestions.push({
-      source: donor.account,
+  return shortBanks.map(({ account, shortfall, deadline }) => {
+    let uncovered = shortfall;
+    const transfers: TransferSuggestion["transfers"] = [];
+    for (const donor of donors.toSorted(
+      (a, b) => b.spare - a.spare || compare(a.account.externalId, b.account.externalId),
+    )) {
+      if (uncovered === 0 || donor.spare === 0) break;
+      const amount = Math.min(donor.spare, uncovered);
+      donor.spare -= amount;
+      uncovered -= amount;
+      transfers.push({ source: donor.account, amount: v.parse(yenSchema, amount) });
+    }
+    return {
       destination: account,
-      amount: v.parse(yenSchema, shortfall),
       deadline,
-    });
-  }
-  return suggestions;
+      shortfall: v.parse(yenSchema, shortfall),
+      transfers,
+      uncovered: v.parse(yenSchema, uncovered),
+    };
+  });
 }
 
 function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): ScheduledFlow[] {

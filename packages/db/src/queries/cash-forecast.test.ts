@@ -123,10 +123,13 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
   expect(forecast.total).toMatchObject({ startBalance: 1_120_000, floor: 300_000, floorBreachDate: null });
   expect(forecast.suggestions).toEqual([
     {
-      source: { externalId: "savings", name: "Savings", institution: "Other Bank" },
       destination: { externalId: "bank", name: "Main", institution: "Test Bank" },
-      amount: 51_800,
       deadline: "2026-12-09",
+      shortfall: 51_800,
+      transfers: [
+        { source: { externalId: "savings", name: "Savings", institution: "Other Bank" }, amount: 51_800 },
+      ],
+      uncovered: 0,
     },
   ]);
 });

@@ -259,7 +259,12 @@ describe("cash forecast", () => {
     const forecast = await response.json<{
       banks: { account: { externalId: string }; minBalance: number; minDate: string; floorBreachDate: string | null }[];
       unmappedCards: { card: { externalId: string }; withdrawals: unknown[] }[];
-      suggestions: { source: { externalId: string }; destination: { externalId: string }; amount: number; deadline: string }[];
+      suggestions: {
+        destination: { externalId: string };
+        deadline: string;
+        transfers: { source: { externalId: string }; amount: number }[];
+        uncovered: number;
+      }[];
     }>();
     expect(
       forecast.banks.map(({ account, minBalance, minDate, floorBreachDate }) => ({
@@ -279,13 +284,15 @@ describe("cash forecast", () => {
       },
     ]);
     expect(
-      forecast.suggestions.map(({ source, destination, amount, deadline }) => ({
-        from: source.externalId,
+      forecast.suggestions.map(({ destination, deadline, transfers, uncovered }) => ({
         to: destination.externalId,
-        amount,
         deadline,
+        transfers: transfers.map(({ source, amount }) => ({ from: source.externalId, amount })),
+        uncovered,
       })),
-    ).toEqual([{ from: "bank-b", to: "bank-a", amount: 51_800, deadline: "2026-12-09" }]);
+    ).toEqual([
+      { to: "bank-a", deadline: "2026-12-09", transfers: [{ from: "bank-b", amount: 51_800 }], uncovered: 0 },
+    ]);
   });
 
   it("counts a statement once after its withdrawal date moves past the old date", async () => {
