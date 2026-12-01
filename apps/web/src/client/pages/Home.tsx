@@ -121,11 +121,11 @@ function CashView({
       render={<section aria-label="現金" />}
       className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 md:p-6"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
         <CardTitle>現金</CardTitle>
         <Tabs.List
           aria-label="口座"
-          className="flex min-w-0 gap-0.5 overflow-x-auto rounded-[10px] bg-track p-[3px]"
+          className="flex max-w-full min-w-0 gap-0.5 overflow-x-auto rounded-[10px] bg-track p-[3px]"
         >
           {tabs.map((tab) => (
             <Tabs.Tab

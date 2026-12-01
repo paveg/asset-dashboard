@@ -12,7 +12,7 @@ export function Shell({ current, children }: { current: Route; children: ReactNo
   return (
     <div className="min-h-dvh">
       <div className="mx-auto flex max-w-[1120px] flex-col gap-4 px-4 pt-4 pb-28 md:gap-6 md:px-6 md:pt-6 md:pb-14">
-        <header className="flex items-center justify-between gap-4">
+        <header className="flex items-center justify-between gap-4 md:grid md:grid-cols-[1fr_auto_1fr]">
           <div className="flex items-center gap-2.5">
             <div aria-hidden className="size-[22px] rounded-md bg-accent" />
             <span className="text-[15px] font-bold">asset-dashboard</span>
@@ -97,7 +97,7 @@ function AsOf() {
   return (
     <Tip
       content={`${range} 時点の残高`}
-      className="num flex items-center gap-1.5 text-xs text-muted"
+      className="num flex items-center gap-1.5 text-xs text-muted md:col-start-3 md:justify-self-end"
     >
       <RefreshCw size={14} strokeWidth={1.75} aria-hidden />
       {formatDay(date)}
