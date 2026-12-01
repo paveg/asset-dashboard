@@ -27,7 +27,7 @@ const wellFormed = {
     { holdingExternalId: "fund", date: "2026-11-30", value: 110_000, cost: 100_000, dailyChange: null },
   ],
   cardWithdrawals: [
-    { cardAccountExternalId: "card", date: "2026-12-10", amount: 50_000, confirmed: false },
+    { cardAccountExternalId: "card", statementMonth: "2026-11", date: "2026-12-10", amount: 50_000, confirmed: false },
   ],
 };
 
@@ -56,9 +56,10 @@ describe("scrapeResultSchema", () => {
       "a holding snapshot of a holding missing from the result",
       { ...wellFormed, holdingSnapshots: [{ ...wellFormed.holdingSnapshots[0], holdingExternalId: "missing" }] },
     ],
-    ["a card withdrawal on a bank account", withWithdrawal({ cardAccountExternalId: "bank", date: "2026-12-11" })],
-    ["a negative card withdrawal", withWithdrawal({ amount: -1, date: "2026-12-11" })],
-    ["two withdrawals of one card on one date", withWithdrawal({ amount: 1 })],
+    ["a card withdrawal on a bank account", withWithdrawal({ cardAccountExternalId: "bank", statementMonth: "2026-10" })],
+    ["a negative card withdrawal", withWithdrawal({ amount: -1, statementMonth: "2026-10" })],
+    ["a card withdrawal without a statement month", withWithdrawal({ statementMonth: "2026-13" })],
+    ["two withdrawals of one card statement", withWithdrawal({ amount: 1, date: "2026-12-11" })],
     ["a fetchedAt offset without minutes", { ...wellFormed, fetchedAt: "2026-12-01T00:00:00+09" }],
     ["a fetchedAt on a date that does not exist", { ...wellFormed, fetchedAt: "2026-02-31T00:00:00Z" }],
   ])("rejects %s", (_, input) => {

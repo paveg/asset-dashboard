@@ -32,8 +32,8 @@ async function seed() {
         { accountExternalId: "securities", date: "2026-11-30", category: "投資信託", amount: 800_000 },
       ],
       cardWithdrawals: [
-        { date: "2026-11-10", amount: 1_000 },
-        { date: "2026-12-10", amount: 440_400, confirmed: false },
+        { statementMonth: "2026-10", date: "2026-11-10", amount: 1_000 },
+        { statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false },
       ],
     }),
   );
@@ -74,7 +74,7 @@ it("projects each bank from its latest snapshot with no settlement yet", async (
   expect(forecast.unmappedCards).toEqual([
     {
       card: { externalId: "card", name: "Card", institution: "Test Card" },
-      withdrawals: [{ date: "2026-12-10", amount: 440_400, confirmed: false }],
+      withdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false }],
     },
   ]);
   expect(forecast.total.startBalance).toBe(488_600);
@@ -88,7 +88,7 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
       snapshots: [
         { accountExternalId: "savings", date: "2026-11-30", category: "預金・現金", amount: 631_400 },
       ],
-      cardWithdrawals: [{ date: "2026-12-10", amount: 440_400, confirmed: false }],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false }],
     }),
   );
   await setCardSettlement(db, "card", { bankExternalId: "bank" });

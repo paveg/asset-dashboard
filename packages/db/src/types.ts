@@ -87,11 +87,13 @@ export const scrapeResultSchema = v.pipe(
         dailyChange: v.nullable(yenSchema),
       }),
     ),
-    // The full schedule for every card in accounts: saving it replaces the
-    // card's withdrawals dated on or after fetchedAt's date in JST.
+    // One entry per billing statement. For every card in accounts, the
+    // result lists each statement withdrawn on or after fetchedAt's date in
+    // JST, so a stored statement in that range that is missing here is gone.
     cardWithdrawals: v.array(
       v.object({
         cardAccountExternalId: nonEmpty,
+        statementMonth: yearMonthSchema,
         date: isoDateSchema,
         amount: v.pipe(
           yenSchema,
@@ -124,16 +126,16 @@ export const scrapeResultSchema = v.pipe(
       }
     }
 
-    const withdrawals = new Set<string>();
-    for (const { cardAccountExternalId, date } of result.cardWithdrawals) {
+    const statements = new Set<string>();
+    for (const { cardAccountExternalId, statementMonth } of result.cardWithdrawals) {
       if (accountTypes.get(cardAccountExternalId) !== "card") {
         addIssue({ message: `card withdrawal account ${cardAccountExternalId} is not a card` });
       }
-      const key = `${cardAccountExternalId} ${date}`;
-      if (withdrawals.has(key)) {
-        addIssue({ message: `duplicate card withdrawal ${key}` });
+      const key = `${cardAccountExternalId} ${statementMonth}`;
+      if (statements.has(key)) {
+        addIssue({ message: `duplicate card statement ${key}` });
       }
-      withdrawals.add(key);
+      statements.add(key);
     }
   }),
 );

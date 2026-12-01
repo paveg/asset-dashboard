@@ -25,6 +25,11 @@ async function readAllRows() {
   };
 }
 
+async function withdrawalRows() {
+  const rows = await db.select().from(cardWithdrawals);
+  return rows.map(({ cardAccountId: _card, ...row }) => row);
+}
+
 async function withdrawalDates() {
   const rows = await db.select().from(cardWithdrawals).orderBy(cardWithdrawals.date);
   return rows.map(({ date, amount }) => ({ date, amount }));
@@ -51,8 +56,8 @@ const result = scrapeResult({
     { holdingExternalId: "stock", date, value: 50_000, cost: 60_000 },
   ]),
   cardWithdrawals: [
-    { date: "2026-11-10", amount: 80_000 },
-    { date: "2026-12-10", amount: 90_000, confirmed: false },
+    { statementMonth: "2026-10", date: "2026-11-10", amount: 80_000 },
+    { statementMonth: "2026-11", date: "2026-12-10", amount: 90_000, confirmed: false },
   ],
 });
 
@@ -95,7 +100,7 @@ it("replaces a card's upcoming withdrawals and keeps its past ones", async () =>
     db,
     scrapeResult({
       fetchedAt: "2026-12-02T00:00:00Z",
-      cardWithdrawals: [{ date: "2026-12-11", amount: 95_000 }],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-11", amount: 95_000 }],
     }),
   );
 
@@ -110,8 +115,8 @@ it("starts the replaced schedule at fetchedAt's date in JST", async () => {
     db,
     scrapeResult({
       cardWithdrawals: [
-        { date: "2026-12-09", amount: 10_000 },
-        { date: "2026-12-10", amount: 20_000 },
+        { statementMonth: "2026-10", date: "2026-12-09", amount: 10_000 },
+        { statementMonth: "2026-11", date: "2026-12-10", amount: 20_000 },
       ],
     }),
   );
@@ -119,6 +124,39 @@ it("starts the replaced schedule at fetchedAt's date in JST", async () => {
 
   expect(await withdrawalDates()).toEqual([{ date: "2026-12-09", amount: 10_000 }]);
 });
+
+it.each([
+  {
+    statementMonth: "2026-10",
+    first: { fetchedAt: "2026-11-25T00:00:00Z", date: "2026-11-27" },
+    second: { fetchedAt: "2026-12-01T00:00:00Z", date: "2026-11-30" },
+  },
+  {
+    statementMonth: "2026-11",
+    first: { fetchedAt: "2026-12-05T00:00:00Z", date: "2026-12-27" },
+    second: { fetchedAt: "2026-12-28T00:00:00Z", date: "2026-12-28" },
+  },
+])(
+  "keeps one row for a statement whose date moves from $first.date to $second.date after the old date passes",
+  async ({ statementMonth, first, second }) => {
+    for (const [scrape, confirmed] of [
+      [first, false],
+      [second, true],
+    ] as const) {
+      await saveScrapeResult(
+        db,
+        scrapeResult({
+          fetchedAt: scrape.fetchedAt,
+          cardWithdrawals: [{ statementMonth, date: scrape.date, amount: 80_000, confirmed }],
+        }),
+      );
+    }
+
+    expect(await withdrawalRows()).toEqual([
+      { statementMonth, date: second.date, amount: 80_000, confirmed: true },
+    ]);
+  },
+);
 
 it("keeps the withdrawals of a card the result does not include", async () => {
   await saveScrapeResult(db, result);

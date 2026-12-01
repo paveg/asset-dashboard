@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as v from "valibot";
-import { isoDateSchema, yenSchema } from "../types.ts";
+import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
 import {
   projectCashFlow,
   suggestTransfers,
@@ -11,6 +11,7 @@ import {
 
 const yen = (amount: number) => v.parse(yenSchema, amount);
 const day = (date: string) => v.parse(isoDateSchema, date);
+const month = (value: string) => v.parse(yearMonthSchema, value);
 const account = (externalId: string) => ({ externalId, name: externalId, institution: "Test" });
 
 function bank(
@@ -54,7 +55,14 @@ function withdrawal(
   amount: number,
   confirmed = true,
 ): CardWithdrawal {
-  return { card: account(card), settlementBankExternalId, date: day(date), amount: yen(amount), confirmed };
+  return {
+    card: account(card),
+    settlementBankExternalId,
+    statementMonth: month(date.slice(0, 7)),
+    date: day(date),
+    amount: yen(amount),
+    confirmed,
+  };
 }
 
 function december(
@@ -93,6 +101,7 @@ describe("projectCashFlow", () => {
           {
             kind: "card_withdrawal",
             card: account("card"),
+            statementMonth: "2026-12",
             confirmed: false,
             date: "2026-12-10",
             accountExternalId: "a",
@@ -207,8 +216,8 @@ describe("projectCashFlow", () => {
       {
         card: account("orphan"),
         withdrawals: [
-          { date: "2026-12-10", amount: 20_000, confirmed: true },
-          { date: "2026-12-27", amount: 30_000, confirmed: false },
+          { statementMonth: "2026-12", date: "2026-12-10", amount: 20_000, confirmed: true },
+          { statementMonth: "2026-12", date: "2026-12-27", amount: 30_000, confirmed: false },
         ],
       },
     ]);

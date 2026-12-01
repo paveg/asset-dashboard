@@ -235,8 +235,8 @@ const householdScrape = {
     { holdingExternalId: "us", date: "2026-11-30", value: 400_000, cost: 320_000, dailyChange: -1_000 },
   ],
   cardWithdrawals: [
-    { cardAccountExternalId: "card-main", date: "2026-12-10", amount: 440_400, confirmed: true },
-    { cardAccountExternalId: "card-sub", date: "2026-12-27", amount: 38_500, confirmed: false },
+    { cardAccountExternalId: "card-main", statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: true },
+    { cardAccountExternalId: "card-sub", statementMonth: "2026-11", date: "2026-12-27", amount: 38_500, confirmed: false },
   ],
 };
 
@@ -275,7 +275,7 @@ describe("cash forecast", () => {
     expect(forecast.unmappedCards).toEqual([
       {
         card: { externalId: "card-sub", name: "サブカード", institution: "Bカード" },
-        withdrawals: [{ date: "2026-12-27", amount: 38_500, confirmed: false }],
+        withdrawals: [{ statementMonth: "2026-11", date: "2026-12-27", amount: 38_500, confirmed: false }],
       },
     ]);
     expect(
@@ -286,6 +286,39 @@ describe("cash forecast", () => {
         deadline,
       })),
     ).toEqual([{ from: "bank-b", to: "bank-a", amount: 51_800, deadline: "2026-12-09" }]);
+  });
+
+  it("counts a statement once after its withdrawal date moves past the old date", async () => {
+    const scrape = {
+      ...householdScrape,
+      accounts: householdScrape.accounts.slice(0, 3),
+      snapshots: [{ accountExternalId: "bank-a", date: "2026-11-30", category: "預金・現金", amount: 488_600 }],
+      holdings: [],
+      holdingSnapshots: [],
+    };
+    const statement = { cardAccountExternalId: "card-main", statementMonth: "2026-11", amount: 100_000 };
+    // 12-27 is a Sunday, so the bank takes the withdrawal on Monday the 28th.
+    await ingest({
+      ...scrape,
+      fetchedAt: "2026-12-27T00:00:00Z",
+      cardWithdrawals: [{ ...statement, date: "2026-12-27", confirmed: false }],
+    });
+    await ingest({
+      ...scrape,
+      fetchedAt: "2026-12-28T00:00:00Z",
+      cardWithdrawals: [{ ...statement, date: "2026-12-28", confirmed: true }],
+    });
+    await asUser("/api/card-settlements/card-main", { method: "PUT", body: { bankExternalId: "bank-a" } });
+
+    const response = await asUser("/api/cash-forecast?from=2026-12-01&to=2026-12-31");
+
+    const forecast = await response.json<{
+      banks: { endBalance: number; events: { kind: string; date: string; amount: number }[] }[];
+    }>();
+    expect(forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount }))).toEqual([
+      { kind: "card_withdrawal", date: "2026-12-28", amount: -100_000 },
+    ]);
+    expect(forecast.banks[0]?.endBalance).toBe(388_600);
   });
 
   it("defaults to today in JST through the end of the month", async () => {

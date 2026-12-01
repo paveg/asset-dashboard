@@ -29,6 +29,7 @@ type HoldingSnapshotInput = {
 
 type CardWithdrawalInput = {
   cardAccountExternalId?: string;
+  statementMonth: string;
   date: string;
   amount: number;
   confirmed?: boolean;

@@ -7,7 +7,7 @@ import {
   uniqueIndex,
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import { ACCOUNT_TYPES, type IsoDate, type Yen } from "./types.ts";
+import { ACCOUNT_TYPES, type IsoDate, type YearMonth, type Yen } from "./types.ts";
 
 // Scraped tables. saveScrapeResult is their only writer.
 
@@ -70,18 +70,21 @@ export const holdingSnapshots = sqliteTable(
   (table) => [primaryKey({ columns: [table.holdingId, table.date] })],
 );
 
-// One scheduled withdrawal per card and date. amount is the positive sum to be withdrawn.
+// One withdrawal per card billing statement. statementMonth names the
+// statement ("11月利用分" is 2026-11). Its date, amount, and confirmed flag
+// change between scrapes. amount is the positive sum to be withdrawn.
 export const cardWithdrawals = sqliteTable(
   "card_withdrawals",
   {
     cardAccountId: integer("card_account_id")
       .notNull()
       .references(() => accounts.id),
+    statementMonth: text("statement_month").$type<YearMonth>().notNull(),
     date: text("date").$type<IsoDate>().notNull(),
     amount: integer("amount").$type<Yen>().notNull(),
     confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.cardAccountId, table.date] })],
+  (table) => [primaryKey({ columns: [table.cardAccountId, table.statementMonth] })],
 );
 
 // User config tables. The config routes are their only writer.

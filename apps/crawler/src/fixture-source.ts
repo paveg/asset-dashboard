@@ -75,11 +75,12 @@ const securitiesSnapshots = months.flatMap(({ monthEnd }) =>
   })),
 );
 
+// Each card withdraws a month's statement in the following month.
 const cardWithdrawals = [
-  { cardAccountExternalId: "fixture-card", date: "2026-11-10", amount: 398_200, confirmed: true },
-  { cardAccountExternalId: "fixture-card-b", date: "2026-11-27", amount: 41_300, confirmed: true },
-  { cardAccountExternalId: "fixture-card", date: "2026-12-10", amount: 440_400, confirmed: true },
-  { cardAccountExternalId: "fixture-card-b", date: "2026-12-27", amount: 38_500, confirmed: false },
+  { cardAccountExternalId: "fixture-card", statementMonth: "2026-10", date: "2026-11-10", amount: 398_200, confirmed: true },
+  { cardAccountExternalId: "fixture-card-b", statementMonth: "2026-10", date: "2026-11-27", amount: 41_300, confirmed: true },
+  { cardAccountExternalId: "fixture-card", statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: true },
+  { cardAccountExternalId: "fixture-card-b", statementMonth: "2026-11", date: "2026-12-27", amount: 38_500, confirmed: false },
 ];
 
 export const fixtureSource: Source = {

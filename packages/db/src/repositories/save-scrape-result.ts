@@ -16,9 +16,10 @@ import type { ScrapeResult } from "../types.ts";
 const D1_MAX_BOUND_PARAMETERS = 100;
 
 // Saves the result in one D1 batch, so it lands whole or not at all. Saving
-// the same result again leaves the same rows. For each card in accounts, the
-// scraped withdrawals replace the stored ones dated on or after fetchedAt's
-// date in JST, so a withdrawal whose estimated date moves is counted once.
+// the same result again leaves the same rows. A card withdrawal is keyed by
+// its statement, so a statement whose date moves keeps one row. For each card
+// in accounts, a stored statement dated on or after fetchedAt's date in JST
+// that the result leaves out is deleted.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
   const transactionRows = result.transactions.map(({ accountExternalId, ...row }) => ({
     ...row,
@@ -132,8 +133,9 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
         .insert(cardWithdrawals)
         .values(rows)
         .onConflictDoUpdate({
-          target: [cardWithdrawals.cardAccountId, cardWithdrawals.date],
+          target: [cardWithdrawals.cardAccountId, cardWithdrawals.statementMonth],
           set: {
+            date: excluded(cardWithdrawals.date),
             amount: excluded(cardWithdrawals.amount),
             confirmed: excluded(cardWithdrawals.confirmed),
           },

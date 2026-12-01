@@ -63,6 +63,7 @@ export async function getCashForecast(
       .select({
         card: { externalId: card.externalId, name: card.name, institution: card.institution },
         settlementBankExternalId: settlementBank.externalId,
+        statementMonth: cardWithdrawals.statementMonth,
         date: cardWithdrawals.date,
         amount: cardWithdrawals.amount,
         confirmed: cardWithdrawals.confirmed,
