@@ -17,22 +17,67 @@ flowchart LR
   assets["Workers Static Assets<br/>Vite SPA"]
 
   crawler -- "POST /api/ingest<br/>サービストークン" --> access
-  browser -- "GET / と /api/*<br/>ユーザーログイン" --> access
+  browser -- "GET / と /api/*<br/>設定の書き込み<br/>ユーザーログイン" --> access
   access -- "Cf-Access-Jwt-Assertion" --> worker
-  worker -- "repositories/ で書き込み<br/>/api/ingest のみ" --> d1
+  worker -- "repositories/ で書き込み<br/>/api/ingest と設定ルート" --> d1
   worker -- "queries/ で読み取り" --> d1
   worker --> assets
 ```
 
 | パス | 役割 |
 | --- | --- |
-| `packages/db` | Drizzle スキーマ、マイグレーション、`ScrapeResult` の型と valibot パーサー。`queries/` は読み取り専用、`repositories/` は書き込み専用です。 |
+| `packages/db` | Drizzle スキーマ、マイグレーション、`ScrapeResult` の型と valibot パーサー。`queries/` は読み取り専用、`repositories/` は書き込み専用です。`domain/` は DB に触れない純粋関数 (残高予測と日付計算) です。 |
 | `apps/web` | Cloudflare Worker。全ルートで Access の JWT を検証し、SPA と API を返します。 |
 | `apps/crawler` | `Source` からデータを取得し、`/api/ingest` に POST します。D1 には直接触れません。 |
 
-書き込むのは Worker の `POST /api/ingest` だけです。
-このルートは、`INGEST_SERVICE_TOKEN_CLIENT_ID` と一致する Access サービストークンからのリクエストだけを受け付けます。
-読み取りルートと SPA は、Access でログインしたユーザーだけが使えます。
+テーブルごとに書き込む経路は 1 つだけです。
+
+| テーブル | 書き込む経路 |
+| --- | --- |
+| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals` | `POST /api/ingest` (`saveScrapeResult`) |
+| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors` | 設定ルート (`repositories/forecast-config.ts`) |
+
+`POST /api/ingest` は、`INGEST_SERVICE_TOKEN_CLIENT_ID` と一致する Access サービストークンからのリクエストだけを受け付けます。
+読み取りルート、設定ルート、SPA は、Access でログインしたユーザーだけが使えます。
+サービストークンで設定ルートを呼ぶと 403 になります。
+
+## API
+
+読み取りルートと設定ルートは、ユーザーとしてログインしたリクエストだけを受け付けます。
+口座は `externalId` で指定します。
+
+| ルート | 内容 |
+| --- | --- |
+| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。`from` の既定値は JST の今日、`to` の既定値は `from` の月末です。期間は 366 日までです。 |
+| `GET /api/holdings` | 最新日の保有銘柄ごとの評価額、取得額、損益、構成比と合計 |
+| `GET /api/investment-history?months=12` | 月ごとの評価額と取得額 |
+| `GET /api/net-worth-history?months=12` | 月ごとの資産合計 |
+| `PUT /api/card-settlements/:cardExternalId` | カードの引き落とし口座を設定します。本文は `{ "bankExternalId": "..." }` です。 |
+| `GET`, `POST /api/recurring-flows`, `PUT`, `DELETE /api/recurring-flows/:id` | 毎月の入出金 (`dayOfMonth` は 1 から 31、`amount` は入金が正、出金が負) |
+| `GET`, `POST /api/manual-flows`, `DELETE /api/manual-flows/:id` | 日付を指定した 1 回だけの入出金 |
+| `PUT /api/balance-floors` | 最低残高。本文は `{ "scope": "total", "floor": 300000 }` か `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }` です。 |
+
+履歴の 2 ルートは、スナップショットがある直近 `months` か月 (1 から 120) について、各月の最後のスナップショット日の合計を古い順に返します。
+パスの id や口座が見つからないときは 404 です。本文が不正なときと、本文の口座が見つからないか種類が違うときは 400 です。
+
+## 残高予測の決まり
+
+- 銀行の現在残高は、その口座の最新の `asset_snapshots` の合計です。
+- カードの引き落としは、`card_settlement_accounts` で設定した銀行から出ていきます。設定のないカードの引き落としはどの残高も動かさず、`unmappedCards` に並びます。
+- 毎月の入出金の日が月の日数を超えるときは、その月の最終日に動かします。31 日の入出金は 11 月なら 30 日、2 月なら 28 日か 29 日です。
+- `from` より前と `to` より後の入出金は無視します。`from` の当日の入出金は数えます。
+- 同じ日の入出金は金額の小さい順に並べます。出金が入金より先に来るので、その日の最低残高がイベントとして現れます。
+- 最低残高を設定していない銀行と合計の最低残高は 0 です。
+- 振替の提案は、最低残高を下回る銀行ごとに、不足額を 1 つの銀行からまかなえるときだけ出します。自分の最低残高を超える余裕がいちばん大きい銀行を選びます。期限は残高が初めて最低残高を下回る日の前日で、その日が `from` より前なら `from` です。
+
+`card_withdrawals` はカードと日付ごとに 1 行です。
+ingest は、結果の `accounts` にある各カードについて、`fetchedAt` の JST の日付以降の引き落としを消してから、取得した引き落としを書きます。
+予定日が動いても二重に数えず、過去の引き落としは残ります。
+結果に含まれないカードの引き落としは変わりません。
+
+`balance_floors` は `account_id` が null の行を合計の最低残高とします。
+一意インデックスのキーは、合計なら 0、口座ならその id です。
+このため、合計と各口座の最低残高はそれぞれ 1 行までしか入りません。
 
 ## コマンド
 
@@ -62,13 +107,26 @@ pnpm build
    pnpm --filter @money-daemon/web dev:worker
    ```
 
-4. 別のターミナルで crawler を実行します。fixture データ (2026-09 から 2026-11) を送ります。
+4. 別のターミナルで crawler を実行します。fixture は 2026-12-01 (JST) に取得した想定のデータです。2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としを送ります。
 
    ```sh
    MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @money-daemon/crawler start
    ```
 
-5. http://localhost:8787 を開きます。
+5. fixture に合わせた設定を書き込みます。カードの引き落とし口座、毎月と 1 回だけの入出金、最低残高を設定ルート経由で書きます。何度実行しても入出金は重複しません。
+
+   ```sh
+   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @money-daemon/crawler seed:dev-config
+   ```
+
+   12 月の予測では、サンプル銀行の残高が 12-10 に 48,200 円まで下がり、最低残高 100,000 円を下回ります。
+   サンプルネット銀行から 51,800 円を 12-09 までに移す提案が出ます。
+
+   ```sh
+   curl "http://localhost:8787/api/cash-forecast?from=2026-12-01&to=2026-12-31"
+   ```
+
+6. http://localhost:8787 を開きます。
    SPA を編集するときは `pnpm --filter @money-daemon/web dev` を使います。
    Vite が `/api` を `wrangler dev` に転送します。
 
