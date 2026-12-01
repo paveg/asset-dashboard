@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
 import {
+  bankLabels,
   floorSentence,
   lowDay,
   parseStoredScope,
@@ -160,5 +161,66 @@ describe("floorSentence", () => {
     const projection = projected(500_000, [manual(1, "2026-12-10", -180_000, 320_000, "カード")]);
     expect(lowDay(projection)).toBe("12/10");
     expect(floorSentence(projection)).toBe("安全ライン ¥100,000 を下回りません");
+  });
+});
+
+function withBanks(...accounts: AccountSummary[]): CashForecast {
+  return {
+    ...forecast,
+    banks: accounts.map((account) => ({
+      ...scope(500_000),
+      account,
+      balanceDate: date("2026-11-30"),
+    })),
+  };
+}
+
+describe("bankLabels", () => {
+  it("uses the institution alone when no other bank shares it", () => {
+    const labelOf = bankLabels(forecast);
+    expect(labelOf(bankA)).toBe("A銀行");
+    expect(labelOf(bankB)).toBe("B銀行");
+  });
+
+  it("adds the account name where two banks share an institution", () => {
+    const main: AccountSummary = {
+      externalId: "main",
+      name: "代表口座",
+      institution: "住信SBIネット銀行",
+    };
+    const goal: AccountSummary = {
+      externalId: "goal",
+      name: "目的別口座",
+      institution: "住信SBIネット銀行",
+    };
+    const labelOf = bankLabels(withBanks(main, goal, bankB));
+    expect(labelOf(main)).toBe("住信SBIネット銀行 代表口座");
+    expect(labelOf(goal)).toBe("住信SBIネット銀行 目的別口座");
+    expect(labelOf(bankB)).toBe("B銀行");
+  });
+
+  it("numbers banks that share both institution and name", () => {
+    const first: AccountSummary = { externalId: "1", name: "普通預金", institution: "A銀行" };
+    const second: AccountSummary = { externalId: "2", name: "普通預金", institution: "A銀行" };
+    const labelOf = bankLabels(withBanks(first, second));
+    expect(labelOf(first)).not.toBe(labelOf(second));
+  });
+
+  it("labels a transfer between two banks at one institution with two names", () => {
+    const main: AccountSummary = {
+      externalId: "main",
+      name: "代表口座",
+      institution: "住信SBIネット銀行",
+    };
+    const goal: AccountSummary = {
+      externalId: "goal",
+      name: "目的別口座",
+      institution: "住信SBIネット銀行",
+    };
+    const view = viewOf(withBanks(main, goal), { kind: "total" });
+    expect(view.labelOf(main)).not.toBe(view.labelOf(goal));
+    expect(viewOf(withBanks(main, goal), { kind: "bank", externalId: "goal" }).label).toBe(
+      "住信SBIネット銀行 目的別口座",
+    );
   });
 });

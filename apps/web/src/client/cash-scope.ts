@@ -33,9 +33,12 @@ export function parseStoredScope(raw: string | undefined): CashScope {
   }
 }
 
+export type BankLabels = (account: AccountSummary) => string;
+
 export type ScopeView = {
   scope: CashScope;
   label: string;
+  labelOf: BankLabels;
   projection: ScopeProjection;
   suggestions: TransferSuggestion[];
 };
@@ -44,12 +47,14 @@ export type ScopeView = {
 // falls back to the total. The total shows every suggestion, a bank only
 // the ones that fill it.
 export function viewOf(forecast: CashForecast, scope: CashScope): ScopeView {
+  const labelOf = bankLabels(forecast);
   if (scope.kind === "bank") {
     const bank = forecast.banks.find((row) => row.account.externalId === scope.externalId);
     if (bank) {
       return {
         scope,
-        label: bankLabel(bank.account),
+        label: labelOf(bank.account),
+        labelOf,
         projection: bank,
         suggestions: forecast.suggestions.filter(
           (suggestion) => suggestion.destination.externalId === scope.externalId,
@@ -60,13 +65,29 @@ export function viewOf(forecast: CashForecast, scope: CashScope): ScopeView {
   return {
     scope: TOTAL_SCOPE,
     label: "合計",
+    labelOf,
     projection: forecast.total,
     suggestions: forecast.suggestions,
   };
 }
 
-export function bankLabel(account: AccountSummary): string {
-  return account.institution;
+// A label per bank that tells it from the others: the institution alone,
+// or "institution account name" where two banks share the institution.
+// Banks that match on both are numbered.
+export function bankLabels(forecast: CashForecast): BankLabels {
+  const accounts = forecast.banks.map((bank) => bank.account);
+  const named = (account: AccountSummary) =>
+    accounts.filter((other) => other.institution === account.institution).length > 1
+      ? `${account.institution} ${account.name}`
+      : account.institution;
+  const labels = new Map<string, string>();
+  for (const account of accounts) {
+    const label = named(account);
+    const twins = accounts.filter((other) => named(other) === label);
+    const ordinal = twins.length > 1 ? ` ${twins.indexOf(account) + 1}` : "";
+    labels.set(account.externalId, `${label}${ordinal}`);
+  }
+  return (account) => labels.get(account.externalId) ?? account.institution;
 }
 
 // Tabs take string values.

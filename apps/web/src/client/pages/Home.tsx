@@ -6,7 +6,6 @@ import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import {
-  bankLabel,
   floorSentence,
   lowDay,
   parseStoredScope,
@@ -14,6 +13,7 @@ import {
   scopeKey,
   TOTAL_SCOPE,
   viewOf,
+  type BankLabels,
   type CashForecast,
   type CashScope,
   type ScopeView,
@@ -111,7 +111,7 @@ function CashView({
     { key: scopeKey(TOTAL_SCOPE), label: "合計" },
     ...forecast.banks.map((bank) => ({
       key: scopeKey({ kind: "bank", externalId: bank.account.externalId }),
-      label: bankLabel(bank.account),
+      label: view.labelOf(bank.account),
     })),
   ];
   const key = scopeKey(view.scope);
@@ -158,7 +158,7 @@ function CashView({
         </div>
         <div className="flex min-w-0 flex-col gap-5">
           <Events view={view} />
-          <Deposits forecast={forecast} />
+          <Deposits forecast={forecast} labelOf={view.labelOf} />
         </div>
       </Tabs.Panel>
     </Tabs.Root>
@@ -191,6 +191,7 @@ function MinBalance({ view: { projection } }: { view: ScopeView }) {
 }
 
 function Suggestions({ view }: { view: ScopeView }) {
+  const { labelOf } = view;
   if (view.suggestions.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -198,15 +199,15 @@ function Suggestions({ view }: { view: ScopeView }) {
         ...suggestion.transfers.map((transfer) => (
           <Hint
             key={`${suggestion.destination.externalId}-${transfer.source.externalId}`}
-            content={`${formatDay(suggestion.deadline)}までに${bankLabel(suggestion.destination)}へ移すと、安全ラインを保てます`}
+            content={`${formatDay(suggestion.deadline)}までに${labelOf(suggestion.destination)}へ移すと、安全ラインを保てます`}
           >
             <button
               type="button"
               className="flex h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-border bg-bg px-3.5 text-[13px] hover:border-muted md:h-10"
             >
               <ArrowLeftRight size={16} strokeWidth={1.75} aria-hidden />
-              {view.scope.kind === "total" && `${bankLabel(suggestion.destination)}へ `}
-              {bankLabel(transfer.source)}から
+              {view.scope.kind === "total" && `${labelOf(suggestion.destination)}へ `}
+              {labelOf(transfer.source)}から
               <Amount value={transfer.amount} className="font-semibold" />
             </button>
           </Hint>
@@ -216,7 +217,7 @@ function Suggestions({ view }: { view: ScopeView }) {
             key={`${suggestion.destination.externalId}-uncovered`}
             className="text-[13px] text-loss"
           >
-            {bankLabel(suggestion.destination)}は <Amount value={suggestion.uncovered} /> 足りません
+            {labelOf(suggestion.destination)}は <Amount value={suggestion.uncovered} /> 足りません
           </span>
         ),
       ])}
@@ -313,7 +314,7 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   );
 }
 
-function Deposits({ forecast }: { forecast: CashForecast }) {
+function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: BankLabels }) {
   const withdrawals = forecast.total.events
     .filter((event) => event.kind === "card_withdrawal")
     .reduce((sum, event) => sum - event.amount, 0);
@@ -345,7 +346,7 @@ function Deposits({ forecast }: { forecast: CashForecast }) {
           {forecast.banks.map((bank) => (
             <DepositRow
               key={bank.account.externalId}
-              label={bankLabel(bank.account)}
+              label={labelOf(bank.account)}
               balance={bank.startBalance}
               min={bank.minBalance}
               floor={bank.floor}
