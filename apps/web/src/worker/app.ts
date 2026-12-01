@@ -1,9 +1,35 @@
 import { createDb } from "@money-daemon/db";
+import { addDays, endOfMonth, jstDateOf } from "@money-daemon/db/domain/calendar";
+import { getCashForecast } from "@money-daemon/db/queries/cash-forecast";
+import { listManualFlows, listRecurringFlows } from "@money-daemon/db/queries/forecast-config";
+import { getHoldings } from "@money-daemon/db/queries/holdings";
 import { getLatestAssets } from "@money-daemon/db/queries/latest-assets";
 import { getMonthlySummary } from "@money-daemon/db/queries/monthly-summary";
+import {
+  getInvestmentHistory,
+  getNetWorthHistory,
+} from "@money-daemon/db/queries/monthly-history";
+import {
+  createManualFlow,
+  createRecurringFlow,
+  deleteManualFlow,
+  deleteRecurringFlow,
+  setBalanceFloor,
+  setCardSettlement,
+  updateRecurringFlow,
+  type ConfigResult,
+} from "@money-daemon/db/repositories/forecast-config";
 import { saveScrapeResult } from "@money-daemon/db/repositories/save-scrape-result";
-import { scrapeResultSchema, yearMonthSchema } from "@money-daemon/db/types";
-import { Hono } from "hono";
+import {
+  balanceFloorInputSchema,
+  cardSettlementInputSchema,
+  isoDateSchema,
+  manualFlowInputSchema,
+  recurringFlowInputSchema,
+  scrapeResultSchema,
+  yearMonthSchema,
+} from "@money-daemon/db/types";
+import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JWTVerifyGetKey } from "jose";
 import * as v from "valibot";
@@ -23,6 +49,23 @@ type AppEnv = {
   Variables: { config: AccessConfig; identity: Identity };
 };
 
+const MAX_FORECAST_DAYS = 366;
+
+const forecastRangeSchema = v.object({
+  from: v.optional(isoDateSchema),
+  to: v.optional(isoDateSchema),
+});
+
+const monthsSchema = v.pipe(
+  v.optional(v.string(), "12"),
+  v.digits(),
+  v.transform(Number),
+  v.minValue(1),
+  v.maxValue(120),
+);
+
+const idSchema = v.pipe(v.string(), v.digits(), v.transform(Number), v.safeInteger(), v.minValue(1));
+
 const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (c.var.identity.kind !== "user") return c.json({ error: "forbidden" }, 403);
   await next();
@@ -36,7 +79,31 @@ const requireIngestService = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
-export function createApp(keysFor: (issuer: string) => JWTVerifyGetKey) {
+async function parseBody<TSchema extends v.GenericSchema>(c: Context<AppEnv>, schema: TSchema) {
+  return v.safeParse(schema, await c.req.json().catch(() => null));
+}
+
+function invalidBody(c: Context<AppEnv>, issues: [v.BaseIssue<unknown>, ...v.BaseIssue<unknown>[]]) {
+  return c.json({ error: "invalid body", issues: v.flatten(issues) }, 400);
+}
+
+function configResponse<T>(c: Context<AppEnv>, result: ConfigResult<T>, status: 200 | 201 = 200) {
+  if (result.ok) return c.json(result.value, status);
+  switch (result.error) {
+    case "unknown_card":
+      return c.json({ error: "no card account has this external id" }, 404);
+    case "unknown_flow":
+      return c.json({ error: "not found" }, 404);
+    case "unknown_bank":
+      return c.json({ error: "no bank account has this external id" }, 400);
+  }
+}
+
+// `now` is the clock that decides today's date in JST.
+export function createApp(
+  keysFor: (issuer: string) => JWTVerifyGetKey,
+  now: () => Date = () => new Date(),
+) {
   return new Hono<AppEnv>()
     .use(async (c, next) => {
       const config = parseAccessConfig(c.env);
@@ -52,8 +119,81 @@ export function createApp(keysFor: (issuer: string) => JWTVerifyGetKey) {
       return c.json(await getMonthlySummary(createDb(c.env.DB), month.output));
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
+    .get("/api/cash-forecast", requireUser, async (c) => {
+      const range = v.safeParse(forecastRangeSchema, c.req.query());
+      if (!range.success) return c.json({ error: "from and to must be YYYY-MM-DD" }, 400);
+      const from = range.output.from ?? jstDateOf(now());
+      const to = range.output.to ?? endOfMonth(from);
+      if (to < from || addDays(from, MAX_FORECAST_DAYS) < to) {
+        return c.json(
+          { error: `to must be on or after from and within ${MAX_FORECAST_DAYS} days of it` },
+          400,
+        );
+      }
+      return c.json(await getCashForecast(createDb(c.env.DB), { from, to }));
+    })
+    .get("/api/holdings", requireUser, async (c) => c.json(await getHoldings(createDb(c.env.DB))))
+    .get("/api/investment-history", requireUser, async (c) => {
+      const months = v.safeParse(monthsSchema, c.req.query("months"));
+      if (!months.success) return c.json({ error: "months must be an integer from 1 to 120" }, 400);
+      return c.json(await getInvestmentHistory(createDb(c.env.DB), months.output));
+    })
+    .get("/api/net-worth-history", requireUser, async (c) => {
+      const months = v.safeParse(monthsSchema, c.req.query("months"));
+      if (!months.success) return c.json({ error: "months must be an integer from 1 to 120" }, 400);
+      return c.json(await getNetWorthHistory(createDb(c.env.DB), months.output));
+    })
+    .put("/api/card-settlements/:cardExternalId", requireUser, async (c) => {
+      const body = await parseBody(c, cardSettlementInputSchema);
+      if (!body.success) return invalidBody(c, body.issues);
+      const db = createDb(c.env.DB);
+      return configResponse(c, await setCardSettlement(db, c.req.param("cardExternalId"), body.output));
+    })
+    .get("/api/recurring-flows", requireUser, async (c) =>
+      c.json(await listRecurringFlows(createDb(c.env.DB))),
+    )
+    .post("/api/recurring-flows", requireUser, async (c) => {
+      const body = await parseBody(c, recurringFlowInputSchema);
+      if (!body.success) return invalidBody(c, body.issues);
+      return configResponse(c, await createRecurringFlow(createDb(c.env.DB), body.output), 201);
+    })
+    .put("/api/recurring-flows/:id", requireUser, async (c) => {
+      const id = v.safeParse(idSchema, c.req.param("id"));
+      if (!id.success) return c.json({ error: "not found" }, 404);
+      const body = await parseBody(c, recurringFlowInputSchema);
+      if (!body.success) return invalidBody(c, body.issues);
+      return configResponse(
+        c,
+        await updateRecurringFlow(createDb(c.env.DB), id.output, body.output),
+      );
+    })
+    .delete("/api/recurring-flows/:id", requireUser, async (c) => {
+      const id = v.safeParse(idSchema, c.req.param("id"));
+      if (!id.success) return c.json({ error: "not found" }, 404);
+      const result = await deleteRecurringFlow(createDb(c.env.DB), id.output);
+      return result.ok ? c.body(null, 204) : configResponse(c, result);
+    })
+    .get("/api/manual-flows", requireUser, async (c) =>
+      c.json(await listManualFlows(createDb(c.env.DB))),
+    )
+    .post("/api/manual-flows", requireUser, async (c) => {
+      const body = await parseBody(c, manualFlowInputSchema);
+      if (!body.success) return invalidBody(c, body.issues);
+      return configResponse(c, await createManualFlow(createDb(c.env.DB), body.output), 201);
+    })
+    .delete("/api/manual-flows/:id", requireUser, async (c) => {
+      const id = v.safeParse(idSchema, c.req.param("id"));
+      if (!id.success) return c.json({ error: "not found" }, 404);
+      const result = await deleteManualFlow(createDb(c.env.DB), id.output);
+      return result.ok ? c.body(null, 204) : configResponse(c, result);
+    })
+    .put("/api/balance-floors", requireUser, async (c) => {
+      const body = await parseBody(c, balanceFloorInputSchema);
+      if (!body.success) return invalidBody(c, body.issues);
+      return configResponse(c, await setBalanceFloor(createDb(c.env.DB), body.output));
+    })
     .post("/api/ingest", requireIngestService, async (c) => {
-      const result = v.safeParse(scrapeResultSchema, await c.req.json().catch(() => null));
+      const result = await parseBody(c, scrapeResultSchema);
       if (!result.success) {
         return c.json({ error: "invalid scrape result", issues: v.flatten(result.issues) }, 400);
       }

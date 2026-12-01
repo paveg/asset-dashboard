@@ -1,8 +1,6 @@
 import * as v from "valibot";
-import { yenSchema, type IsoDate, type Yen } from "../types.ts";
+import { yenSchema, type AccountSummary, type IsoDate, type Yen } from "../types.ts";
 import { addDays, monthlyOccurrences } from "./calendar.ts";
-
-export type AccountSummary = { externalId: string; name: string; institution: string };
 
 export type RecurringFlow = {
   id: number;

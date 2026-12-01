@@ -50,6 +50,7 @@ describe("scrapeResultSchema", () => {
   it.each([
     ["a fractional amount", withTransaction({ amount: -1.5 })],
     ["an impossible date", withTransaction({ date: "2026-02-30" })],
+    ["a month that does not exist", withTransaction({ date: "2026-13-01" })],
     ["an account missing from the result", withTransaction({ accountExternalId: "missing" })],
     [
       "a holding snapshot of a holding missing from the result",

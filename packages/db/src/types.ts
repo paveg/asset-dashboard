@@ -6,10 +6,10 @@ export type Yen = v.InferOutput<typeof yenSchema>;
 export const isoDateSchema = v.pipe(
   v.string(),
   v.isoDate(),
-  v.check(
-    (value) => new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
-    "date does not exist in the calendar",
-  ),
+  v.check((value) => {
+    const instant = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(instant.getTime()) && instant.toISOString().startsWith(value);
+  }, "date does not exist in the calendar"),
   v.brand("IsoDate"),
 );
 export type IsoDate = v.InferOutput<typeof isoDateSchema>;
@@ -125,6 +125,39 @@ export const scrapeResultSchema = v.pipe(
 );
 export type ScrapeResult = v.InferOutput<typeof scrapeResultSchema>;
 
+const flowAmountSchema = v.pipe(
+  yenSchema,
+  v.check((amount) => amount !== 0, "a flow amount is never zero"),
+);
+
+export const cardSettlementInputSchema = v.object({ bankExternalId: nonEmpty });
+export type CardSettlementInput = v.InferOutput<typeof cardSettlementInputSchema>;
+
+export const recurringFlowInputSchema = v.object({
+  accountExternalId: nonEmpty,
+  dayOfMonth: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(31)),
+  amount: flowAmountSchema,
+  description: nonEmpty,
+  active: v.optional(v.boolean(), true),
+});
+export type RecurringFlowInput = v.InferOutput<typeof recurringFlowInputSchema>;
+export type RecurringFlowRow = RecurringFlowInput & { id: number };
+
+export const manualFlowInputSchema = v.object({
+  accountExternalId: nonEmpty,
+  date: isoDateSchema,
+  amount: flowAmountSchema,
+  description: nonEmpty,
+});
+export type ManualFlowInput = v.InferOutput<typeof manualFlowInputSchema>;
+export type ManualFlowRow = ManualFlowInput & { id: number };
+
+export const balanceFloorInputSchema = v.variant("scope", [
+  v.object({ scope: v.literal("total"), floor: yenSchema }),
+  v.object({ scope: v.literal("account"), accountExternalId: nonEmpty, floor: yenSchema }),
+]);
+export type BalanceFloorInput = v.InferOutput<typeof balanceFloorInputSchema>;
+
 export type MonthlySummary = {
   month: YearMonth;
   income: Yen;
@@ -138,3 +171,26 @@ export type LatestAssets = {
   total: Yen;
   byCategory: { category: string; amount: Yen }[];
 };
+
+export type AccountSummary = { externalId: string; name: string; institution: string };
+
+export type HoldingsSummary = {
+  date: IsoDate;
+  total: { value: Yen; cost: Yen; gain: Yen; gainRate: number | null; dailyChange: Yen | null };
+  holdings: {
+    externalId: string;
+    name: string;
+    kind: string;
+    account: AccountSummary;
+    value: Yen;
+    cost: Yen;
+    gain: Yen;
+    gainRate: number | null;
+    dailyChange: Yen | null;
+    weight: number;
+  }[];
+};
+
+export type InvestmentHistoryPoint = { month: YearMonth; date: IsoDate; value: Yen; cost: Yen };
+
+export type NetWorthHistoryPoint = { month: YearMonth; date: IsoDate; total: Yen };

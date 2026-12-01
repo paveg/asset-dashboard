@@ -10,7 +10,8 @@ const ingestClientId = "ingest.access";
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const { privateKey: strangerKey } = await generateKeyPair("RS256");
 const jwks = createLocalJWKSet({ keys: [{ ...(await exportJWK(publicKey)), kid: "k1" }] });
-const app = createApp(() => jwks);
+// 2026-12-10 00:30 in JST.
+const app = createApp(() => jwks, () => new Date("2026-12-09T15:30:00Z"));
 
 const bindings: Bindings = {
   DB: env.DB,
@@ -171,5 +172,300 @@ describe("local dev bypass", () => {
 
   it("does not apply to other hosts", async () => {
     expect((await send("/api/assets", {}, bypass)).status).toBe(401);
+  });
+});
+
+async function asUser(path: string, init: { method?: string; body?: unknown } = {}) {
+  return send(path, { ...init, token: await sign(userClaims) });
+}
+
+async function ingest(body: unknown) {
+  const response = await send("/api/ingest", { method: "POST", token: await sign(ingestClaims), body });
+  expect(response.status).toBe(200);
+}
+
+const account = (externalId: string, name: string, institution: string, type: string) => ({
+  externalId,
+  name,
+  institution,
+  type,
+});
+
+const householdScrape = {
+  fetchedAt: "2026-12-01T00:00:00Z",
+  accounts: [
+    account("bank-a", "普通預金", "A銀行", "bank"),
+    account("bank-b", "普通預金", "B銀行", "bank"),
+    account("card-main", "メインカード", "Aカード", "card"),
+    account("card-sub", "サブカード", "Bカード", "card"),
+    account("nisa", "NISA", "C証券", "securities"),
+  ],
+  transactions: [],
+  snapshots: [
+    { accountExternalId: "bank-a", date: "2026-10-31", category: "預金・現金", amount: 520_000 },
+    { accountExternalId: "bank-b", date: "2026-10-31", category: "預金・現金", amount: 600_000 },
+    { accountExternalId: "nisa", date: "2026-10-31", category: "投資信託", amount: 900_000 },
+    { accountExternalId: "bank-a", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+    { accountExternalId: "bank-b", date: "2026-11-30", category: "預金・現金", amount: 631_400 },
+    { accountExternalId: "nisa", date: "2026-11-30", category: "投資信託", amount: 1_000_000 },
+  ],
+  holdings: [
+    { externalId: "world", accountExternalId: "nisa", name: "全世界株式", kind: "投資信託" },
+    { externalId: "us", accountExternalId: "nisa", name: "米国株式", kind: "投資信託" },
+  ],
+  holdingSnapshots: [
+    { holdingExternalId: "world", date: "2026-10-31", value: 540_000, cost: 500_000, dailyChange: null },
+    { holdingExternalId: "us", date: "2026-10-31", value: 360_000, cost: 300_000, dailyChange: null },
+    { holdingExternalId: "world", date: "2026-11-30", value: 600_000, cost: 520_000, dailyChange: 4_000 },
+    { holdingExternalId: "us", date: "2026-11-30", value: 400_000, cost: 320_000, dailyChange: -1_000 },
+  ],
+  cardWithdrawals: [
+    { cardAccountExternalId: "card-main", date: "2026-12-10", amount: 440_400, confirmed: true },
+    { cardAccountExternalId: "card-sub", date: "2026-12-27", amount: 38_500, confirmed: false },
+  ],
+};
+
+describe("cash forecast", () => {
+  it("finds the bank that drops below its floor and the bank that can cover it", async () => {
+    await ingest(householdScrape);
+    for (const [path, method, body] of [
+      ["/api/card-settlements/card-main", "PUT", { bankExternalId: "bank-a" }],
+      ["/api/recurring-flows", "POST", { accountExternalId: "bank-a", dayOfMonth: 25, amount: 320_000, description: "給与" }],
+      ["/api/balance-floors", "PUT", { scope: "total", floor: 300_000 }],
+      ["/api/balance-floors", "PUT", { scope: "account", accountExternalId: "bank-a", floor: 100_000 }],
+      ["/api/balance-floors", "PUT", { scope: "account", accountExternalId: "bank-b", floor: 100_000 }],
+    ] as const) {
+      expect((await asUser(path, { method, body })).status).toBeLessThan(300);
+    }
+
+    const response = await asUser("/api/cash-forecast?from=2026-12-01&to=2026-12-31");
+
+    expect(response.status).toBe(200);
+    const forecast = await response.json<{
+      banks: { account: { externalId: string }; minBalance: number; minDate: string; floorBreachDate: string | null }[];
+      unmappedCards: { card: { externalId: string }; withdrawals: unknown[] }[];
+      suggestions: { source: { externalId: string }; destination: { externalId: string }; amount: number; deadline: string }[];
+    }>();
+    expect(
+      forecast.banks.map(({ account, minBalance, minDate, floorBreachDate }) => ({
+        bank: account.externalId,
+        minBalance,
+        minDate,
+        floorBreachDate,
+      })),
+    ).toEqual([
+      { bank: "bank-a", minBalance: 48_200, minDate: "2026-12-10", floorBreachDate: "2026-12-10" },
+      { bank: "bank-b", minBalance: 631_400, minDate: "2026-12-01", floorBreachDate: null },
+    ]);
+    expect(forecast.unmappedCards).toEqual([
+      {
+        card: { externalId: "card-sub", name: "サブカード", institution: "Bカード" },
+        withdrawals: [{ date: "2026-12-27", amount: 38_500, confirmed: false }],
+      },
+    ]);
+    expect(
+      forecast.suggestions.map(({ source, destination, amount, deadline }) => ({
+        from: source.externalId,
+        to: destination.externalId,
+        amount,
+        deadline,
+      })),
+    ).toEqual([{ from: "bank-b", to: "bank-a", amount: 51_800, deadline: "2026-12-09" }]);
+  });
+
+  it("defaults to today in JST through the end of the month", async () => {
+    const response = await asUser("/api/cash-forecast");
+
+    expect(await response.json()).toMatchObject({ from: "2026-12-10", to: "2026-12-31" });
+  });
+
+  it.each([
+    ["a malformed date", "?from=2026-13-01"],
+    ["to before from", "?from=2026-12-31&to=2026-12-01"],
+    ["a range over a year", "?from=2026-01-01&to=2027-12-31"],
+  ])("rejects %s with 400", async (_, query) => {
+    expect((await asUser(`/api/cash-forecast${query}`)).status).toBe(400);
+  });
+});
+
+describe("forecast config", () => {
+  it("maps a card to its settlement bank and remaps it on a second PUT", async () => {
+    await ingest(householdScrape);
+
+    const first = await asUser("/api/card-settlements/card-sub", {
+      method: "PUT",
+      body: { bankExternalId: "bank-a" },
+    });
+    await asUser("/api/card-settlements/card-sub", { method: "PUT", body: { bankExternalId: "bank-b" } });
+
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ cardExternalId: "card-sub", bankExternalId: "bank-a" });
+    const forecast = await (await asUser("/api/cash-forecast?from=2026-12-01&to=2026-12-31")).json<{
+      banks: { events: { accountExternalId: string; kind: string }[] }[];
+    }>();
+    expect(forecast.banks.flatMap((bank) => bank.events)).toMatchObject([
+      { accountExternalId: "bank-b", kind: "card_withdrawal" },
+    ]);
+  });
+
+  it.each([
+    ["an unknown card", "/api/card-settlements/missing", { bankExternalId: "bank-a" }, 404],
+    ["a bank in place of the card", "/api/card-settlements/bank-a", { bankExternalId: "bank-b" }, 404],
+    ["a card in place of the bank", "/api/card-settlements/card-main", { bankExternalId: "card-sub" }, 400],
+    ["a body without a bank", "/api/card-settlements/card-main", {}, 400],
+  ])("rejects %s", async (_, path, body, status) => {
+    await ingest(householdScrape);
+
+    expect((await asUser(path, { method: "PUT", body })).status).toBe(status);
+  });
+
+  it("creates, lists, replaces, and deletes a recurring flow", async () => {
+    await ingest(householdScrape);
+    const salary = { accountExternalId: "bank-a", dayOfMonth: 25, amount: 320_000, description: "給与" };
+
+    const created = await asUser("/api/recurring-flows", { method: "POST", body: salary });
+    const { id } = await created.json<{ id: number }>();
+    const replaced = await asUser(`/api/recurring-flows/${id}`, {
+      method: "PUT",
+      body: { ...salary, amount: 330_000, active: false },
+    });
+    const listed = await (await asUser("/api/recurring-flows")).json();
+    const deleted = await asUser(`/api/recurring-flows/${id}`, { method: "DELETE" });
+
+    expect(created.status).toBe(201);
+    expect(replaced.status).toBe(200);
+    expect(listed).toEqual([{ ...salary, id, amount: 330_000, active: false }]);
+    expect(deleted.status).toBe(204);
+    expect(await (await asUser("/api/recurring-flows")).json()).toEqual([]);
+  });
+
+  it.each([
+    ["day 32", { dayOfMonth: 32 }],
+    ["a fractional day", { dayOfMonth: 1.5 }],
+    ["a zero amount", { amount: 0 }],
+    ["a card account", { accountExternalId: "card-main" }],
+    ["an unknown account", { accountExternalId: "missing" }],
+  ])("rejects a recurring flow on %s with 400", async (_, override) => {
+    await ingest(householdScrape);
+    const body = { accountExternalId: "bank-a", dayOfMonth: 25, amount: 320_000, description: "給与", ...override };
+
+    expect((await asUser("/api/recurring-flows", { method: "POST", body })).status).toBe(400);
+  });
+
+  it.each([
+    ["PUT", "/api/recurring-flows/999"],
+    ["PUT", "/api/recurring-flows/abc"],
+    ["DELETE", "/api/recurring-flows/999"],
+    ["DELETE", "/api/manual-flows/999"],
+  ])("answers %s %s with 404", async (method, path) => {
+    await ingest(householdScrape);
+    const body = { accountExternalId: "bank-a", dayOfMonth: 25, amount: 320_000, description: "給与" };
+
+    expect((await asUser(path, { method, body })).status).toBe(404);
+  });
+
+  it("creates, lists, and deletes a manual flow", async () => {
+    await ingest(householdScrape);
+    const trip = { accountExternalId: "bank-b", date: "2026-12-18", amount: -42_000, description: "帰省" };
+
+    const created = await asUser("/api/manual-flows", { method: "POST", body: trip });
+    const { id } = await created.json<{ id: number }>();
+    const listed = await (await asUser("/api/manual-flows")).json();
+    const deleted = await asUser(`/api/manual-flows/${id}`, { method: "DELETE" });
+
+    expect(created.status).toBe(201);
+    expect(listed).toEqual([{ ...trip, id }]);
+    expect(deleted.status).toBe(204);
+    expect(await (await asUser("/api/manual-flows")).json()).toEqual([]);
+  });
+
+  it("keeps the latest floor of the total and of each bank", async () => {
+    await ingest(householdScrape);
+    for (const body of [
+      { scope: "total", floor: 100_000 },
+      { scope: "account", accountExternalId: "bank-a", floor: 50_000 },
+      { scope: "total", floor: 200_000 },
+      { scope: "account", accountExternalId: "bank-a", floor: 70_000 },
+    ]) {
+      expect((await asUser("/api/balance-floors", { method: "PUT", body })).status).toBe(200);
+    }
+
+    const forecast = await (await asUser("/api/cash-forecast")).json<{
+      total: { floor: number };
+      banks: { floor: number }[];
+    }>();
+    expect(forecast.total.floor).toBe(200_000);
+    expect(forecast.banks.map((bank) => bank.floor)).toEqual([70_000, 0]);
+  });
+
+  it.each([
+    ["a card account", { scope: "account", accountExternalId: "card-main", floor: 1 }],
+    ["an account scope without an account", { scope: "account", floor: 1 }],
+    ["an unknown scope", { scope: "bank", floor: 1 }],
+  ])("rejects a floor on %s with 400", async (_, body) => {
+    await ingest(householdScrape);
+
+    expect((await asUser("/api/balance-floors", { method: "PUT", body })).status).toBe(400);
+  });
+});
+
+describe("investments and history", () => {
+  it("serves the latest holdings with totals", async () => {
+    await ingest(householdScrape);
+
+    const response = await asUser("/api/holdings");
+
+    expect(await response.json()).toMatchObject({
+      date: "2026-11-30",
+      total: { value: 1_000_000, cost: 840_000, gain: 160_000, dailyChange: 3_000 },
+      holdings: [
+        { externalId: "world", value: 600_000, gain: 80_000, weight: 0.6 },
+        { externalId: "us", value: 400_000, gain: 80_000, weight: 0.4 },
+      ],
+    });
+  });
+
+  it("serves the month-end investment and net worth series", async () => {
+    await ingest(householdScrape);
+
+    const investments = await asUser("/api/investment-history?months=12");
+    const netWorth = await asUser("/api/net-worth-history");
+
+    expect(await investments.json()).toEqual([
+      { month: "2026-10", date: "2026-10-31", value: 900_000, cost: 800_000 },
+      { month: "2026-11", date: "2026-11-30", value: 1_000_000, cost: 840_000 },
+    ]);
+    expect(await netWorth.json()).toEqual([
+      { month: "2026-10", date: "2026-10-31", total: 2_020_000 },
+      { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
+    ]);
+  });
+
+  it.each(["0", "121", "abc", "1.5"])("rejects months=%s with 400", async (months) => {
+    expect((await asUser(`/api/investment-history?months=${months}`)).status).toBe(400);
+    expect((await asUser(`/api/net-worth-history?months=${months}`)).status).toBe(400);
+  });
+});
+
+describe("authorization of forecast routes", () => {
+  it.each([
+    ["GET", "/api/cash-forecast"],
+    ["GET", "/api/holdings"],
+    ["GET", "/api/investment-history"],
+    ["GET", "/api/net-worth-history"],
+    ["PUT", "/api/card-settlements/card-main"],
+    ["GET", "/api/recurring-flows"],
+    ["POST", "/api/recurring-flows"],
+    ["PUT", "/api/recurring-flows/1"],
+    ["DELETE", "/api/recurring-flows/1"],
+    ["GET", "/api/manual-flows"],
+    ["POST", "/api/manual-flows"],
+    ["DELETE", "/api/manual-flows/1"],
+    ["PUT", "/api/balance-floors"],
+  ])("forbids the ingest service token from %s %s", async (method, path) => {
+    const body = method === "GET" ? undefined : {};
+    const response = await send(path, { method, token: await sign(ingestClaims), body });
+
+    expect(response.status).toBe(403);
   });
 });
