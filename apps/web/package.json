@@ -1,5 +1,5 @@
 {
-  "name": "@money-daemon/web",
+  "name": "@asset-dashboard/web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,13 +8,13 @@
     "dev:client": "vite",
     "dev:worker": "wrangler dev",
     "build": "vite build",
-    "db:migrate": "wrangler d1 migrations apply money-daemon --local",
+    "db:migrate": "wrangler d1 migrations apply asset-dashboard --local",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
   },
   "dependencies": {
     "@mantine/hooks": "9.8.3",
-    "@money-daemon/db": "workspace:*",
+    "@asset-dashboard/db": "workspace:*",
     "hono": "4.13.23",
     "jose": "6.2.18",
     "react": "19.3.1",

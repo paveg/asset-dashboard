@@ -1,4 +1,4 @@
-import { scrapeResultSchema } from "@money-daemon/db/types";
+import { scrapeResultSchema } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import type { Source } from "./source.ts";
 

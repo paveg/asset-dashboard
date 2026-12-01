@@ -1,4 +1,4 @@
-# money-daemon
+# asset-dashboard
 
 家計の取引と資産残高を集めて表示する個人用ダッシュボードです。
 crawler がデータを取得して Worker に送り、Worker が Cloudflare D1 に保存します。
@@ -109,26 +109,26 @@ pnpm build
 2. ローカルの D1 にマイグレーションを適用します。
 
    ```sh
-   pnpm --filter @money-daemon/web db:migrate
+   pnpm --filter @asset-dashboard/web db:migrate
    ```
 
 3. SPA をビルドしてから Worker を起動します。`wrangler dev` は `apps/web/dist` を配信します。
 
    ```sh
-   pnpm --filter @money-daemon/web build
-   pnpm --filter @money-daemon/web dev:worker
+   pnpm --filter @asset-dashboard/web build
+   pnpm --filter @asset-dashboard/web dev:worker
    ```
 
 4. 別のターミナルで crawler を実行します。fixture は 2026-12-01 (JST) に取得した想定のデータです。2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としを送ります。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @money-daemon/crawler start
+   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
    ```
 
 5. fixture に合わせた設定を書き込みます。カードの引き落とし口座、毎月と 1 回だけの入出金、最低残高を設定ルート経由で書きます。何度実行しても入出金は重複しません。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @money-daemon/crawler seed:dev-config
+   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
    ```
 
    12 月の予測では、サンプル銀行の残高が 12-10 に 48,200 円まで下がり、最低残高 100,000 円を下回ります。
@@ -139,18 +139,18 @@ pnpm build
    ```
 
 6. http://localhost:8787 を開きます。
-   SPA を編集するときは `pnpm --filter @money-daemon/web dev` を使います。
+   SPA を編集するときは `pnpm --filter @asset-dashboard/web dev` を使います。
    Vite が `/api` を `wrangler dev` に転送します。
 
 `ACCESS_DEV_BYPASS=true` は、`localhost` と `127.0.0.1` へのリクエストに限り JWT の検証を省きます。
 crawler はローカルの URL に送るとき `X-Dev-Identity: service` を付け、ingest 用のサービストークンとして扱われます。
 
-スキーマを変えたら `pnpm --filter @money-daemon/db generate` でマイグレーションを作ります。
+スキーマを変えたら `pnpm --filter @asset-dashboard/db generate` でマイグレーションを作ります。
 
 ## Cloudflare にデプロイする
 
 `infra/` の OpenTofu が D1 データベース、Google ログインの Access アプリケーション、crawler 用のサービストークンを作ります。
-Worker は `https://money-daemon.<サブドメイン>.workers.dev` で動きます。Access はこのホスト名へのリクエストをすべて Worker の前で検証します。
+Worker は `https://asset-dashboard.<サブドメイン>.workers.dev` で動きます。Access はこのホスト名へのリクエストをすべて Worker の前で検証します。
 state はローカルの `infra/terraform.tfstate` に置き、パスフレーズから作った鍵で暗号化します。state と `infra/terraform.tfvars` は Git に入りません。
 
 ### 事前に用意するもの
@@ -174,7 +174,7 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
    | Account | Access: Organizations | Read |
 
    この中に選べない権限があれば、`Access: Apps and Policies` の Edit と `Access: Organizations, Identity Providers, and Groups` の Edit で代えます。
-4. 1Password の `Private` 保管庫に項目 `money-daemon` を作り、次のフィールドを入れます。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
+4. 1Password の `Private` 保管庫に項目 `asset-dashboard` を作り、次のフィールドを入れます。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
 
    | フィールド | 値 |
    | --- | --- |
@@ -184,7 +184,7 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
    | `google-client-secret` | 手順 2 のクライアント シークレット |
 
 5. `infra/terraform.tfvars.example` を `infra/terraform.tfvars` にコピーし、アカウント ID、`workers.dev` のサブドメイン、ログインを許可する Google アカウントを書きます。
-6. OpenTofu 1.13 を入れ、`pnpm --filter @money-daemon/web exec wrangler login` で wrangler にログインします。デプロイは wrangler のログインを使い、手順 3 の API トークンは使いません。
+6. OpenTofu 1.13 を入れ、`pnpm --filter @asset-dashboard/web exec wrangler login` で wrangler にログインします。デプロイは wrangler のログインを使い、手順 3 の API トークンは使いません。
 
 ### OpenTofu を適用する
 
@@ -198,11 +198,11 @@ op run --env-file=infra/op.env -- tofu -chdir=infra apply
 適用したら、crawler 用の Client Secret を 1Password の項目に直接書き込みます。値は画面にもクリップボードにも出しません。
 
 ```sh
-op item edit money-daemon --vault Private "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
+op item edit asset-dashboard --vault Private "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
 ```
 
 crawler の `MONEY_DAEMON_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
-`CF_ACCESS_CLIENT_SECRET` には `op://Private/money-daemon/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
+`CF_ACCESS_CLIENT_SECRET` には `op://Private/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
 サービストークンの有効期限は 1 年です。
 
 ### Worker をデプロイする

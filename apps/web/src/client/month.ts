@@ -1,4 +1,4 @@
-import { yearMonthSchema, type YearMonth } from "@money-daemon/db/types";
+import { yearMonthSchema, type YearMonth } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 
 export function currentMonth(): YearMonth {

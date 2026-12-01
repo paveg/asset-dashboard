@@ -1,5 +1,5 @@
 {
-  "name": "@money-daemon/crawler",
+  "name": "@asset-dashboard/crawler",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@money-daemon/db": "workspace:*",
+    "@asset-dashboard/db": "workspace:*",
     "valibot": "catalog:"
   },
   "devDependencies": {

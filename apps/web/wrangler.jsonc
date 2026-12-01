@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "money-daemon",
+  "name": "asset-dashboard",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
@@ -14,7 +14,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "money-daemon",
+      "database_name": "asset-dashboard",
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "../../packages/db/migrations"
     }

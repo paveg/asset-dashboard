@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createApp, type Bindings } from "./app.ts";
 
 const issuer = "https://team.cloudflareaccess.com";
-const audience = "money-daemon-aud";
+const audience = "asset-dashboard-aud";
 const ingestClientId = "ingest.access";
 
 const { publicKey, privateKey } = await generateKeyPair("RS256");
@@ -45,7 +45,7 @@ async function send(
   const headers = new Headers(init.headers);
   if (init.token) headers.set("Cf-Access-Jwt-Assertion", init.token);
   return app.request(
-    new URL(path, "https://money-daemon.example.workers.dev"),
+    new URL(path, "https://asset-dashboard.example.workers.dev"),
     {
       method: init.method ?? "GET",
       headers,

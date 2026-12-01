@@ -212,7 +212,7 @@ importers:
 
   apps/crawler:
     dependencies:
-      '@money-daemon/db':
+      '@asset-dashboard/db':
         specifier: workspace:*
         version: link:../../packages/db
       valibot:
@@ -228,12 +228,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@asset-dashboard/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@mantine/hooks':
         specifier: 9.8.3
         version: 9.8.3(react@19.3.1)
-      '@money-daemon/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       hono:
         specifier: 4.13.23
         version: 4.13.23

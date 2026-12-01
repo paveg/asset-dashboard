@@ -1,12 +1,12 @@
 import { useFetch, useLocalStorage } from "@mantine/hooks";
-import type { LatestAssets, MonthlySummary, YearMonth } from "@money-daemon/db/types";
+import type { LatestAssets, MonthlySummary, YearMonth } from "@asset-dashboard/db/types";
 import { currentMonth, parseStoredMonth, shiftMonth } from "./month.ts";
 
 const yen = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" });
 
 export function App() {
   const [month, setMonth] = useLocalStorage<YearMonth>({
-    key: "money-daemon:month",
+    key: "asset-dashboard:month",
     defaultValue: currentMonth(),
     getInitialValueInEffect: false,
     serialize: (value) => value,
@@ -18,7 +18,7 @@ export function App() {
   return (
     <main>
       <header>
-        <h1>money-daemon</h1>
+        <h1>asset-dashboard</h1>
         <nav aria-label="表示する月">
           <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="前の月">
             ←

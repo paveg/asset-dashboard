@@ -1,14 +1,14 @@
-import { createDb } from "@money-daemon/db";
-import { addDays, endOfMonth, jstDateOf } from "@money-daemon/db/domain/calendar";
-import { getCashForecast } from "@money-daemon/db/queries/cash-forecast";
-import { listManualFlows, listRecurringFlows } from "@money-daemon/db/queries/forecast-config";
-import { getHoldings } from "@money-daemon/db/queries/holdings";
-import { getLatestAssets } from "@money-daemon/db/queries/latest-assets";
-import { getMonthlySummary } from "@money-daemon/db/queries/monthly-summary";
+import { createDb } from "@asset-dashboard/db";
+import { addDays, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
+import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
+import { listManualFlows, listRecurringFlows } from "@asset-dashboard/db/queries/forecast-config";
+import { getHoldings } from "@asset-dashboard/db/queries/holdings";
+import { getLatestAssets } from "@asset-dashboard/db/queries/latest-assets";
+import { getMonthlySummary } from "@asset-dashboard/db/queries/monthly-summary";
 import {
   getInvestmentHistory,
   getNetWorthHistory,
-} from "@money-daemon/db/queries/monthly-history";
+} from "@asset-dashboard/db/queries/monthly-history";
 import {
   createManualFlow,
   createRecurringFlow,
@@ -18,8 +18,8 @@ import {
   setCardSettlement,
   updateRecurringFlow,
   type ConfigResult,
-} from "@money-daemon/db/repositories/forecast-config";
-import { saveScrapeResult } from "@money-daemon/db/repositories/save-scrape-result";
+} from "@asset-dashboard/db/repositories/forecast-config";
+import { saveScrapeResult } from "@asset-dashboard/db/repositories/save-scrape-result";
 import {
   balanceFloorInputSchema,
   cardSettlementInputSchema,
@@ -28,7 +28,7 @@ import {
   recurringFlowInputSchema,
   scrapeResultSchema,
   yearMonthSchema,
-} from "@money-daemon/db/types";
+} from "@asset-dashboard/db/types";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JWTVerifyGetKey } from "jose";

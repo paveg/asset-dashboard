@@ -1,4 +1,4 @@
-import type { ScrapeResult } from "@money-daemon/db/types";
+import type { ScrapeResult } from "@asset-dashboard/db/types";
 
 export type Source = {
   name: string;
