@@ -187,7 +187,7 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
    | `google-client-secret`  | 手順 2 のクライアント シークレット                                                 |
 
 5. `infra/terraform.tfvars.example` を `infra/terraform.tfvars` にコピーし、アカウント ID、`workers.dev` のサブドメイン、ログインを許可する Google アカウントを書きます。
-6. OpenTofu 1.13 を入れ、`pnpm --filter @asset-dashboard/web exec wrangler login` で wrangler にログインします。デプロイは wrangler のログインを使い、手順 3 の API トークンは使いません。
+6. OpenTofu はリポジトリの `mise.toml` で 1.13.10 に固定しています。初回だけ `mise trust && mise install` を実行します。CI も同じバージョンです。続けて `pnpm --filter @asset-dashboard/web exec wrangler login` で wrangler にログインします。デプロイは wrangler のログインを使い、手順 3 の API トークンは使いません。
 
 ### OpenTofu を適用する
 
