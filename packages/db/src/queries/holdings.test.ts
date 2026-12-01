@@ -35,6 +35,7 @@ it("summarizes the holdings on the latest snapshot date", async () => {
         name: "全世界株式",
         kind: "投資信託",
         account: securities,
+        date: "2026-11-30",
         value: 600_000,
         cost: 500_000,
         gain: 100_000,
@@ -47,6 +48,7 @@ it("summarizes the holdings on the latest snapshot date", async () => {
         name: "自動車",
         kind: "株式",
         account: securities,
+        date: "2026-11-30",
         value: 200_000,
         cost: 250_000,
         gain: -50_000,
@@ -56,6 +58,30 @@ it("summarizes the holdings on the latest snapshot date", async () => {
       },
     ],
   });
+});
+
+it("takes each account's latest holdings when another account has a later date", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      holdings: [
+        { externalId: "fund", name: "全世界株式" },
+        { externalId: "stock", accountExternalId: "ideco", name: "自動車", kind: "株式" },
+      ],
+      holdingSnapshots: [
+        { holdingExternalId: "fund", date: "2026-11-30", value: 1_000_000, cost: 900_000 },
+        { holdingExternalId: "stock", date: "2026-11-29", value: 500_000, cost: 400_000 },
+      ],
+    }),
+  );
+
+  const summary = await getHoldings(db);
+
+  expect(summary).toMatchObject({ date: "2026-11-30", total: { value: 1_500_000, cost: 1_300_000 } });
+  expect(summary?.holdings.map(({ externalId, date }) => ({ externalId, date }))).toEqual([
+    { externalId: "fund", date: "2026-11-30" },
+    { externalId: "stock", date: "2026-11-29" },
+  ]);
 });
 
 it("reports no total daily change when no holding has one", async () => {

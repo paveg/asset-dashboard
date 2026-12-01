@@ -23,12 +23,12 @@ it("totals the last holding snapshot of each of the latest months", async () => 
   );
 
   expect(await getInvestmentHistory(db, 2)).toEqual([
-    { month: "2026-10", date: "2026-10-31", value: 150_000, cost: 130_000 },
-    { month: "2026-12", date: "2026-12-01", value: 120_000, cost: 100_000 },
+    { month: "2026-10", date: "2026-10-31", oldestDate: "2026-10-31", value: 150_000, cost: 130_000 },
+    { month: "2026-12", date: "2026-12-01", oldestDate: "2026-12-01", value: 120_000, cost: 100_000 },
   ]);
 });
 
-it("totals the last asset snapshot of each of the latest months", async () => {
+it("totals each account's last asset snapshot as of each of the latest months", async () => {
   await saveScrapeResult(
     db,
     scrapeResult({
@@ -43,7 +43,32 @@ it("totals the last asset snapshot of each of the latest months", async () => {
   );
 
   expect(await getNetWorthHistory(db, 12)).toEqual([
-    { month: "2026-10", date: "2026-10-31", total: 800_000 },
-    { month: "2026-11", date: "2026-11-30", total: 1_050_000 },
+    { month: "2026-10", date: "2026-10-31", oldestDate: "2026-10-31", total: 800_000 },
+    { month: "2026-11", date: "2026-11-30", oldestDate: "2026-10-31", total: 1_350_000 },
+  ]);
+});
+
+it("keeps an account whose last snapshot of the month is a day older than another's", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "securities", date: "2026-11-30", category: "投資信託", amount: 1_000_000 },
+        { accountExternalId: "ideco", date: "2026-11-29", category: "株式(現物)", amount: 500_000 },
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 300_000 },
+      ],
+      holdings: [{ externalId: "fund" }, { externalId: "stock", accountExternalId: "ideco", kind: "株式" }],
+      holdingSnapshots: [
+        { holdingExternalId: "fund", date: "2026-11-30", value: 1_000_000, cost: 900_000 },
+        { holdingExternalId: "stock", date: "2026-11-29", value: 500_000, cost: 400_000 },
+      ],
+    }),
+  );
+
+  expect(await getNetWorthHistory(db, 12)).toEqual([
+    { month: "2026-11", date: "2026-11-30", oldestDate: "2026-11-29", total: 1_800_000 },
+  ]);
+  expect(await getInvestmentHistory(db, 12)).toEqual([
+    { month: "2026-11", date: "2026-11-30", oldestDate: "2026-11-29", value: 1_500_000, cost: 1_300_000 },
   ]);
 });

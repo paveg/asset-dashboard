@@ -17,7 +17,7 @@ type SnapshotInput = {
   amount: number;
 };
 
-type HoldingInput = { externalId: string; name?: string; kind?: string };
+type HoldingInput = { externalId: string; accountExternalId?: string; name?: string; kind?: string };
 
 type HoldingSnapshotInput = {
   holdingExternalId: string;
@@ -40,6 +40,7 @@ export const ACCOUNTS = [
   { externalId: "savings", name: "Savings", institution: "Other Bank", type: "bank" },
   { externalId: "card", name: "Card", institution: "Test Card", type: "card" },
   { externalId: "securities", name: "NISA", institution: "Test Securities", type: "securities" },
+  { externalId: "ideco", name: "iDeCo", institution: "Other Securities", type: "securities" },
 ] as const;
 
 export function scrapeResult({

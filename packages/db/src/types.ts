@@ -182,8 +182,10 @@ export type MonthlySummary = {
   byCategory: { categoryMajor: string; amount: Yen }[];
 };
 
+// date is the newest snapshot date summed and oldestDate the oldest.
 export type LatestAssets = {
   date: IsoDate;
+  oldestDate: IsoDate;
   total: Yen;
   byCategory: { category: string; amount: Yen }[];
 };
@@ -198,6 +200,7 @@ export type HoldingsSummary = {
     name: string;
     kind: string;
     account: AccountSummary;
+    date: IsoDate;
     value: Yen;
     cost: Yen;
     gain: Yen;
@@ -207,6 +210,12 @@ export type HoldingsSummary = {
   }[];
 };
 
-export type InvestmentHistoryPoint = { month: YearMonth; date: IsoDate; value: Yen; cost: Yen };
+export type InvestmentHistoryPoint = {
+  month: YearMonth;
+  date: IsoDate;
+  oldestDate: IsoDate;
+  value: Yen;
+  cost: Yen;
+};
 
-export type NetWorthHistoryPoint = { month: YearMonth; date: IsoDate; total: Yen };
+export type NetWorthHistoryPoint = { month: YearMonth; date: IsoDate; oldestDate: IsoDate; total: Yen };
