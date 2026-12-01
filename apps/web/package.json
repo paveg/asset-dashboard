@@ -14,9 +14,11 @@
   },
   "dependencies": {
     "@asset-dashboard/db": "workspace:*",
+    "@base-ui/react": "1.9.0",
     "@mantine/hooks": "9.8.3",
     "hono": "4.13.23",
     "jose": "6.2.18",
+    "lucide-react": "1.84.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "valibot": "catalog:"
@@ -24,9 +26,11 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.5",
     "typescript": "catalog:",
     "vite": "8.4.0",
     "vitest": "catalog:",

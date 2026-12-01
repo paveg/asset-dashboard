@@ -1,0 +1,605 @@
+import { Tabs } from "@base-ui/react/tabs";
+import type { CashEvent } from "@asset-dashboard/db/domain/cash-flow";
+import type { LatestAssets, MonthlySummary, NetWorthHistoryPoint } from "@asset-dashboard/db/types";
+import { useLocalStorage } from "@mantine/hooks";
+import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
+import { useApi, type ApiState } from "../api.ts";
+import {
+  floorSentence,
+  lowDay,
+  parseStoredScope,
+  scopeFromKey,
+  scopeKey,
+  TOTAL_SCOPE,
+  viewOf,
+  type BankLabels,
+  type CashForecast,
+  type CashScope,
+  type ScopeView,
+} from "../cash-scope.ts";
+import { toSlices } from "../allocation.ts";
+import { AllocationBar } from "../charts/AllocationBar.tsx";
+import { Sparkline } from "../charts/Sparkline.tsx";
+import { StepLine } from "../charts/StepLine.tsx";
+import {
+  currentMonth,
+  formatAxisMonth,
+  formatDay,
+  formatMonth,
+  monthOf,
+  shiftMonth,
+} from "../dates.ts";
+import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
+import { monthlyHref } from "../report-month.ts";
+import { navigate } from "../router.ts";
+import {
+  Amount,
+  Card,
+  CardTitle,
+  Hint,
+  InfoButton,
+  LoadError,
+  Notice,
+  Skeleton,
+  SubTitle,
+  Tip,
+} from "../ui.tsx";
+
+export function Home() {
+  return (
+    <>
+      <CashCard />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4 md:gap-5">
+        <NetWorthCard />
+        <MonthCard />
+        <AllocationCard />
+      </div>
+    </>
+  );
+}
+
+function CashCard() {
+  const forecast = useApi<CashForecast>("/api/cash-forecast");
+  const [stored, setStored] = useLocalStorage<CashScope>({
+    key: "asset-dashboard:cash-scope",
+    defaultValue: TOTAL_SCOPE,
+    getInitialValueInEffect: false,
+    serialize: (scope) => JSON.stringify(scope),
+    deserialize: parseStoredScope,
+  });
+
+  switch (forecast.status) {
+    case "loading":
+      return (
+        <Card label="現金" className="gap-4">
+          <CardTitle>現金</CardTitle>
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-[120px] md:h-[170px]" />
+        </Card>
+      );
+    case "error":
+      return (
+        <Card label="現金" className="gap-3">
+          <CardTitle>現金</CardTitle>
+          <LoadError retry={forecast.retry} />
+        </Card>
+      );
+    case "ready":
+      if (forecast.data.banks.length === 0) {
+        return (
+          <Card label="現金" className="gap-3">
+            <CardTitle>現金</CardTitle>
+            <Notice icon={Inbox}>銀行口座のデータはまだありません</Notice>
+          </Card>
+        );
+      }
+      return <CashView forecast={forecast.data} stored={stored} onScope={setStored} />;
+  }
+}
+
+function CashView({
+  forecast,
+  stored,
+  onScope,
+}: {
+  forecast: CashForecast;
+  stored: CashScope;
+  onScope: (scope: CashScope) => void;
+}) {
+  const view = viewOf(forecast, stored);
+  const tabs = [
+    { key: scopeKey(TOTAL_SCOPE), label: "合計" },
+    ...forecast.banks.map((bank) => ({
+      key: scopeKey({ kind: "bank", externalId: bank.account.externalId }),
+      label: view.labelOf(bank.account),
+    })),
+  ];
+  const key = scopeKey(view.scope);
+
+  return (
+    <Tabs.Root
+      value={key}
+      onValueChange={(value: string) => onScope(scopeFromKey(value))}
+      render={<section aria-label="現金" />}
+      className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 md:p-6"
+    >
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <CardTitle>現金</CardTitle>
+        <Tabs.List
+          aria-label="口座"
+          className="flex max-w-full min-w-0 gap-0.5 overflow-x-auto rounded-[10px] bg-track p-[3px]"
+        >
+          {tabs.map((tab) => (
+            <Tabs.Tab
+              key={tab.key}
+              value={tab.key}
+              className="h-[34px] shrink-0 cursor-pointer rounded-lg px-2.5 text-[13px] whitespace-nowrap text-muted data-[active]:bg-surface data-[active]:font-bold data-[active]:text-ink md:h-8 md:px-3"
+            >
+              {tab.label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </div>
+      <Tabs.Panel value={key} className="grid gap-x-10 gap-y-6 lg:grid-cols-[3fr_2fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+            <MinBalance view={view} />
+            <Suggestions view={view} />
+          </div>
+          <StepLine
+            start={view.projection.effectiveFrom}
+            end={forecast.to}
+            startBalance={view.projection.startBalance}
+            events={view.projection.events}
+            floor={view.projection.floor}
+            marker={view.projection.floorBreachDate === null ? null : view.projection.minDate}
+            label={forecastLabel(view, forecast.to)}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5">
+          <Events view={view} />
+          <Deposits forecast={forecast} labelOf={view.labelOf} />
+        </div>
+      </Tabs.Panel>
+    </Tabs.Root>
+  );
+}
+
+function forecastLabel(view: ScopeView, to: CashForecast["to"]): string {
+  const { label, projection } = view;
+  const range = `${formatDay(projection.effectiveFrom)}から${formatDay(to)}`;
+  const low = `最低 ${formatYen(projection.minBalance)}（${lowDay(projection)}）`;
+  const floor = projection.floor === 0 ? "" : `。${floorSentence(projection)}`;
+  return `${label}の残高予測、${range}。${low}${floor}`;
+}
+
+function MinBalance({ view: { projection } }: { view: ScopeView }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1 text-xs text-muted">
+        最低残高
+        <span className="num">{lowDay(projection)}</span>
+        <InfoButton label="最低残高について">{floorSentence(projection)}</InfoButton>
+      </div>
+      <Amount
+        value={projection.minBalance}
+        tone={balanceTone(projection.minBalance, projection.floor)}
+        className="text-[34px] leading-[1.1] font-semibold md:text-4xl"
+      />
+    </div>
+  );
+}
+
+function Suggestions({ view }: { view: ScopeView }) {
+  const { labelOf } = view;
+  if (view.suggestions.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {view.suggestions.flatMap((suggestion) => [
+        ...suggestion.transfers.map((transfer) => (
+          <Hint
+            key={`${suggestion.destination.externalId}-${transfer.source.externalId}`}
+            content={`${formatDay(suggestion.deadline)}までに${labelOf(suggestion.destination)}へ移すと、安全ラインを保てます`}
+          >
+            <button
+              type="button"
+              className="flex h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-border bg-bg px-3.5 text-[13px] hover:border-muted md:h-10"
+            >
+              <ArrowLeftRight size={16} strokeWidth={1.75} aria-hidden />
+              {view.scope.kind === "total" && `${labelOf(suggestion.destination)}へ `}
+              {labelOf(transfer.source)}から
+              <Amount value={transfer.amount} className="font-semibold" />
+            </button>
+          </Hint>
+        )),
+        suggestion.uncovered > 0 && (
+          <span
+            key={`${suggestion.destination.externalId}-uncovered`}
+            className="text-[13px] text-loss"
+          >
+            {labelOf(suggestion.destination)}は <Amount value={suggestion.uncovered} /> 足りません
+          </span>
+        ),
+      ])}
+    </div>
+  );
+}
+
+// Amount columns size to their amounts. The text column takes the rest and
+// truncates: max-w-0 lets it shrink below its content.
+const th = "py-1.5 text-[11px] font-normal text-muted";
+const td = "py-2.5";
+const fill = "w-full max-w-0";
+
+function Events({ view: { projection } }: { view: ScopeView }) {
+  return (
+    <div className="flex flex-col">
+      <div className="pb-1">
+        <SubTitle>予定</SubTitle>
+      </div>
+      {projection.events.length === 0 ? (
+        <Notice icon={Inbox}>この期間の予定はありません</Notice>
+      ) : (
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className={`${th} text-left`}>
+                <span className="sr-only">日付</span>
+              </th>
+              <th scope="col" className={`${th} ${fill} text-left`}>
+                <span className="sr-only">内容</span>
+              </th>
+              <th scope="col" className={`${th} pl-3 text-right`}>
+                金額
+              </th>
+              <th scope="col" className={`${th} pl-3 text-right`}>
+                残高
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {projection.events.map((event) => (
+              <EventRow key={eventKey(event)} event={event} floor={projection.floor} />
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function eventKey(event: CashEvent): string {
+  switch (event.kind) {
+    case "card_withdrawal":
+      return `card-${event.card.externalId}-${event.statementMonth}`;
+    case "recurring":
+      return `recurring-${event.recurringFlowId}-${event.date}`;
+    case "manual":
+      return `manual-${event.manualFlowId}`;
+  }
+}
+
+function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
+  const tone = balanceTone(event.balanceAfter, floor);
+  return (
+    <tr className="border-b border-border">
+      <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
+      <td className={`${td} ${fill}`}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">{event.description}</span>
+          {event.kind === "card_withdrawal" && !event.confirmed && (
+            <Tip
+              content="請求額の確定前"
+              className="shrink-0 border border-border px-1.5 text-[11px] text-muted"
+            >
+              見込み
+            </Tip>
+          )}
+        </span>
+      </td>
+      <td className={`${td} pl-3 text-right`}>
+        <Amount value={event.amount} sign="always" tone={toneOf(event.amount, "direction")} />
+      </td>
+      <td className={`${td} pl-3 text-right`}>
+        <Amount
+          value={event.balanceAfter}
+          tone={tone}
+          className={tone === "loss" ? "font-bold" : ""}
+        />
+      </td>
+    </tr>
+  );
+}
+
+function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: BankLabels }) {
+  const withdrawals = forecast.total.events
+    .filter((event) => event.kind === "card_withdrawal")
+    .reduce((sum, event) => sum - event.amount, 0);
+  return (
+    <div className="flex flex-col">
+      <div className="pb-1">
+        <SubTitle>預金</SubTitle>
+      </div>
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr className="border-b border-border">
+            <th scope="col" className={`${th} ${fill} text-left`}>
+              <span className="sr-only">口座</span>
+            </th>
+            <th scope="col" className={`${th} pl-3 text-right`}>
+              残高
+            </th>
+            <th scope="col" className={`${th} pl-3 text-right whitespace-nowrap`}>
+              最低残高
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {forecast.banks.map((bank) => (
+            <DepositRow
+              key={bank.account.externalId}
+              label={labelOf(bank.account)}
+              balance={bank.startBalance}
+              min={bank.minBalance}
+              floor={bank.floor}
+              className="border-b border-border"
+            />
+          ))}
+          <DepositRow
+            label="合計"
+            balance={forecast.total.startBalance}
+            min={forecast.total.minBalance}
+            floor={forecast.total.floor}
+            className="font-semibold"
+          />
+        </tbody>
+      </table>
+      <div className="flex items-baseline justify-between border-t border-border pt-2.5 text-xs text-muted">
+        <span>{formatMonth(monthOf(forecast.from))}の引き落とし</span>
+        <Amount value={withdrawals} className="text-sm text-ink" />
+      </div>
+      {forecast.unmappedCards.length > 0 && (
+        <p className="m-0 pt-2 text-xs text-loss">
+          {forecast.unmappedCards.map((card) => card.card.name).join("、")}
+          の引き落とし口座が未設定です
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DepositRow({
+  label,
+  balance,
+  min,
+  floor,
+  className,
+}: {
+  label: string;
+  balance: number;
+  min: number;
+  floor: number;
+  className: string;
+}) {
+  const tone = balanceTone(min, floor);
+  return (
+    <tr className={className}>
+      <th scope="row" className={`${td} ${fill} truncate text-left [font-weight:inherit]`}>
+        {label}
+      </th>
+      <td className={`${td} pl-3 text-right`}>
+        <Amount value={balance} />
+      </td>
+      <td className={`${td} pl-3 text-right`}>
+        <Amount value={min} tone={tone} className={tone === "loss" ? "font-bold" : ""} />
+      </td>
+    </tr>
+  );
+}
+
+function SmallCard({
+  label,
+  heading,
+  children,
+}: {
+  label: string;
+  heading?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Card label={label} className="gap-3">
+      {heading ?? <CardTitle>{label}</CardTitle>}
+      {children}
+    </Card>
+  );
+}
+
+function NetWorthCard() {
+  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history?months=12");
+  if (history.status === "loading") {
+    return (
+      <SmallCard label="純資産">
+        <Skeleton className="h-9 w-44" />
+        <Skeleton className="h-16 md:h-[90px]" />
+      </SmallCard>
+    );
+  }
+  if (history.status === "error") {
+    return (
+      <SmallCard label="純資産">
+        <LoadError retry={history.retry} />
+      </SmallCard>
+    );
+  }
+  const points = history.data;
+  const latest = points.at(-1);
+  const first = points[0];
+  if (!latest || !first) {
+    return (
+      <SmallCard label="純資産">
+        <Notice icon={Inbox}>まだ記録がありません</Notice>
+      </SmallCard>
+    );
+  }
+  const previous = points.at(-2);
+  const change = previous ? latest.total - previous.total : null;
+  const trend = latest.total >= first.total ? "増加" : "減少";
+  return (
+    <SmallCard label="純資産">
+      <Amount value={latest.total} className="text-[28px] font-semibold md:text-[30px]" />
+      {change !== null && (
+        <Tip content="先月末との差" className="self-start text-[13px]">
+          <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
+        </Tip>
+      )}
+      {points.length > 1 && (
+        <>
+          <Sparkline
+            values={points.map((point) => point.total)}
+            label={`純資産は${points.length}か月で${formatYen(first.total)}から${formatYen(latest.total)}に${trend}`}
+            className="h-16 md:h-[90px]"
+          />
+          <div aria-hidden className="num flex justify-between text-[11px] text-muted">
+            <span>{formatAxisMonth(first.month)}</span>
+            <span>{formatAxisMonth(latest.month)}</span>
+          </div>
+        </>
+      )}
+    </SmallCard>
+  );
+}
+
+function MonthCard() {
+  const month = shiftMonth(currentMonth(), -1);
+  const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
+  const href = monthlyHref(month);
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(href);
+  };
+  const heading = (
+    <div className="flex items-center justify-between">
+      <CardTitle>{formatMonth(month)}</CardTitle>
+      <a
+        href={href}
+        onClick={open}
+        aria-label={`${formatMonth(month)}の収支の詳細`}
+        className="flex h-11 items-center gap-0.5 rounded-lg pr-1.5 pl-3 text-[13px] text-accent md:h-9"
+      >
+        <span className="hidden md:inline">詳細</span>
+        <ChevronRight size={18} strokeWidth={1.75} aria-hidden />
+      </a>
+    </div>
+  );
+  return (
+    <SmallCard label={`${formatMonth(month)}の収支`} heading={heading}>
+      <MonthBody summary={summary} />
+    </SmallCard>
+  );
+}
+
+function MonthBody({ summary }: { summary: ApiState<MonthlySummary> }) {
+  if (summary.status === "loading") return <Skeleton className="h-32" />;
+  if (summary.status === "error") return <LoadError retry={summary.retry} />;
+  const { income, expense, net } = summary.data;
+  if (income === 0 && expense === 0) {
+    return <Notice icon={Inbox}>この月の取引はありません</Notice>;
+  }
+  const rate = savingsRate(income, net);
+  return (
+    <>
+      <dl className="m-0 flex flex-col text-sm">
+        <MonthRow label="収入" className="border-b border-border">
+          <Amount value={income} />
+        </MonthRow>
+        <MonthRow label="支出" className="border-b border-border">
+          <Amount value={expense} />
+        </MonthRow>
+        <MonthRow label="収支" className="font-semibold">
+          <Amount value={net} sign="always" tone={toneOf(net, "outcome")} />
+        </MonthRow>
+      </dl>
+      {rate !== null && (
+        <div className="flex items-center gap-3 text-xs">
+          <span className="shrink-0 text-muted">貯蓄率</span>
+          <span aria-hidden className="block h-1.5 grow rounded-[3px] bg-track">
+            <span
+              className="block h-1.5 rounded-[3px] bg-accent"
+              style={{ width: `${Math.min(Math.max(rate, 0), 1) * 100}%` }}
+            />
+          </span>
+          <span className={`num shrink-0 ${toneClass[toneOf(rate, "outcome")]}`}>
+            {formatPercent(rate, "negative", 0)}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function MonthRow({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`flex justify-between py-2 ${className}`}>
+      <dt>{label}</dt>
+      <dd className="m-0">{children}</dd>
+    </div>
+  );
+}
+
+function AllocationCard() {
+  const assets = useApi<LatestAssets | null>("/api/assets");
+  if (assets.status === "loading") {
+    return (
+      <SmallCard label="資産配分">
+        <Skeleton className="h-2.5" />
+        <Skeleton className="h-28" />
+      </SmallCard>
+    );
+  }
+  if (assets.status === "error") {
+    return (
+      <SmallCard label="資産配分">
+        <LoadError retry={assets.retry} />
+      </SmallCard>
+    );
+  }
+  const positive = (assets.data?.byCategory ?? []).filter((row) => row.amount > 0);
+  if (positive.length === 0) {
+    return (
+      <SmallCard label="資産配分">
+        <Notice icon={Inbox}>まだ記録がありません</Notice>
+      </SmallCard>
+    );
+  }
+  const slices = toSlices(positive);
+  const total = slices.reduce((sum, slice) => sum + slice.amount, 0);
+  return (
+    <SmallCard label="資産配分">
+      <AllocationBar slices={slices} total={total} />
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0 text-[13px]">
+        {slices.map((slice) => (
+          <li key={slice.label} className="flex items-center gap-2.5">
+            <span aria-hidden className={`size-2 shrink-0 rounded-[2px] ${slice.series.swatch}`} />
+            <span className="min-w-0 grow truncate">{slice.label}</span>
+            <Amount value={slice.amount} />
+            <span className="num w-10 text-right text-muted">
+              {formatPercent(slice.amount / total, "negative", 0)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </SmallCard>
+  );
+}
