@@ -1,5 +1,15 @@
-import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  type SQLiteColumn,
+} from "drizzle-orm/sqlite-core";
 import { ACCOUNT_TYPES, type IsoDate, type Yen } from "./types.ts";
+
+// Scraped tables. saveScrapeResult is their only writer.
 
 export const accounts = sqliteTable("accounts", {
   id: integer("id").primaryKey(),
@@ -35,3 +45,90 @@ export const assetSnapshots = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.accountId, table.date, table.category] })],
 );
+
+export const holdings = sqliteTable("holdings", {
+  id: integer("id").primaryKey(),
+  externalId: text("external_id").notNull().unique(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(),
+});
+
+export const holdingSnapshots = sqliteTable(
+  "holding_snapshots",
+  {
+    holdingId: integer("holding_id")
+      .notNull()
+      .references(() => holdings.id),
+    date: text("date").$type<IsoDate>().notNull(),
+    value: integer("value").$type<Yen>().notNull(),
+    cost: integer("cost").$type<Yen>().notNull(),
+    dailyChange: integer("daily_change").$type<Yen>(),
+  },
+  (table) => [primaryKey({ columns: [table.holdingId, table.date] })],
+);
+
+// One scheduled withdrawal per card and date. amount is the positive sum to be withdrawn.
+export const cardWithdrawals = sqliteTable(
+  "card_withdrawals",
+  {
+    cardAccountId: integer("card_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    date: text("date").$type<IsoDate>().notNull(),
+    amount: integer("amount").$type<Yen>().notNull(),
+    confirmed: integer("confirmed", { mode: "boolean" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.cardAccountId, table.date] })],
+);
+
+// User config tables. The config routes are their only writer.
+
+export const cardSettlementAccounts = sqliteTable("card_settlement_accounts", {
+  cardAccountId: integer("card_account_id")
+    .primaryKey()
+    .references(() => accounts.id),
+  bankAccountId: integer("bank_account_id")
+    .notNull()
+    .references(() => accounts.id),
+});
+
+export const recurringFlows = sqliteTable("recurring_flows", {
+  id: integer("id").primaryKey(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  dayOfMonth: integer("day_of_month").notNull(),
+  amount: integer("amount").$type<Yen>().notNull(),
+  description: text("description").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull(),
+});
+
+export const manualFlows = sqliteTable("manual_flows", {
+  id: integer("id").primaryKey(),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => accounts.id),
+  date: text("date").$type<IsoDate>().notNull(),
+  amount: integer("amount").$type<Yen>().notNull(),
+  description: text("description").notNull(),
+});
+
+// A null accountId is the floor for the total of all banks. The unique index
+// on floorScopeKey maps the total to 0 and an account to its id, so the total
+// and each account hold at most one floor. The key uses CASE because
+// drizzle-kit splits index expressions on commas, which breaks coalesce().
+export const balanceFloors = sqliteTable(
+  "balance_floors",
+  {
+    accountId: integer("account_id").references(() => accounts.id),
+    floor: integer("floor").$type<Yen>().notNull(),
+  },
+  (table) => [uniqueIndex("balance_floors_scope_unique").on(floorScopeKey(table.accountId))],
+);
+
+export function floorScopeKey(accountId: SQLiteColumn) {
+  return sql`case when ${accountId} is null then 0 else ${accountId} end`;
+}

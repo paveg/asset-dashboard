@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./queries/*": "./src/queries/*.ts",
-    "./repositories/*": "./src/repositories/*.ts"
+    "./repositories/*": "./src/repositories/*.ts",
+    "./test/*": "./test/*.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",
