@@ -18,7 +18,8 @@ import {
   type CashScope,
   type ScopeView,
 } from "../cash-scope.ts";
-import { AllocationBar, SERIES, type Slice } from "../charts/AllocationBar.tsx";
+import { toSlices } from "../allocation.ts";
+import { AllocationBar } from "../charts/AllocationBar.tsx";
 import { Sparkline } from "../charts/Sparkline.tsx";
 import { StepLine } from "../charts/StepLine.tsx";
 import {
@@ -609,23 +610,4 @@ function AllocationCard() {
       </ul>
     </SmallCard>
   );
-}
-
-// The rows come largest first. Past four, the rest merge into その他.
-function toSlices(rows: { category: string; amount: number }[]): Slice[] {
-  const head = rows.length > SERIES.length ? rows.slice(0, SERIES.length - 1) : rows;
-  const rest = rows.slice(head.length);
-  const slices: Slice[] = head.map((row, index) => ({
-    label: row.category,
-    amount: row.amount,
-    series: SERIES[index] ?? SERIES[3],
-  }));
-  if (rest.length > 0) {
-    slices.push({
-      label: "その他",
-      amount: rest.reduce((sum, row) => sum + row.amount, 0),
-      series: SERIES[3],
-    });
-  }
-  return slices;
 }

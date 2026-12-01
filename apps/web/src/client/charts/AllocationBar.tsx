@@ -1,15 +1,5 @@
+import type { Slice } from "../allocation.ts";
 import { formatPercent } from "../money.ts";
-
-// The four series colors, darkest first, as fills for the bar and
-// backgrounds for the legend swatches.
-export const SERIES = [
-  { fill: "fill-series-1", swatch: "bg-series-1" },
-  { fill: "fill-series-2", swatch: "bg-series-2" },
-  { fill: "fill-series-3", swatch: "bg-series-3" },
-  { fill: "fill-series-4", swatch: "bg-series-4" },
-] as const;
-
-export type Slice = { label: string; amount: number; series: (typeof SERIES)[number] };
 
 const W = 1000;
 const GAP = 3;
