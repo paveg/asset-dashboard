@@ -122,13 +122,13 @@ pnpm build
 4. 別のターミナルで crawler を実行します。fixture は 2026-12-01 (JST) に取得した想定のデータです。2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としを送ります。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
+   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
    ```
 
 5. fixture に合わせた設定を書き込みます。カードの引き落とし口座、毎月と 1 回だけの入出金、最低残高を設定ルート経由で書きます。何度実行しても入出金は重複しません。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
+   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
    ```
 
    12 月の予測では、サンプル銀行の残高が 12-10 に 48,200 円まで下がり、最低残高 100,000 円を下回ります。
@@ -204,7 +204,7 @@ op run --env-file=infra/op.env -- tofu -chdir=infra apply
 op item edit asset-dashboard --vault asset-dashboard "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
 ```
 
-crawler の `MONEY_DAEMON_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
+crawler の `ASSET_DASHBOARD_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
 `CF_ACCESS_CLIENT_SECRET` には `op://asset-dashboard/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
 サービストークンの有効期限は 1 年です。
 
@@ -234,7 +234,7 @@ crawler (`apps/crawler`、`apps/crawler/.env` があれば読み込みます):
 
 | 変数                      | 内容                                                          |
 | ------------------------- | ------------------------------------------------------------- |
-| `MONEY_DAEMON_URL`        | Worker の URL                                                 |
+| `ASSET_DASHBOARD_URL`     | Worker の URL                                                 |
 | `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須     |
 | `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須 |
 
