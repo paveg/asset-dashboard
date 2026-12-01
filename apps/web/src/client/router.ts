@@ -22,10 +22,26 @@ function subscribe(onChange: () => void) {
   };
 }
 
+// "/monthly/" and "/monthly" are one page.
+export function normalizePath(pathname: string): string {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
 // An unknown path shows the home screen.
-export function useRoute(): Route {
-  const path = useSyncExternalStore(subscribe, () => window.location.pathname);
+export function routeOf(pathname: string): Route {
+  const path = normalizePath(pathname);
   return ROUTES.find((route) => route.path === path) ?? ROUTES[0];
+}
+
+export function useRoute(): Route {
+  return routeOf(useSyncExternalStore(subscribe, () => window.location.pathname));
+}
+
+// Drops a trailing slash from the address bar on load, keeping the query.
+export function normalizeLocation() {
+  const { pathname, search, hash } = window.location;
+  const path = normalizePath(pathname);
+  if (path !== pathname) window.history.replaceState(null, "", `${path}${search}${hash}`);
 }
 
 export function navigate(path: Route["path"]) {
