@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/run.ts",
+    "seed:dev-config": "node src/seed-dev-config.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
