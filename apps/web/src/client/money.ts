@@ -1,14 +1,36 @@
-// The single source for how amounts read on screen. A gain is ink and a loss
-// is vermilion. A signed amount always carries "+" or "−" (U+2212), never
-// the ASCII hyphen.
+// The single source for how amounts read on screen. A signed amount always
+// carries "+" or "−" (U+2212), never the ASCII hyphen. Color carries
+// meaning: vermilion marks a bad state and nothing else.
 
-export type Tone = "gain" | "loss" | "neutral";
+export type Tone = "ink" | "loss" | "muted";
 
 export const toneClass: Record<Tone, string> = {
-  gain: "text-gain",
+  ink: "text-ink",
   loss: "text-loss",
-  neutral: "text-muted",
+  muted: "text-muted",
 };
+
+// What a signed amount means, which decides its tone.
+// - outcome: a result that is bad when negative. A month's net, a savings
+//   rate, an investment gain and its rate, a daily change.
+// - direction: which way money moves and nothing more. A scheduled event, a
+//   change from last month, a transfer. The sign says it, so it stays ink.
+export type Meaning = "outcome" | "direction";
+
+export function toneOf(value: number, meaning: Meaning): Tone {
+  return meaning === "outcome" && value < 0 ? "loss" : "ink";
+}
+
+// A balance is bad only below its floor.
+export function balanceTone(balance: number, floor: number): Tone {
+  return balance < floor ? "loss" : "ink";
+}
+
+// The share of income kept, as a ratio: −0.3 when spending ran 30% over
+// income. A month without income has none.
+export function savingsRate(income: number, net: number): number | null {
+  return income > 0 ? net / income : null;
+}
 
 const MINUS = "−";
 const digits = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });
@@ -30,12 +52,6 @@ export function formatPercent(rate: number, sign: Sign = "negative", decimals: 0
   const percent = Math.abs(rate * 100);
   const text = decimals === 0 ? digits.format(percent) : oneDecimal.format(percent);
   return `${signOf(rate, sign)}${text}%`;
-}
-
-export function toneOf(amount: number): Tone {
-  if (amount > 0) return "gain";
-  if (amount < 0) return "loss";
-  return "neutral";
 }
 
 function signOf(value: number, sign: Sign): string {

@@ -41,7 +41,7 @@ export function Investments() {
 }
 
 function Totals({ summary: { total } }: { summary: HoldingsSummary }) {
-  const gainTone = toneOf(total.gain);
+  const gainTone = toneOf(total.gain, "outcome");
   return (
     <section
       aria-label="合計"
@@ -61,7 +61,7 @@ function Totals({ summary: { total } }: { summary: HoldingsSummary }) {
           <Amount
             value={total.dailyChange}
             sign="always"
-            tone={toneOf(total.dailyChange)}
+            tone={toneOf(total.dailyChange, "outcome")}
             className="text-xl font-semibold md:text-2xl"
           />
         </Figure>
@@ -164,12 +164,16 @@ function HoldingsCard({ summary }: { summary: HoldingsSummary }) {
                   <Amount value={holding.value} />
                 </td>
                 <td className={td}>
-                  <Amount value={holding.cost} tone="neutral" />
+                  <Amount value={holding.cost} tone="muted" />
                 </td>
                 <td className={td}>
-                  <Amount value={holding.gain} sign="always" tone={toneOf(holding.gain)} />
+                  <Amount
+                    value={holding.gain}
+                    sign="always"
+                    tone={toneOf(holding.gain, "outcome")}
+                  />
                 </td>
-                <td className={`${td} ${toneClass[toneOf(holding.gain)]}`}>
+                <td className={`${td} ${toneClass[toneOf(holding.gain, "outcome")]}`}>
                   {holding.gainRate === null ? "—" : formatPercent(holding.gainRate, "always")}
                 </td>
                 <td className={`${td} pl-4 whitespace-nowrap`}>

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import { currentMonth, formatMonth, shiftMonth } from "../dates.ts";
-import { formatPercent, toneClass, toneOf } from "../money.ts";
+import { formatPercent, savingsRate, toneClass, toneOf } from "../money.ts";
 import { useReportMonth } from "../report-month.ts";
 import { Amount, Card, CardTitle, InfoButton, LoadError, Notice, Skeleton } from "../ui.tsx";
 
@@ -87,6 +87,7 @@ function MonthBody({
   }
   const { income, expense, net } = summary.data;
   const expenseChange = prior === null ? null : expense - prior.expense;
+  const rate = savingsRate(income, net);
   return (
     <>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 md:gap-4">
@@ -99,14 +100,27 @@ function MonthBody({
         </Stat>
         <Stat label="支出" value={<Amount value={expense} />}>
           {expenseChange !== null && (
-            <span className={toneClass[toneOf(-expenseChange)]}>
-              前月より <Amount value={expenseChange} sign="always" />
+            <span className="text-muted">
+              前月より{" "}
+              <Amount
+                value={expenseChange}
+                sign="always"
+                tone={toneOf(expenseChange, "direction")}
+              />
             </span>
           )}
         </Stat>
-        <Stat label="収支" value={<Amount value={net} sign="always" tone={toneOf(net)} />}>
-          {income > 0 && (
-            <span className="text-muted">貯蓄率 {formatPercent(net / income, "negative", 0)}</span>
+        <Stat
+          label="収支"
+          value={<Amount value={net} sign="always" tone={toneOf(net, "outcome")} />}
+        >
+          {rate !== null && (
+            <span className="text-muted">
+              貯蓄率{" "}
+              <span className={toneClass[toneOf(rate, "outcome")]}>
+                {formatPercent(rate, "negative", 0)}
+              </span>
+            </span>
           )}
         </Stat>
       </div>
@@ -139,8 +153,7 @@ function spent(rows: MonthlySummary["byCategory"]) {
     .map((row) => ({ name: row.categoryMajor, amount: -row.amount }));
 }
 
-// Expense categories, largest first, each against the previous month. More
-// spending than last month reads as a loss.
+// Expense categories, largest first, each against the previous month.
 function Categories({ summary, prior }: { summary: MonthlySummary; prior: MonthlySummary | null }) {
   const rows = spent(summary.byCategory).toSorted((a, b) => b.amount - a.amount);
   const before = new Map(
@@ -181,7 +194,7 @@ function Categories({ summary, prior }: { summary: MonthlySummary; prior: Monthl
                 />
                 <span className="col-start-3 row-start-1 text-right text-xs md:col-start-4">
                   {change !== null && (
-                    <Amount value={change} sign="always" tone={toneOf(-change)} />
+                    <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
                   )}
                 </span>
               </li>

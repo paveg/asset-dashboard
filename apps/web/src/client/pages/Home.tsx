@@ -27,7 +27,7 @@ import {
   monthOf,
   shiftMonth,
 } from "../dates.ts";
-import { formatPercent, formatYen, toneOf } from "../money.ts";
+import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
 import { useReportMonth } from "../report-month.ts";
 import { navigate } from "../router.ts";
 import {
@@ -196,7 +196,7 @@ function MinBalance({ view: { projection } }: { view: ScopeView }) {
       </div>
       <Amount
         value={projection.minBalance}
-        tone={breached ? "loss" : undefined}
+        tone={balanceTone(projection.minBalance, projection.floor)}
         className="text-[34px] leading-[1.1] font-semibold md:text-4xl"
       />
     </div>
@@ -295,7 +295,7 @@ function eventKey(event: CashEvent): string {
 }
 
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
-  const low = event.balanceAfter < floor;
+  const tone = balanceTone(event.balanceAfter, floor);
   return (
     <tr className="border-b border-border">
       <td className={`${td} num text-muted`}>{formatDay(event.date)}</td>
@@ -313,13 +313,13 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
         </span>
       </td>
       <td className={`${td} text-right`}>
-        <Amount value={event.amount} sign="always" />
+        <Amount value={event.amount} sign="always" tone={toneOf(event.amount, "direction")} />
       </td>
       <td className={`${td} text-right`}>
         <Amount
           value={event.balanceAfter}
-          tone={low ? "loss" : "neutral"}
-          className={low ? "font-bold" : ""}
+          tone={tone}
+          className={tone === "loss" ? "font-bold" : ""}
         />
       </td>
     </tr>
@@ -361,7 +361,7 @@ function Deposits({ forecast }: { forecast: CashForecast }) {
               label={bankLabel(bank.account)}
               balance={bank.startBalance}
               min={bank.minBalance}
-              breached={bank.floorBreachDate !== null}
+              floor={bank.floor}
               className="border-b border-border"
             />
           ))}
@@ -369,7 +369,7 @@ function Deposits({ forecast }: { forecast: CashForecast }) {
             label="合計"
             balance={forecast.total.startBalance}
             min={forecast.total.minBalance}
-            breached={forecast.total.floorBreachDate !== null}
+            floor={forecast.total.floor}
             className="font-semibold"
           />
         </tbody>
@@ -392,15 +392,16 @@ function DepositRow({
   label,
   balance,
   min,
-  breached,
+  floor,
   className,
 }: {
   label: string;
   balance: number;
   min: number;
-  breached: boolean;
+  floor: number;
   className: string;
 }) {
+  const tone = balanceTone(min, floor);
   return (
     <tr className={className}>
       <th scope="row" className={`${td} truncate text-left [font-weight:inherit]`}>
@@ -410,11 +411,7 @@ function DepositRow({
         <Amount value={balance} />
       </td>
       <td className={`${td} text-right`}>
-        <Amount
-          value={min}
-          tone={breached ? "loss" : "neutral"}
-          className={breached ? "font-bold" : ""}
-        />
+        <Amount value={min} tone={tone} className={tone === "loss" ? "font-bold" : ""} />
       </td>
     </tr>
   );
@@ -472,7 +469,7 @@ function NetWorthCard() {
       <Amount value={latest.total} className="text-[28px] font-semibold md:text-[30px]" />
       {change !== null && (
         <Tip content="先月末との差" className="self-start text-[13px]">
-          <Amount value={change} sign="always" tone={toneOf(change)} />
+          <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
         </Tip>
       )}
       {points.length > 1 && (
@@ -532,9 +529,7 @@ function MonthBody({ summary }: { summary: ApiState<MonthlySummary> }) {
   if (income === 0 && expense === 0) {
     return <Notice icon={Inbox}>この月の取引はありません</Notice>;
   }
-  const savingRate = income > 0 ? Math.max(net / income, 0) : null;
-  const savingLabel =
-    savingRate === null ? "" : `貯蓄率 ${formatPercent(savingRate, "negative", 0)}`;
+  const rate = savingsRate(income, net);
   return (
     <>
       <dl className="m-0 flex flex-col text-sm">
@@ -545,18 +540,22 @@ function MonthBody({ summary }: { summary: ApiState<MonthlySummary> }) {
           <Amount value={expense} />
         </MonthRow>
         <MonthRow label="収支" className="font-semibold">
-          <Amount value={net} sign="always" tone={toneOf(net)} />
+          <Amount value={net} sign="always" tone={toneOf(net, "outcome")} />
         </MonthRow>
       </dl>
-      {savingRate !== null && (
-        <Tip content={savingLabel} label={savingLabel} className="block py-1">
-          <span className="block h-1.5 rounded-[3px] bg-track">
+      {rate !== null && (
+        <div className="flex items-center gap-3 text-xs">
+          <span className="shrink-0 text-muted">貯蓄率</span>
+          <span aria-hidden className="block h-1.5 grow rounded-[3px] bg-track">
             <span
               className="block h-1.5 rounded-[3px] bg-accent"
-              style={{ width: `${Math.min(savingRate, 1) * 100}%` }}
+              style={{ width: `${Math.min(Math.max(rate, 0), 1) * 100}%` }}
             />
           </span>
-        </Tip>
+          <span className={`num shrink-0 ${toneClass[toneOf(rate, "outcome")]}`}>
+            {formatPercent(rate, "negative", 0)}
+          </span>
+        </div>
       )}
     </>
   );
