@@ -1,22 +1,91 @@
-# API
+# API リファレンス
 
-読み取りルートと設定ルートは、ユーザーとしてログインしたリクエストだけを受け付けます。
-口座は `externalId` で指定します。
+Worker (`apps/web/src/worker/app.ts`) が返す HTTP API です。
+本文はすべて JSON です。
+口座は D1 の id ではなく、取得元が付けた `externalId` で指定します。
 
-| ルート                                                                       | 内容                                                                                                                                                           |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD`                       | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。`from` の既定値は JST の今日、`to` の既定値は `from` の月末です。期間は 366 日までです。 |
-| `GET /api/holdings`                                                          | 口座ごとに最新日の保有銘柄の評価額、取得額、損益、構成比と合計。銘柄ごとにその日付 `date` が付きます。                                                         |
-| `GET /api/investment-history?months=12`                                      | 月ごとの評価額と取得額                                                                                                                                         |
-| `GET /api/net-worth-history?months=12`                                       | 月ごとの資産合計                                                                                                                                               |
-| `PUT /api/card-settlements/:cardExternalId`                                  | カードの引き落とし口座を設定します。本文は `{ "bankExternalId": "..." }` です。                                                                                |
-| `GET`, `POST /api/recurring-flows`, `PUT`, `DELETE /api/recurring-flows/:id` | 毎月の入出金 (`dayOfMonth` は 1 から 31、`amount` は入金が正、出金が負)                                                                                        |
-| `GET`, `POST /api/manual-flows`, `DELETE /api/manual-flows/:id`              | 日付を指定した 1 回だけの入出金                                                                                                                                |
-| `PUT /api/balance-floors`                                                    | 最低残高。本文は `{ "scope": "total", "floor": 300000 }` か `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }` です。                       |
+## 認証
 
-履歴の 2 ルートは、スナップショットがある直近 `months` か月 (1 から 120) を古い順に返します。
-各月の値は、口座ごとにその月以前の最後のスナップショットを合計したものです。
-その月の最後の取得で漏れた口座も、それより前の値で数えます。
-`date` は合計した中で最も新しい日付、`oldestDate` は最も古い日付です。
-`GET /api/assets` も、口座ごとの最新のスナップショットを合計し、`date` と `oldestDate` を返します。
-パスの id や口座が見つからないときは 404 です。本文が不正なときと、本文の口座が見つからないか種類が違うときは 400 です。
+Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertion` ヘッダー) を検証し、送り手を次の 2 種類に分けます。
+
+| 送り手           | JWT のクレーム | 使えるルート                                  |
+| ---------------- | -------------- | --------------------------------------------- |
+| ユーザー         | `email`        | `POST /api/ingest` 以外のすべてのルートと SPA |
+| サービストークン | `common_name`  | `POST /api/ingest` だけ                       |
+
+- JWT がない、または検証に失敗したリクエストは 401 です。
+- ユーザーが `POST /api/ingest` を呼ぶと 403 です。
+- サービストークンがユーザー用のルートや SPA を呼ぶと 403 です。
+- サービストークンの Client ID が `INGEST_SERVICE_TOKEN_CLIENT_ID` と一致しないときも、`POST /api/ingest` は 403 です。
+
+ローカルで `ACCESS_DEV_BYPASS=true` にしたときの扱いは[設定値](configuration.md#worker-appsweb)にあります。
+
+## ルート一覧
+
+### 読み取り
+
+| ルート                                                 | 返す内容                                                                                                                     |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、大分類 (`categoryMajor`) ごとの金額。振替 (`isTransfer`) は含めません。`month` は必須です。      |
+| `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
+| `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
+| `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
+| `GET /api/net-worth-history?months=12`                 | 月ごとの資産合計 (`total`)                                                                                                   |
+| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
+
+`GET /api/cash-forecast` の期間は次のとおりです。
+
+- `from` を省くと JST の今日です。
+- `to` を省くと `from` の月末です。
+- `to` は `from` 以降で、`from` から 366 日以内にします。外れると 400 です。
+
+履歴の 2 ルート (`investment-history` と `net-worth-history`) は次のとおりです。
+
+- `months` は 1 から 120 の整数で、省くと 12 です。
+- スナップショットがある月のうち直近 `months` か月分を、古い順に返します。
+- 各月の値は、口座ごとにその月以前の最後のスナップショットを足したものです。その月の最後の取得で漏れた口座も、前の月の値で数えます。
+- `date` は足したスナップショットのうち最も新しい日付、`oldestDate` は最も古い日付です。`GET /api/assets` の `date` と `oldestDate` も同じ意味です。
+
+### 設定の書き込み
+
+| ルート                                      | 動作                                 | 成功時 |
+| ------------------------------------------- | ------------------------------------ | ------ |
+| `PUT /api/card-settlements/:cardExternalId` | カードの引き落とし口座を設定する     | 200    |
+| `GET /api/recurring-flows`                  | 毎月の入出金を一覧する               | 200    |
+| `POST /api/recurring-flows`                 | 毎月の入出金を追加する               | 201    |
+| `PUT /api/recurring-flows/:id`              | 毎月の入出金を本文の内容で置き換える | 200    |
+| `DELETE /api/recurring-flows/:id`           | 毎月の入出金を消す                   | 204    |
+| `GET /api/manual-flows`                     | 1 回だけの入出金を一覧する           | 200    |
+| `POST /api/manual-flows`                    | 1 回だけの入出金を追加する           | 201    |
+| `DELETE /api/manual-flows/:id`              | 1 回だけの入出金を消す               | 204    |
+| `PUT /api/balance-floors`                   | 合計か銀行の最低残高を設定する       | 200    |
+
+本文の項目は次のとおりです。
+金額は円単位の整数で、入金が正、出金が負です。
+`accountExternalId` と `bankExternalId` には銀行口座 (`type` が `bank`) を指定します。
+
+| ルート                      | 本文                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `card-settlements`          | `{ "bankExternalId": "..." }`                                                                             |
+| `recurring-flows`           | `accountExternalId`、`dayOfMonth` (1 から 31)、`amount` (0 以外)、`description`、`active` (省くと `true`) |
+| `manual-flows`              | `accountExternalId`、`date` (`YYYY-MM-DD`)、`amount` (0 以外)、`description`                              |
+| `balance-floors` (合計)     | `{ "scope": "total", "floor": 300000 }`                                                                   |
+| `balance-floors` (銀行ごと) | `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }`                                     |
+
+### 取り込み
+
+`POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
+型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
+成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落としの件数を返します。
+保存の決まりは[データモデル](data-model.md)にあります。
+
+## エラー
+
+| 状況                                             | ステータス |
+| ------------------------------------------------ | ---------- |
+| JWT がない、または検証に失敗した                 | 401        |
+| 送り手の種類がルートと合わない                   | 403        |
+| パスのカードや id が見つからない                 | 404        |
+| `/api/` で始まる未定義のルート                   | 404        |
+| クエリか本文の形式が不正                         | 400        |
+| 本文の口座が見つからない、または銀行口座ではない | 400        |
