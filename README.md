@@ -4,6 +4,7 @@
 crawler がデータを取得して Worker に送り、Worker が Cloudflare D1 に保存します。
 ブラウザは同じ Worker から SPA と読み取り API を受け取ります。
 設計は [hiroppy/mf-dashboard](https://github.com/hiroppy/mf-dashboard) を参考にしています。
+MoneyForward ME のログイン手順とページの読み方は mf-dashboard (MIT License) から移植しました。[NOTICE](NOTICE) を参照してください。
 
 ## 構成
 
@@ -119,10 +120,10 @@ pnpm build
    pnpm --filter @asset-dashboard/web dev:worker
    ```
 
-4. 別のターミナルで crawler を実行します。fixture は 2026-12-01 (JST) に取得した想定のデータです。2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としを送ります。
+4. 別のターミナルで crawler を実行します。fixture は 2026-12-01 (JST) に取得した想定のデータです。2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としを、取引の月ごとに 12 回に分けて送ります。
 
    ```sh
-   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
+   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start --source fixture
    ```
 
 5. fixture に合わせた設定を書き込みます。カードの引き落とし口座、毎月と 1 回だけの入出金、最低残高を設定ルート経由で書きます。何度実行しても入出金は重複しません。
@@ -198,14 +199,15 @@ op run --env-file=infra/op.env -- tofu -chdir=infra init
 op run --env-file=infra/op.env -- tofu -chdir=infra apply
 ```
 
-適用したら、crawler 用の Client Secret を 1Password の項目に直接書き込みます。値は画面にもクリップボードにも出しません。
+適用したら、crawler 用のサービストークンの Client ID と Client Secret を 1Password の項目に直接書き込みます。値は画面にもクリップボードにも出しません。
 
 ```sh
+op item edit asset-dashboard --vault asset-dashboard "crawler-client-id[text]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_id)"
 op item edit asset-dashboard --vault asset-dashboard "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
 ```
 
-crawler の `ASSET_DASHBOARD_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
-`CF_ACCESS_CLIENT_SECRET` には `op://asset-dashboard/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
+crawler の `ASSET_DASHBOARD_URL` は出力の `worker_url` で、`apps/crawler/op-refs` に書いてあります。
+`CF_ACCESS_CLIENT_ID` と `CF_ACCESS_CLIENT_SECRET` は `op-refs` がこの 2 つのフィールドを参照します。
 サービストークンの有効期限は 1 年です。
 
 ### Worker をデプロイする
@@ -218,6 +220,81 @@ op run --env-file=infra/op.env -- apps/web/scripts/deploy.sh
 続けて SPA をビルドし、`wrangler d1 migrations apply --remote` と `wrangler deploy` をこのファイルで実行します。終わると一時ファイルを消します。
 `wrangler deploy` は渡した設定にない変数を Worker から消すので、3 つの変数は毎回まとめて渡します。ダッシュボードで変数を足しても次のデプロイで消えます。
 `wrangler.jsonc` の `database_id` はローカル用の仮の値のままにします。Worker 名と D1 の名前は、OpenTofu が `wrangler.jsonc` から読みます。
+
+## MoneyForward ME から取得する
+
+`--source moneyforward` は Playwright の Chromium で MoneyForward ME を開き、次のページを読みます。
+
+| ページ                    | 取得するもの                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| トップページ              | 口座の一覧。分類が `銀行` なら `bank`、`カード` なら `card`、`証券` なら `securities` で、ほかは読みません。    |
+| `/cf`                     | 直近 `--months` 期間 (既定は 2) の入出金。計算対象外の行は読みません。振替は `isTransfer` です。                |
+| `/bs/portfolio`           | 口座と分類ごとの残高、株式と投資信託の評価額、取得額 (評価額 − 評価損益)、前日比。日付は取得した日 (JST) です。 |
+| カードの `/accounts/show` | 次の引き落とし日と金額。`statementMonth` はページにある「YYYY年M月分」、なければ引き落とし日の前月です。        |
+
+グループを選んでいると見える口座が限られるので、読む間だけ「グループ選択なし」に切り替え、終わったら元に戻します。
+ログインした状態は `~/Library/Application Support/asset-dashboard/moneyforward-state.json` (パーミッション 0600、`MF_STATE_PATH` で変更可) に保存し、次からはワンタイムパスワードなしで使います。
+同じ日に何度実行しても、ingest は同じ行を上書きするだけです。
+
+認証情報は `apps/crawler/op-refs` の 1Password 参照を `op run` が実行時に解決します。リポジトリにもログにも値は残りません。
+
+### 1Password に MoneyForward の項目を作る
+
+保管庫 `asset-dashboard` にログイン項目 `moneyforward` を作ります。パスワードはシェルの履歴に残らないよう `read` で入力します。
+
+```sh
+op item create --vault asset-dashboard --category login --title moneyforward --url https://moneyforward.com "username=<メールアドレス>"
+read -rs "MF_PASSWORD?MoneyForward のパスワード: " && op item edit moneyforward --vault asset-dashboard "password=$MF_PASSWORD"; unset MF_PASSWORD
+```
+
+MoneyForward の二段階認証の設定で表示される QR コードを、1Password アプリでこの項目の「ワンタイムパスワード」として読み取ります。
+フィールド名は `one-time password` にします。日本語の画面では「ワンタイムパスワード」という名前になることがあるので、そのときは名前を変えます。
+次のコマンドで 6 桁のコードが出れば設定できています。
+
+```sh
+op read "op://asset-dashboard/moneyforward/one-time password?attribute=otp"
+```
+
+### 初めて実行する
+
+```sh
+pnpm install
+pnpm --filter @asset-dashboard/crawler exec playwright install chromium
+```
+
+まず `--dry-run` で確かめます。件数と日付の範囲だけを表示し、金額や名前は出さず、Worker にも送りません。`--headed` を付けるとブラウザの画面が見えます。
+
+```sh
+op run --env-file=apps/crawler/op-refs -- node apps/crawler/src/run.ts --source moneyforward --dry-run --headed
+```
+
+結果が正しければ Worker に送ります。初回は `--months 12` で 1 年分の入出金を読み、取引の月ごとに分けて POST します。
+
+```sh
+op run --env-file=apps/crawler/op-refs -- node apps/crawler/src/run.ts --source moneyforward --months 12
+```
+
+`op run` はワンタイムパスワードを起動時に一度だけ読みます。ログインが遅れてコードが切り替わると MoneyForward が受け付けないので、そのときはもう一度実行します。保存したログイン状態が有効な間はコードを使いません。
+
+### 毎日 06:30 と 15:30 に実行する
+
+launchd から `op run` を使うため、保管庫 `asset-dashboard` を読めるサービスアカウントを作り、トークンをログインキーチェーンに入れます。トークンは作成時に一度だけ表示されます。
+
+```sh
+op service-account create asset-dashboard-crawler --vault asset-dashboard:read_items
+security add-generic-password -U -a "$USER" -s asset-dashboard-op-service-account -T /usr/bin/security -w
+```
+
+`security` がトークンの入力を求めます。続けて LaunchAgent を入れます。何度実行してもエージェントは 1 つのままです。
+
+```sh
+apps/crawler/launchd/install.sh
+launchctl kickstart -k "gui/$(id -u)/com.asset-dashboard.crawler"
+tail -f ~/Library/Logs/asset-dashboard/crawler.log
+```
+
+`install.sh` はそのとき見つかった `node` と `op` の場所を PATH として plist に書きます。Node.js を入れ替えたら、もう一度実行します。
+Mac が眠っていた時刻の実行は、起きたときに 1 回だけ行われます。外すときは `apps/crawler/launchd/uninstall.sh` を実行します。
 
 ## 環境変数
 
@@ -232,12 +309,12 @@ Worker (`apps/web`):
 
 crawler (`apps/crawler`、`apps/crawler/.env` があれば読み込みます):
 
-| 変数                      | 内容                                                          |
-| ------------------------- | ------------------------------------------------------------- |
-| `ASSET_DASHBOARD_URL`     | Worker の URL                                                 |
-| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須     |
-| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須 |
-
-## TODO
-
-- MoneyForward など実際の取得元を `Source` として実装します。
+| 変数                      | 内容                                                              |
+| ------------------------- | ----------------------------------------------------------------- |
+| `ASSET_DASHBOARD_URL`     | Worker の URL                                                     |
+| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須         |
+| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須     |
+| `MF_EMAIL`                | MoneyForward ME のメールアドレス                                  |
+| `MF_PASSWORD`             | MoneyForward ME のパスワード                                      |
+| `MF_TOTP`                 | ワンタイムパスワード (6 桁)。ログインで求められたときだけ使います |
+| `MF_STATE_PATH`           | ログイン状態の保存先。既定は上のとおりです                        |
