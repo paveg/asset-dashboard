@@ -1,11 +1,14 @@
 # asset-dashboard
 
-家計の取引と資産残高を集めて表示する個人用ダッシュボードです。
-crawler がデータを取得して Worker に送り、Worker が Cloudflare D1 に保存します。
-ブラウザは同じ Worker から SPA と読み取り API を受け取ります。
+家計の口座残高、カードの引き落とし、投資の評価額をまとめて見る個人用のダッシュボードです。
+銀行ごとの残高がカードの引き落としに足りるかを予測し、足りない銀行にはどこからいくら移すかを提案します。
 設計は [hiroppy/mf-dashboard](https://github.com/hiroppy/mf-dashboard) を参考にしています。
 
 ## 構成
+
+crawler がデータを取得して Worker に送り、Worker が Cloudflare D1 に保存します。
+ブラウザは同じ Worker から SPA と API を受け取ります。
+Worker の前には Cloudflare Access があり、ブラウザは Google でログインし、crawler はサービストークンで通ります。
 
 ```mermaid
 flowchart LR
@@ -24,21 +27,53 @@ flowchart LR
   worker --> assets
 ```
 
-| パス           | 役割                                                                                                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/db`  | Drizzle スキーマ、マイグレーション、`ScrapeResult` の型と valibot パーサー。`queries/` は読み取り専用、`repositories/` は書き込み専用です。`domain/` は DB に触れない純粋関数 (残高予測と日付計算) です。 |
-| `apps/web`     | Cloudflare Worker。全ルートで Access の JWT を検証し、SPA と API を返します。                                                                                                                             |
-| `apps/crawler` | `Source` からデータを取得し、`/api/ingest` に POST します。D1 には直接触れません。                                                                                                                        |
+| パス           | 中身                                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/db`  | Drizzle のスキーマとマイグレーション、`ScrapeResult` の型と valibot のパーサー。`queries/` は読み取り、`repositories/` は書き込み、`domain/` は DB を使わない計算 (残高予測と日付) です。 |
+| `apps/web`     | Cloudflare Worker と SPA。すべてのリクエストで Access の JWT を検証します。                                                                                                               |
+| `apps/crawler` | `Source` からデータを取得し、`/api/ingest` に送ります。D1 には直接触れません。                                                                                                            |
+
+## ローカルで試す
+
+Node.js 26 以上と pnpm 12 が必要です。
+
+```sh
+pnpm install
+cp apps/web/.dev.vars.example apps/web/.dev.vars
+# apps/web/.dev.vars の ACCESS_DEV_BYPASS=true の行のコメントを外す
+pnpm --filter @asset-dashboard/web db:migrate
+pnpm --filter @asset-dashboard/web build
+pnpm --filter @asset-dashboard/web dev:worker
+```
+
+別のターミナルで fixture データと予測の設定を入れ、http://localhost:8787 を開きます。
+
+```sh
+MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
+MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
+```
+
+各手順の説明と、SPA の編集やテストの方法は[ローカルで動かす](docs/how-to/run-locally.md)にあります。
 
 ## ドキュメント
 
+### 手順
+
 - [ローカルで動かす](docs/how-to/run-locally.md)
-- [Cloudflare Access の準備](docs/how-to/set-up-cloudflare-access.md)
+- [Cloudflare Access を準備する](docs/how-to/set-up-cloudflare-access.md)
 - [Cloudflare にデプロイする](docs/how-to/deploy.md)
-- [API](docs/reference/api.md)
+
+### リファレンス
+
+- [API リファレンス](docs/reference/api.md)
 - [残高予測の決まり](docs/reference/cash-forecast.md)
 - [データモデル](docs/reference/data-model.md)
-- [環境変数](docs/reference/configuration.md)
+- [設定値](docs/reference/configuration.md)
+- [Cloudflare のリソース](docs/reference/cloudflare-resources.md)
+
+### 背景
+
+- [設計の背景](docs/explanation/design.md)では、D1 を使う理由、テーブルごとに書き込む経路を 1 つにする理由、crawler にサービストークンを使う理由、予測をスナップショットの日付から始める理由を説明しています。
 
 ## TODO
 
