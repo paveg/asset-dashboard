@@ -1,6 +1,6 @@
 import { useFetch, useLocalStorage } from "@mantine/hooks";
 import type { LatestAssets, MonthlySummary, YearMonth } from "@asset-dashboard/db/types";
-import { currentMonth, parseStoredMonth, shiftMonth } from "./month.ts";
+import { currentMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
 
 const yen = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" });
 
