@@ -1,5 +1,6 @@
 import { Tooltip } from "@base-ui/react/tooltip";
 import { useEffect } from "react";
+import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Investments } from "./pages/Investments.tsx";
 import { Monthly } from "./pages/Monthly.tsx";
@@ -13,12 +14,14 @@ export function App() {
   }, [route]);
 
   return (
-    <Tooltip.Provider>
-      <Shell current={route}>
-        {route.page === "home" && <Home />}
-        {route.page === "monthly" && <Monthly />}
-        {route.page === "investments" && <Investments />}
-      </Shell>
-    </Tooltip.Provider>
+    <ErrorBoundary key={route.path}>
+      <Tooltip.Provider>
+        <Shell current={route}>
+          {route.page === "home" && <Home />}
+          {route.page === "monthly" && <Monthly />}
+          {route.page === "investments" && <Investments />}
+        </Shell>
+      </Tooltip.Provider>
+    </ErrorBoundary>
   );
 }

@@ -5,15 +5,41 @@ export function currentMonth(): YearMonth {
   return toYearMonth(new Date());
 }
 
+// The months the app shows. A year outside them comes from a typo or a
+// corrupted value, never from books someone kept.
+const FIRST_MONTH = 1970 * 12;
+const LAST_MONTH = 2999 * 12 + 11;
+
+// Counts months from year 0, so the arithmetic never goes through Date,
+// which reads a two-digit year as 19xx.
+function indexOf(month: YearMonth): number {
+  return Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+}
+
+// Stops at the first or last month the app shows instead of leaving them.
 export function shiftMonth(month: YearMonth, delta: number): YearMonth {
-  const date = new Date(`${month}-01T00:00:00`);
-  date.setMonth(date.getMonth() + delta);
-  return toYearMonth(date);
+  const index = Math.min(Math.max(indexOf(month) + delta, FIRST_MONTH), LAST_MONTH);
+  const year = String(Math.floor(index / 12));
+  const monthOfYear = String((index % 12) + 1).padStart(2, "0");
+  return v.parse(yearMonthSchema, `${year}-${monthOfYear}`);
+}
+
+// A month from outside the app: storage or the URL. Anything that is not a
+// month the app shows reads as null.
+export function parseMonth(value: string | null | undefined): YearMonth | null {
+  const parsed = v.safeParse(yearMonthSchema, value);
+  if (!parsed.success) return null;
+  const index = indexOf(parsed.output);
+  return index >= FIRST_MONTH && index <= LAST_MONTH ? parsed.output : null;
+}
+
+// Last month, the latest one whose books are closed.
+export function defaultMonth(): YearMonth {
+  return shiftMonth(currentMonth(), -1);
 }
 
 export function parseStoredMonth(value: string | undefined): YearMonth {
-  const parsed = v.safeParse(yearMonthSchema, value);
-  return parsed.success ? parsed.output : shiftMonth(currentMonth(), -1);
+  return parseMonth(value) ?? defaultMonth();
 }
 
 function toYearMonth(date: Date): YearMonth {

@@ -18,7 +18,11 @@ export function Monthly() {
   return (
     <>
       <div className="flex items-center gap-2">
-        <MonthButton label="前の月" onClick={() => setMonth(previous)}>
+        <MonthButton
+          label="前の月"
+          disabled={previous === month}
+          onClick={() => setMonth(previous)}
+        >
           <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
         </MonthButton>
         <h1 className="m-0 px-2 text-[22px] font-bold">{formatMonth(month, true)}</h1>

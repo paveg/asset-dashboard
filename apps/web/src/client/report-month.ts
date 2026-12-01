@@ -1,6 +1,6 @@
 import type { YearMonth } from "@asset-dashboard/db/types";
 import { useLocalStorage } from "@mantine/hooks";
-import { currentMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
+import { defaultMonth, parseStoredMonth } from "./dates.ts";
 
 // The month the 収支 screen shows. It starts at last month, the latest one
 // whose books are closed, and the home screen's month card sets it before
@@ -8,7 +8,7 @@ import { currentMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
 export function useReportMonth() {
   return useLocalStorage<YearMonth>({
     key: "asset-dashboard:month",
-    defaultValue: shiftMonth(currentMonth(), -1),
+    defaultValue: defaultMonth(),
     getInitialValueInEffect: false,
     serialize: (value) => value,
     deserialize: parseStoredMonth,
