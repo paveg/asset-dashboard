@@ -204,13 +204,14 @@ describe("projectCashFlow", () => {
     expect(banks[0]).toMatchObject({ minBalance: -60_000, minDate: "2026-12-05" });
   });
 
-  it("lists a card without a settlement bank as unmapped and leaves it out of every balance", () => {
+  it("lists a card without a settlement bank as unmapped and charges it to the total only", () => {
     const projection = projectCashFlow(
       december([bank("a", 100_000)], {
         cardWithdrawals: [
           withdrawal("orphan", null, "2026-12-27", 30_000, false),
           withdrawal("orphan", null, "2026-12-10", 20_000),
           withdrawal("orphan", null, "2027-01-10", 10_000),
+          withdrawal("orphan", null, "2026-11-30", 5_000),
         ],
       }),
     );
@@ -225,7 +226,18 @@ describe("projectCashFlow", () => {
       },
     ]);
     expect(projection.banks[0]?.events).toEqual([]);
-    expect(projection.total.events).toEqual([]);
+    expect(projection.banks[0]?.endBalance).toBe(100_000);
+    expect(
+      projection.total.events.map(({ date, accountExternalId, amount, balanceAfter }) => ({
+        date,
+        accountExternalId,
+        amount,
+        balanceAfter,
+      })),
+    ).toEqual([
+      { date: "2026-12-10", accountExternalId: null, amount: -20_000, balanceAfter: 80_000 },
+      { date: "2026-12-27", accountExternalId: null, amount: -30_000, balanceAfter: 50_000 },
+    ]);
   });
 
   it("projects the total of all banks against the total floor", () => {

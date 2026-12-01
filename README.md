@@ -68,7 +68,8 @@ flowchart LR
 - `startBalance` は `effectiveFrom` の始まりの残高です。`balanceDate` の翌日から `effectiveFrom` の前日までの入出金を含みます。`events`、`minBalance`、`minDate`、`floorBreachDate` は期間の中だけで求めます。
 - スナップショットのない銀行は `balanceDate` が null で、`from` に残高 0 から始まります。
 - 合計は、銀行ごとの `effectiveFrom` のうち最も遅い日から始まります。
-- カードの引き落としは、`card_settlement_accounts` で設定した銀行から出ていきます。設定のないカードの引き落としはどの残高も動かさず、`unmappedCards` に並びます。
+- カードの引き落としは、`card_settlement_accounts` で設定した銀行から出ていきます。
+- 引き落とし口座が未設定のカードの引き落としは、どの銀行の残高も動かさず、`unmappedCards` に並びます。合計には、どれかの銀行の `balanceDate` のうち最も遅い日より後の引き落としとして数えます。合計のイベントでは `accountExternalId` が null です。
 - 毎月の入出金の日が月の日数を超えるときは、その月の最終日に動かします。31 日の入出金は 11 月なら 30 日、2 月なら 28 日か 29 日です。
 - 同じ日の入出金は金額の小さい順に並べます。出金が入金より先に来るので、その日の最低残高がイベントとして現れます。
 - 最低残高を設定していない銀行と合計の最低残高は 0 です。

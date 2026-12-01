@@ -38,15 +38,22 @@ export type CashFlowInput = {
   cardWithdrawals: CardWithdrawal[];
 };
 
+// accountExternalId is null only for the withdrawal of a card without a
+// settlement bank, which moves the total and no bank.
 type ScheduledFlow = {
   date: IsoDate;
-  accountExternalId: string;
   amount: Yen;
   description: string;
 } & (
-  | { kind: "card_withdrawal"; card: AccountSummary; statementMonth: YearMonth; confirmed: boolean }
-  | { kind: "recurring"; recurringFlowId: number }
-  | { kind: "manual"; manualFlowId: number }
+  | {
+      kind: "card_withdrawal";
+      accountExternalId: string | null;
+      card: AccountSummary;
+      statementMonth: YearMonth;
+      confirmed: boolean;
+    }
+  | { kind: "recurring"; accountExternalId: string; recurringFlowId: number }
+  | { kind: "manual"; accountExternalId: string; manualFlowId: number }
 );
 
 export type CashEvent = ScheduledFlow & { balanceAfter: Yen };
@@ -94,9 +101,14 @@ export type TransferSuggestion = {
 // window starts at effectiveFrom: `from`, or balanceDate when `from` is
 // earlier. A bank without a snapshot starts at 0 on `from`. The total starts
 // at the latest effectiveFrom of its banks. A card withdrawal lands on the
-// card's settlement bank, and a card without one lands in unmappedCards.
+// card's settlement bank. A card without one is listed in unmappedCards, and
+// its withdrawals after the latest balanceDate of any bank move the total.
 export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   const { from, to } = input;
+  const balanceDates = input.banks.flatMap(({ balanceDate }) => (balanceDate === null ? [] : [balanceDate]));
+  const unmappedFlowsFrom =
+    balanceDates.length === 0 ? from : addDays(balanceDates.reduce((a, b) => latest(a, b)), 1);
+  const unmappedFlows: ScheduledFlow[] = [];
   const banks = new Map(
     input.banks.map((bank) => {
       const flowsFrom = bank.balanceDate === null ? from : addDays(bank.balanceDate, 1);
@@ -126,10 +138,24 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
         amount: v.parse(yenSchema, -amount),
         description: card.name,
       });
-    } else if (from <= date) {
-      const unmapped = unmappedCards.get(card.externalId) ?? { card, withdrawals: [] };
-      unmapped.withdrawals.push({ statementMonth, date, amount, confirmed });
-      unmappedCards.set(card.externalId, unmapped);
+    } else {
+      if (unmappedFlowsFrom <= date) {
+        unmappedFlows.push({
+          kind: "card_withdrawal",
+          card,
+          statementMonth,
+          confirmed,
+          date,
+          accountExternalId: null,
+          amount: v.parse(yenSchema, -amount),
+          description: card.name,
+        });
+      }
+      if (from <= date) {
+        const unmapped = unmappedCards.get(card.externalId) ?? { card, withdrawals: [] };
+        unmapped.withdrawals.push({ statementMonth, date, amount, confirmed });
+        unmappedCards.set(card.externalId, unmapped);
+      }
     }
   }
 
@@ -152,7 +178,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
       v.parse(yenSchema, totalBalance),
       input.totalFloor,
       bankProjections.reduce((start, bank) => latest(start, bank.effectiveFrom), from),
-      projected.flatMap(({ flows }) => flows),
+      [...projected.flatMap(({ flows }) => flows), ...unmappedFlows],
     ),
     banks: bankProjections,
     unmappedCards: [...unmappedCards.values()],

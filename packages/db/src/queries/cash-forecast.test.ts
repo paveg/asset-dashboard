@@ -77,7 +77,12 @@ it("projects each bank from its latest snapshot with no settlement yet", async (
       withdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false }],
     },
   ]);
-  expect(forecast.total.startBalance).toBe(488_600);
+  expect(forecast.total).toMatchObject({
+    startBalance: 488_600,
+    minBalance: 6_200,
+    minDate: "2026-12-18",
+    endBalance: 326_200,
+  });
 });
 
 it("charges a card to its settlement bank and suggests a transfer to keep each floor", async () => {
