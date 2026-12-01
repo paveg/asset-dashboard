@@ -1,0 +1,35 @@
+{
+  "name": "@money-daemon/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:client": "vite",
+    "dev:worker": "wrangler dev",
+    "build": "vite build",
+    "db:migrate": "wrangler d1 migrations apply money-daemon --local",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
+  },
+  "dependencies": {
+    "@mantine/hooks": "9.8.3",
+    "@money-daemon/db": "workspace:*",
+    "hono": "4.13.23",
+    "jose": "6.2.18",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "typescript": "catalog:",
+    "vite": "8.4.0",
+    "vitest": "catalog:",
+    "wrangler": "4.169.1"
+  }
+}

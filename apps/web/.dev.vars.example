@@ -1,0 +1,9 @@
+# Copy to .dev.vars for wrangler dev. wrangler deploy never uploads .dev.vars.
+ACCESS_TEAM_DOMAIN=https://your-team.cloudflareaccess.com
+ACCESS_AUD=replace-with-access-application-aud
+INGEST_SERVICE_TOKEN_CLIENT_ID=replace-with-service-token-client-id.access
+
+# Uncomment to skip Access JWT checks for requests to localhost or 127.0.0.1.
+# Requests then act as a user, or as the ingest service token when they send
+# the header "X-Dev-Identity: service". Other hosts still require a valid JWT.
+# ACCESS_DEV_BYPASS=true
