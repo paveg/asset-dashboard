@@ -1,0 +1,6 @@
+account_id        = ""
+workers_subdomain = ""
+
+allowed_emails = [
+  # "you@gmail.com",
+]
