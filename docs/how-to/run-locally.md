@@ -94,5 +94,5 @@ pnpm test
 pnpm build
 ```
 
-テストは `@cloudflare/vitest-plugin` を使い、workerd 上の D1 に対して実行します。
+テストは `@cloudflare/vitest-plugin` で workerd を起動し、その中の D1 を使います。
 書式のずれは `pnpm fmt` で直せます。
