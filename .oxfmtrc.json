@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [".claude/", "packages/db/migrations/"],
+  "overrides": [
+    {
+      "files": ["apps/web/wrangler.jsonc"],
+      "options": { "trailingComma": "none" }
+    }
+  ]
+}
