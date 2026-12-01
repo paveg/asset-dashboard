@@ -401,21 +401,21 @@ describe("projectCashFlow from the snapshot date", () => {
   });
 });
 
-describe("suggestTransfers", () => {
-  const suggestionFor = (
-    destination: string,
-    deadline: string,
-    shortfall: number,
-    transfers: [string, number][],
-    uncovered = 0,
-  ) => ({
-    destination: account(destination),
-    deadline,
-    shortfall,
-    transfers: transfers.map(([source, amount]) => ({ source: account(source), amount })),
-    uncovered,
-  });
+const suggestionFor = (
+  destination: string,
+  deadline: string,
+  shortfall: number,
+  transfers: [string, number][],
+  uncovered = 0,
+) => ({
+  destination: account(destination),
+  deadline,
+  shortfall,
+  transfers: transfers.map(([source, amount]) => ({ source: account(source), amount })),
+  uncovered,
+});
 
+describe("suggestTransfers", () => {
   it("moves the shortfall from a bank with spare money, the day before the balance drops", () => {
     const projection = projectCashFlow(
       december([bank("a", 488_600, { floor: 100_000 }), bank("b", 631_400, { floor: 100_000 })], {

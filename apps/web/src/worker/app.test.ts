@@ -43,7 +43,7 @@ function sign(
 async function send(
   path: string,
   init: { token?: string; method?: string; body?: unknown; headers?: Record<string, string> } = {},
-  env: Bindings = bindings,
+  bindingsForRequest: Bindings = bindings,
 ) {
   const headers = new Headers(init.headers);
   if (init.token) headers.set("Cf-Access-Jwt-Assertion", init.token);
@@ -54,7 +54,7 @@ async function send(
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     },
-    env,
+    bindingsForRequest,
   );
 }
 
@@ -183,12 +183,12 @@ describe("local dev bypass", () => {
 
   it("injects a user on localhost and the ingest service on request", async () => {
     expect((await send("http://localhost:8787/api/assets", {}, bypass)).status).toBe(200);
-    const ingest = await send(
+    const ingestResponse = await send(
       "http://localhost:8787/api/ingest",
       { method: "POST", body: scrapeResult, headers: { "X-Dev-Identity": "service" } },
       bypass,
     );
-    expect(ingest.status).toBe(200);
+    expect(ingestResponse.status).toBe(200);
   });
 
   it("does not apply to other hosts", async () => {
@@ -330,8 +330,8 @@ describe("cash forecast", () => {
       }[];
     }>();
     expect(
-      forecast.banks.map(({ account, minBalance, minDate, floorBreachDate }) => ({
-        bank: account.externalId,
+      forecast.banks.map(({ account: bank, minBalance, minDate, floorBreachDate }) => ({
+        bank: bank.externalId,
         minBalance,
         minDate,
         floorBreachDate,

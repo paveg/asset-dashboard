@@ -186,7 +186,9 @@ it("saves nothing when one statement in the batch fails", async () => {
     transactions: result.transactions.map((row) => ({ ...row, accountExternalId: "missing" })),
   };
 
-  await expect(saveScrapeResult(db, orphaned)).rejects.toThrow();
+  await expect(saveScrapeResult(db, orphaned)).rejects.toThrow(
+    "NOT NULL constraint failed: transactions.account_id",
+  );
   expect(await readAllRows()).toEqual({
     accounts: [],
     transactions: [],

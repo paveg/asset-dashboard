@@ -33,7 +33,9 @@ const response = await fetch(ingestUrl, {
   redirect: "manual",
 });
 if (!response.ok) {
-  throw new Error(`POST ${ingestUrl} failed with ${response.status}: ${await response.text()}`);
+  throw new Error(
+    `POST ${ingestUrl.href} failed with ${response.status}: ${await response.text()}`,
+  );
 }
 
 console.log(

@@ -313,7 +313,7 @@ function project(
   let minDate = effectiveFrom;
   let floorBreachDate = startBalance < floor ? effectiveFrom : null;
   const events: CashEvent[] = [];
-  for (const flow of ordered.filter((flow) => flow.date >= effectiveFrom)) {
+  for (const flow of ordered.filter((f) => f.date >= effectiveFrom)) {
     balance = v.parse(yenSchema, balance + flow.amount);
     if (balance < minBalance) {
       minBalance = balance;
