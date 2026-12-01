@@ -32,7 +32,7 @@ export function SubTitle({ children }: { children: ReactNode }) {
 }
 
 // Every amount on screen goes through this. Without a tone it inherits the
-// surrounding color.
+// surrounding color. The sign, ¥ and digits never break apart.
 export function Amount({
   value,
   sign = "negative",
@@ -45,7 +45,7 @@ export function Amount({
   className?: string;
 }) {
   return (
-    <span className={`num ${tone ? toneClass[tone] : ""} ${className}`}>
+    <span className={`num whitespace-nowrap ${tone ? toneClass[tone] : ""} ${className}`}>
       {formatYen(value, sign)}
     </span>
   );

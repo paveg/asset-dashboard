@@ -180,7 +180,7 @@ function Categories({ summary, prior }: { summary: MonthlySummary; prior: Monthl
             return (
               <li
                 key={row.name}
-                className="grid grid-cols-[minmax(0,1fr)_auto_76px] items-center gap-x-3 gap-y-1.5 md:grid-cols-[120px_minmax(0,1fr)_96px_80px]"
+                className="grid grid-cols-[minmax(0,1fr)_auto_minmax(76px,auto)] items-center gap-x-3 gap-y-1.5 md:grid-cols-[120px_minmax(0,1fr)_minmax(96px,auto)_minmax(80px,auto)]"
               >
                 <span className="col-start-1 row-start-1 truncate">{row.name}</span>
                 <span

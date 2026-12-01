@@ -226,8 +226,11 @@ function Suggestions({ view }: { view: ScopeView }) {
   );
 }
 
+// Amount columns size to their amounts. The text column takes the rest and
+// truncates: max-w-0 lets it shrink below its content.
 const th = "py-1.5 text-[11px] font-normal text-muted";
 const td = "py-2.5";
+const fill = "w-full max-w-0";
 
 function Events({ view: { projection } }: { view: ScopeView }) {
   return (
@@ -238,25 +241,19 @@ function Events({ view: { projection } }: { view: ScopeView }) {
       {projection.events.length === 0 ? (
         <Notice icon={Inbox}>この期間の予定はありません</Notice>
       ) : (
-        <table className="w-full table-fixed border-collapse text-[13px]">
-          <colgroup>
-            <col className="w-12" />
-            <col />
-            <col className="w-[84px] md:w-[92px]" />
-            <col className="w-[84px] md:w-[92px]" />
-          </colgroup>
+        <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-border">
               <th scope="col" className={`${th} text-left`}>
                 <span className="sr-only">日付</span>
               </th>
-              <th scope="col" className={`${th} text-left`}>
+              <th scope="col" className={`${th} ${fill} text-left`}>
                 <span className="sr-only">内容</span>
               </th>
-              <th scope="col" className={`${th} text-right`}>
+              <th scope="col" className={`${th} pl-3 text-right`}>
                 金額
               </th>
-              <th scope="col" className={`${th} text-right`}>
+              <th scope="col" className={`${th} pl-3 text-right`}>
                 残高
               </th>
             </tr>
@@ -287,8 +284,8 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tone = balanceTone(event.balanceAfter, floor);
   return (
     <tr className="border-b border-border">
-      <td className={`${td} num text-muted`}>{formatDay(event.date)}</td>
-      <td className={td}>
+      <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
+      <td className={`${td} ${fill}`}>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate">{event.description}</span>
           {event.kind === "card_withdrawal" && !event.confirmed && (
@@ -301,10 +298,10 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
           )}
         </span>
       </td>
-      <td className={`${td} text-right`}>
+      <td className={`${td} pl-3 text-right`}>
         <Amount value={event.amount} sign="always" tone={toneOf(event.amount, "direction")} />
       </td>
-      <td className={`${td} text-right`}>
+      <td className={`${td} pl-3 text-right`}>
         <Amount
           value={event.balanceAfter}
           tone={tone}
@@ -324,21 +321,16 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
       <div className="pb-1">
         <SubTitle>預金</SubTitle>
       </div>
-      <table className="w-full table-fixed border-collapse text-[13px]">
-        <colgroup>
-          <col />
-          <col className="w-[96px] md:w-[104px]" />
-          <col className="w-[96px] md:w-[104px]" />
-        </colgroup>
+      <table className="w-full border-collapse text-[13px]">
         <thead>
           <tr className="border-b border-border">
-            <th scope="col" className={`${th} text-left`}>
+            <th scope="col" className={`${th} ${fill} text-left`}>
               <span className="sr-only">口座</span>
             </th>
-            <th scope="col" className={`${th} text-right`}>
+            <th scope="col" className={`${th} pl-3 text-right`}>
               残高
             </th>
-            <th scope="col" className={`${th} text-right`}>
+            <th scope="col" className={`${th} pl-3 text-right whitespace-nowrap`}>
               最低残高
             </th>
           </tr>
@@ -393,13 +385,13 @@ function DepositRow({
   const tone = balanceTone(min, floor);
   return (
     <tr className={className}>
-      <th scope="row" className={`${td} truncate text-left [font-weight:inherit]`}>
+      <th scope="row" className={`${td} ${fill} truncate text-left [font-weight:inherit]`}>
         {label}
       </th>
-      <td className={`${td} text-right`}>
+      <td className={`${td} pl-3 text-right`}>
         <Amount value={balance} />
       </td>
-      <td className={`${td} text-right`}>
+      <td className={`${td} pl-3 text-right`}>
         <Amount value={min} tone={tone} className={tone === "loss" ? "font-bold" : ""} />
       </td>
     </tr>
