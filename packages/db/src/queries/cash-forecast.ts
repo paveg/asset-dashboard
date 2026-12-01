@@ -1,4 +1,4 @@
-import { and, between, eq, max, sql } from "drizzle-orm";
+import { and, eq, lte, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
 import {
@@ -21,8 +21,10 @@ import { yenSchema, type IsoDate } from "../types.ts";
 
 export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestion[] };
 
-// A bank's current balance is the sum of its latest asset snapshot. A scope
-// without a configured floor has a floor of 0.
+// A bank's balance is the sum of its latest asset snapshot. The flows read
+// reach back past `from`, because projectCashFlow applies every flow after
+// each bank's snapshot date. A scope without a configured floor has a floor
+// of 0.
 export async function getCashForecast(
   db: Db,
   { from, to }: { from: IsoDate; to: IsoDate },
@@ -58,7 +60,7 @@ export async function getCashForecast(
       .orderBy(accounts.id),
     db.select().from(balanceFloors),
     db.select().from(recurringFlows).orderBy(recurringFlows.id),
-    db.select().from(manualFlows).where(between(manualFlows.date, from, to)),
+    db.select().from(manualFlows).where(lte(manualFlows.date, to)),
     db
       .select({
         card: { externalId: card.externalId, name: card.name, institution: card.institution },
@@ -75,7 +77,7 @@ export async function getCashForecast(
         eq(cardSettlementAccounts.cardAccountId, cardWithdrawals.cardAccountId),
       )
       .leftJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
-      .where(between(cardWithdrawals.date, from, to)),
+      .where(lte(cardWithdrawals.date, to)),
   ]);
 
   const floorOf = (accountId: number | null) =>

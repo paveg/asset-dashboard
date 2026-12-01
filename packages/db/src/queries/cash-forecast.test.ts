@@ -126,6 +126,58 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
   ]);
 });
 
+it("applies the flows between the snapshot and the range start to the starting balance", async () => {
+  await seed();
+  await setCardSettlement(db, "card", { bankExternalId: "bank" });
+  await createManualFlow(
+    db,
+    v.parse(manualFlowInputSchema, {
+      accountExternalId: "bank",
+      date: "2026-12-12",
+      amount: -10_000,
+      description: "家電",
+    }),
+  );
+
+  const forecast = await getCashForecast(db, {
+    from: v.parse(isoDateSchema, "2026-12-15"),
+    to: v.parse(isoDateSchema, "2026-12-31"),
+  });
+
+  expect(forecast.banks[0]).toMatchObject({
+    balanceDate: "2026-11-30",
+    effectiveFrom: "2026-12-15",
+    startBalance: 38_200,
+    endBalance: 358_200,
+  });
+});
+
+it("starts January where December ends", async () => {
+  await seed();
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "savings", date: "2026-11-30", category: "預金・現金", amount: 631_400 },
+      ],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400 }],
+    }),
+  );
+  await setCardSettlement(db, "card", { bankExternalId: "bank" });
+
+  const decemberForecast = await getCashForecast(db, december);
+  const januaryForecast = await getCashForecast(db, {
+    from: v.parse(isoDateSchema, "2027-01-01"),
+    to: v.parse(isoDateSchema, "2027-01-31"),
+  });
+
+  expect(januaryForecast.banks.map((bank) => bank.startBalance)).toEqual([368_200, 589_400]);
+  expect(januaryForecast.banks.map((bank) => bank.startBalance)).toEqual(
+    decemberForecast.banks.map((bank) => bank.endBalance),
+  );
+  expect(januaryForecast.total.startBalance).toBe(decemberForecast.total.endBalance);
+});
+
 it("keeps one floor per scope, the latest one set", async () => {
   await seed();
   for (const floor of [

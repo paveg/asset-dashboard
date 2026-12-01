@@ -321,6 +321,41 @@ describe("cash forecast", () => {
     expect(forecast.banks[0]?.endBalance).toBe(388_600);
   });
 
+  it("charges today's forecast with a withdrawal dated after the last snapshot", async () => {
+    // The last scrape was on 12-08. Today is 12-10, and the card took 440,400 on 12-09.
+    await ingest({
+      ...householdScrape,
+      fetchedAt: "2026-12-08T00:00:00Z",
+      snapshots: [
+        { accountExternalId: "bank-a", date: "2026-12-08", category: "預金・現金", amount: 488_600 },
+        { accountExternalId: "bank-b", date: "2026-12-08", category: "預金・現金", amount: 631_400 },
+      ],
+      cardWithdrawals: [
+        { cardAccountExternalId: "card-main", statementMonth: "2026-11", date: "2026-12-09", amount: 440_400, confirmed: true },
+      ],
+    });
+    for (const [path, body] of [
+      ["/api/card-settlements/card-main", { bankExternalId: "bank-a" }],
+      ["/api/balance-floors", { scope: "account", accountExternalId: "bank-a", floor: 100_000 }],
+      ["/api/balance-floors", { scope: "account", accountExternalId: "bank-b", floor: 100_000 }],
+    ] as const) {
+      expect((await asUser(path, { method: "PUT", body })).status).toBe(200);
+    }
+
+    const forecast = await (await asUser("/api/cash-forecast")).json<{
+      banks: { balanceDate: string; effectiveFrom: string; startBalance: number; floorBreachDate: string | null }[];
+      suggestions: unknown[];
+    }>();
+
+    expect(forecast.banks[0]).toMatchObject({
+      balanceDate: "2026-12-08",
+      effectiveFrom: "2026-12-10",
+      startBalance: 48_200,
+      floorBreachDate: "2026-12-10",
+    });
+    expect(forecast.suggestions).toHaveLength(1);
+  });
+
   it("defaults to today in JST through the end of the month", async () => {
     const response = await asUser("/api/cash-forecast");
 

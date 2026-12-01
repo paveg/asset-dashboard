@@ -52,6 +52,7 @@ type ScheduledFlow = {
 export type CashEvent = ScheduledFlow & { balanceAfter: Yen };
 
 export type ScopeProjection = {
+  effectiveFrom: IsoDate;
   startBalance: Yen;
   endBalance: Yen;
   minBalance: Yen;
@@ -86,27 +87,35 @@ export type TransferSuggestion = {
   deadline: IsoDate;
 };
 
-// Projects each bank and the total of all banks over [from, to]. Each balance
-// starts at the bank's current balance on `from`. Flows dated before `from` or
-// after `to` are ignored. A card withdrawal lands on the card's settlement
-// bank, and a card without one lands in unmappedCards instead.
+// Projects each bank and the total of all banks over [from, to]. A bank's
+// balance is its snapshot at the end of balanceDate, so the flows dated on or
+// before balanceDate are already in it. Later flows dated before the window
+// start fold into startBalance, and the rest are the window's events. The
+// window starts at effectiveFrom: `from`, or balanceDate when `from` is
+// earlier. A bank without a snapshot starts at 0 on `from`. The total starts
+// at the latest effectiveFrom of its banks. A card withdrawal lands on the
+// card's settlement bank, and a card without one lands in unmappedCards.
 export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   const { from, to } = input;
   const banks = new Map(
-    input.banks.map((bank) => [
-      bank.account.externalId,
-      { bank, flows: scheduledFlowsOf(bank, from, to) },
-    ]),
+    input.banks.map((bank) => {
+      const flowsFrom = bank.balanceDate === null ? from : addDays(bank.balanceDate, 1);
+      return [
+        bank.account.externalId,
+        { bank, flowsFrom, flows: scheduledFlowsOf(bank, flowsFrom, to) },
+      ];
+    }),
   );
   const unmappedCards = new Map<string, UnmappedCard>();
 
   const withdrawals = input.cardWithdrawals
-    .filter(({ date }) => from <= date && date <= to)
+    .filter(({ date }) => date <= to)
     .toSorted((a, b) => compare(a.date, b.date) || compare(a.card.externalId, b.card.externalId));
   for (const { card, settlementBankExternalId, statementMonth, date, amount, confirmed } of withdrawals) {
     const settlement =
       settlementBankExternalId === null ? undefined : banks.get(settlementBankExternalId);
     if (settlement) {
+      if (date < settlement.flowsFrom) continue;
       settlement.flows.push({
         kind: "card_withdrawal",
         card,
@@ -117,7 +126,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
         amount: v.parse(yenSchema, -amount),
         description: card.name,
       });
-    } else {
+    } else if (from <= date) {
       const unmapped = unmappedCards.get(card.externalId) ?? { card, withdrawals: [] };
       unmapped.withdrawals.push({ statementMonth, date, amount, confirmed });
       unmappedCards.set(card.externalId, unmapped);
@@ -125,6 +134,16 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   }
 
   const projected = [...banks.values()];
+  const bankProjections = projected.map(({ bank, flows }) => ({
+    account: bank.account,
+    balanceDate: bank.balanceDate,
+    ...project(
+      bank.balance,
+      bank.floor,
+      bank.balanceDate === null ? from : latest(from, bank.balanceDate),
+      flows,
+    ),
+  }));
   const totalBalance = input.banks.reduce((sum, bank) => sum + bank.balance, 0);
   return {
     from,
@@ -132,14 +151,10 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
     total: project(
       v.parse(yenSchema, totalBalance),
       input.totalFloor,
-      from,
+      bankProjections.reduce((start, bank) => latest(start, bank.effectiveFrom), from),
       projected.flatMap(({ flows }) => flows),
     ),
-    banks: projected.map(({ bank, flows }) => ({
-      account: bank.account,
-      balanceDate: bank.balanceDate,
-      ...project(bank.balance, bank.floor, from, flows),
-    })),
+    banks: bankProjections,
     unmappedCards: [...unmappedCards.values()],
   };
 }
@@ -147,9 +162,9 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
 // For each bank whose balance falls below its floor, finds one other bank
 // whose lowest balance stays above its own floor by at least the shortfall,
 // preferring the largest surplus. The deadline is the day before the balance
-// first falls below the floor, or `from` if that day has passed. A donor's
-// surplus shrinks by each transfer it is asked for. A bank that no single
-// donor can cover gets no suggestion.
+// first falls below the floor, or the bank's effectiveFrom if that is later.
+// A donor's surplus shrinks by each transfer it is asked for. A bank that no
+// single donor can cover gets no suggestion.
 export function suggestTransfers(projection: CashFlowProjection): TransferSuggestion[] {
   const donors = projection.banks.map((bank) => ({
     account: bank.account,
@@ -163,7 +178,7 @@ export function suggestTransfers(projection: CashFlowProjection): TransferSugges
             {
               account: bank.account,
               shortfall: bank.floor - bank.minBalance,
-              deadline: latest(projection.from, addDays(bank.floorBreachDate, -1)),
+              deadline: latest(bank.effectiveFrom, addDays(bank.floorBreachDate, -1)),
             },
           ],
     )
@@ -226,24 +241,33 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
   ];
 }
 
-// Flows on the same date apply in ascending amount, so every outflow lands
-// before any inflow and the day's lowest balance shows up as an event. The
-// source key breaks the remaining ties so the order never depends on input.
+// Walks anchorBalance through `flows`, which all fall after its date.
+// Flows dated before effectiveFrom fold into startBalance. Flows on the same
+// date apply in ascending amount, so every outflow lands before any inflow and
+// the day's lowest balance shows up as an event. The source key breaks the
+// remaining ties so the order never depends on input.
 function project(
-  startBalance: Yen,
+  anchorBalance: Yen,
   floor: Yen,
-  from: IsoDate,
+  effectiveFrom: IsoDate,
   flows: ScheduledFlow[],
 ): ScopeProjection {
-  let balance = startBalance;
-  let minBalance = startBalance;
-  let minDate = from;
-  let floorBreachDate = startBalance < floor ? from : null;
-  const events: CashEvent[] = [];
-  for (const flow of flows.toSorted(
+  const ordered = flows.toSorted(
     (a, b) =>
       compare(a.date, b.date) || a.amount - b.amount || compare(sourceKey(a), sourceKey(b)),
-  )) {
+  );
+  const startBalance = v.parse(
+    yenSchema,
+    ordered
+      .filter((flow) => flow.date < effectiveFrom)
+      .reduce((sum: number, flow) => sum + flow.amount, anchorBalance),
+  );
+  let balance = startBalance;
+  let minBalance = startBalance;
+  let minDate = effectiveFrom;
+  let floorBreachDate = startBalance < floor ? effectiveFrom : null;
+  const events: CashEvent[] = [];
+  for (const flow of ordered.filter((flow) => flow.date >= effectiveFrom)) {
     balance = v.parse(yenSchema, balance + flow.amount);
     if (balance < minBalance) {
       minBalance = balance;
@@ -252,7 +276,16 @@ function project(
     if (floorBreachDate === null && balance < floor) floorBreachDate = flow.date;
     events.push({ ...flow, balanceAfter: balance });
   }
-  return { startBalance, endBalance: balance, minBalance, minDate, floor, floorBreachDate, events };
+  return {
+    effectiveFrom,
+    startBalance,
+    endBalance: balance,
+    minBalance,
+    minDate,
+    floor,
+    floorBreachDate,
+    events,
+  };
 }
 
 function sourceKey(flow: ScheduledFlow): string {

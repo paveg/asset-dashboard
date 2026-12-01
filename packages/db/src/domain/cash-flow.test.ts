@@ -18,10 +18,12 @@ function bank(
   externalId: string,
   balance: number,
   {
+    balanceDate = "2026-11-30",
     floor = 0,
     recurring = [],
     manual = [],
   }: {
+    balanceDate?: string | null;
     floor?: number;
     recurring?: { id: number; dayOfMonth: number; amount: number; active?: boolean }[];
     manual?: { id: number; date: string; amount: number }[];
@@ -30,7 +32,7 @@ function bank(
   return {
     account: account(externalId),
     balance: yen(balance),
-    balanceDate: day("2026-11-30"),
+    balanceDate: balanceDate === null ? null : day(balanceDate),
     floor: yen(floor),
     recurringFlows: recurring.map((flow) => ({
       id: flow.id,
@@ -91,6 +93,7 @@ describe("projectCashFlow", () => {
       {
         account: account("a"),
         balanceDate: "2026-11-30",
+        effectiveFrom: "2026-12-01",
         startBalance: 488_600,
         endBalance: 368_200,
         minBalance: 48_200,
@@ -144,7 +147,7 @@ describe("projectCashFlow", () => {
 
   it("moves a recurring flow on day 31 to the last day of shorter months", () => {
     const { banks } = projectCashFlow({
-      ...december([bank("a", 0, { recurring: [{ id: 1, dayOfMonth: 31, amount: 1_000 }] })]),
+      ...december([bank("a", 0, { balanceDate: null, recurring: [{ id: 1, dayOfMonth: 31, amount: 1_000 }] })]),
       from: day("2026-11-01"),
       to: day("2027-03-15"),
     });
@@ -252,6 +255,104 @@ describe("projectCashFlow", () => {
       { floor: 50_000, floorBreachDate: null },
       { floor: 200_000, floorBreachDate: "2026-12-01" },
     ]);
+  });
+});
+
+describe("projectCashFlow from the snapshot date", () => {
+  it("treats the flows on the snapshot date as already in the balance", () => {
+    // The 12-25 snapshot already holds that morning's salary and card withdrawal.
+    const { banks } = projectCashFlow({
+      ...december(
+        [bank("a", 420_000, { balanceDate: "2026-12-25", recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }] })],
+        { cardWithdrawals: [withdrawal("card", "a", "2026-12-25", 50_000)] },
+      ),
+      from: day("2026-12-25"),
+    });
+
+    expect(banks[0]).toMatchObject({
+      effectiveFrom: "2026-12-25",
+      startBalance: 420_000,
+      endBalance: 420_000,
+      events: [],
+    });
+  });
+
+  it("starts on the snapshot date when the range starts before it", () => {
+    // The 12-12 snapshot already reflects the 12-10 withdrawal.
+    const { banks } = projectCashFlow(
+      december([bank("a", 48_200, { balanceDate: "2026-12-12", floor: 100_000 })], {
+        cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400)],
+      }),
+    );
+
+    expect(banks[0]).toMatchObject({
+      effectiveFrom: "2026-12-12",
+      startBalance: 48_200,
+      minBalance: 48_200,
+      minDate: "2026-12-12",
+      floorBreachDate: "2026-12-12",
+      events: [],
+    });
+  });
+
+  it("applies the flows between the snapshot and the range start to the starting balance", () => {
+    const { banks } = projectCashFlow({
+      ...december([bank("a", 488_600, { floor: 100_000 })], {
+        cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400)],
+      }),
+      from: day("2026-12-15"),
+    });
+
+    expect(banks[0]).toMatchObject({
+      effectiveFrom: "2026-12-15",
+      startBalance: 48_200,
+      minBalance: 48_200,
+      floorBreachDate: "2026-12-15",
+      events: [],
+    });
+  });
+
+  it("ends a range that closes on the snapshot date at the snapshot balance", () => {
+    const { banks } = projectCashFlow({
+      ...december([bank("a", 488_600, { floor: 100_000 })], {
+        cardWithdrawals: [withdrawal("card", "a", "2026-11-10", 398_200)],
+      }),
+      from: day("2026-11-01"),
+      to: day("2026-11-30"),
+    });
+
+    expect(banks[0]).toMatchObject({
+      effectiveFrom: "2026-11-30",
+      startBalance: 488_600,
+      endBalance: 488_600,
+      floorBreachDate: null,
+      events: [],
+    });
+  });
+
+  it("starts the total on the latest snapshot date of its banks", () => {
+    const { total, banks } = projectCashFlow(
+      december(
+        [
+          bank("a", 200_000, { manual: [{ id: 1, date: "2026-12-20", amount: -10_000 }] }),
+          bank("b", 100_000, {
+            balanceDate: "2026-12-05",
+            manual: [
+              { id: 2, date: "2026-12-05", amount: -5_000 },
+              { id: 3, date: "2026-12-06", amount: -20_000 },
+            ],
+          }),
+        ],
+        { cardWithdrawals: [withdrawal("card", "a", "2026-12-03", 50_000)] },
+      ),
+    );
+
+    expect(banks.map(({ effectiveFrom, startBalance, endBalance }) => ({ effectiveFrom, startBalance, endBalance }))).toEqual([
+      { effectiveFrom: "2026-12-01", startBalance: 200_000, endBalance: 140_000 },
+      { effectiveFrom: "2026-12-05", startBalance: 100_000, endBalance: 80_000 },
+    ]);
+    expect(total).toMatchObject({ effectiveFrom: "2026-12-05", startBalance: 250_000, endBalance: 220_000 });
+    expect(total.events.map((event) => event.date)).toEqual(["2026-12-06", "2026-12-20"]);
   });
 });
 
