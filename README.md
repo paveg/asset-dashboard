@@ -177,7 +177,7 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
 
    この中に選べない権限があれば、`Access: Apps and Policies` の Edit と `Access: Organizations, Identity Providers, and Groups` の Edit で代えます。
 
-4. 1Password の `Private` 保管庫に項目 `asset-dashboard` を作り、次のフィールドを入れます。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
+4. 1Password に専用の保管庫 `asset-dashboard` を作り（`op vault create asset-dashboard`）、項目 `asset-dashboard` を作って次のフィールドを入れます。最初からある `Personal` などの保管庫にはサービスアカウントの権限を付けられないので、launchd で crawler を動かすときに読めるよう専用にします。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
 
    | フィールド              | 値                                                                                 |
    | ----------------------- | ---------------------------------------------------------------------------------- |
@@ -201,11 +201,11 @@ op run --env-file=infra/op.env -- tofu -chdir=infra apply
 適用したら、crawler 用の Client Secret を 1Password の項目に直接書き込みます。値は画面にもクリップボードにも出しません。
 
 ```sh
-op item edit asset-dashboard --vault Private "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
+op item edit asset-dashboard --vault asset-dashboard "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
 ```
 
 crawler の `MONEY_DAEMON_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
-`CF_ACCESS_CLIENT_SECRET` には `op://Private/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
+`CF_ACCESS_CLIENT_SECRET` には `op://asset-dashboard/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
 サービストークンの有効期限は 1 年です。
 
 ### Worker をデプロイする

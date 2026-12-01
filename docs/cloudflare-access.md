@@ -61,7 +61,7 @@ Worker の URL は `https://asset-dashboard.<サブドメイン>.workers.dev` �
 
 ### 5. 1Password に保存する
 
-`Private` 保管庫に項目 `asset-dashboard` を作ります。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
+専用の保管庫 `asset-dashboard` を作り（`op vault create asset-dashboard`）、項目 `asset-dashboard` を作ります。最初からある `Personal` などの保管庫にはサービスアカウントの権限を付けられないので、launchd で crawler を動かすときに読めるよう専用にします。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
 
 | フィールド              | 値                                                                           |
 | ----------------------- | ---------------------------------------------------------------------------- |
