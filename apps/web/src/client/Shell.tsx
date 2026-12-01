@@ -65,7 +65,7 @@ function NavLink({
       return;
     }
     event.preventDefault();
-    navigate(route.path);
+    if (!active) navigate(route.path);
   };
   const className = iconOnly
     ? `flex h-[60px] items-center justify-center ${active ? "text-accent" : "text-muted"}`

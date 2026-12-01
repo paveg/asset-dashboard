@@ -30,7 +30,7 @@ import {
   shiftMonth,
 } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
-import { useReportMonth } from "../report-month.ts";
+import { monthlyHref } from "../report-month.ts";
 import { navigate } from "../router.ts";
 import {
   Amount,
@@ -479,20 +479,19 @@ function NetWorthCard() {
 function MonthCard() {
   const month = shiftMonth(currentMonth(), -1);
   const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
-  const [, setReportMonth] = useReportMonth();
+  const href = monthlyHref(month);
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
-    setReportMonth(month);
-    navigate("/monthly");
+    navigate(href);
   };
   const heading = (
     <div className="flex items-center justify-between">
       <CardTitle>{formatMonth(month)}</CardTitle>
       <a
-        href="/monthly"
+        href={href}
         onClick={open}
         aria-label={`${formatMonth(month)}の収支の詳細`}
         className="flex h-11 items-center gap-0.5 rounded-lg pr-1.5 pl-3 text-[13px] text-accent md:h-9"

@@ -11,6 +11,9 @@ export const ROUTES = [
 
 export type Route = (typeof ROUTES)[number];
 
+// A route's path, optionally with a query: "/monthly?month=2026-10".
+export type Href = Route["path"] | `${Route["path"]}?${string}`;
+
 const NAVIGATE_EVENT = "asset-dashboard:navigate";
 
 function subscribe(onChange: () => void) {
@@ -37,6 +40,12 @@ export function useRoute(): Route {
   return routeOf(useSyncExternalStore(subscribe, () => window.location.pathname));
 }
 
+export function useQueryParam(name: string): string | null {
+  return useSyncExternalStore(subscribe, () =>
+    new URLSearchParams(window.location.search).get(name),
+  );
+}
+
 // Drops a trailing slash from the address bar on load, keeping the query.
 export function normalizeLocation() {
   const { pathname, search, hash } = window.location;
@@ -44,9 +53,16 @@ export function normalizeLocation() {
   if (path !== pathname) window.history.replaceState(null, "", `${path}${search}${hash}`);
 }
 
-export function navigate(path: Route["path"]) {
-  if (window.location.pathname === path) return;
-  window.history.pushState(null, "", path);
+export function navigate(href: Href) {
+  if (`${window.location.pathname}${window.location.search}` === href) return;
+  window.history.pushState(null, "", href);
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
   window.scrollTo(0, 0);
+}
+
+// Rewrites the current history entry, for a URL that should have carried
+// what the screen shows.
+export function replace(href: Href) {
+  window.history.replaceState(null, "", href);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
