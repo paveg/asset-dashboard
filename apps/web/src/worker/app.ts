@@ -62,6 +62,9 @@ export function createApp(keysFor: (issuer: string) => JWTVerifyGetKey) {
         accounts: result.output.accounts.length,
         transactions: result.output.transactions.length,
         snapshots: result.output.snapshots.length,
+        holdings: result.output.holdings.length,
+        holdingSnapshots: result.output.holdingSnapshots.length,
+        cardWithdrawals: result.output.cardWithdrawals.length,
       });
     })
     .all("/api/*", (c) => c.json({ error: "not found" }, 404))

@@ -1,12 +1,24 @@
-import { sql } from "drizzle-orm";
+import { and, gte, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { jstDateOf } from "../domain/calendar.ts";
 import type { Db } from "../index.ts";
-import { accounts, assetSnapshots, transactions } from "../schema.ts";
+import {
+  accounts,
+  assetSnapshots,
+  cardWithdrawals,
+  holdings,
+  holdingSnapshots,
+  transactions,
+} from "../schema.ts";
 import type { ScrapeResult } from "../types.ts";
 
 const D1_MAX_BOUND_PARAMETERS = 100;
 
+// Saves the result in one D1 batch, so it lands whole or not at all. Saving
+// the same result again leaves the same rows. For each card in accounts, the
+// scraped withdrawals replace the stored ones dated on or after fetchedAt's
+// date in JST, so a withdrawal whose estimated date moves is counted once.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
   const transactionRows = result.transactions.map(({ accountExternalId, ...row }) => ({
     ...row,
@@ -16,6 +28,22 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
     ...row,
     accountId: accountIdOf(accountExternalId),
   }));
+  const holdingRows = result.holdings.map(({ accountExternalId, ...row }) => ({
+    ...row,
+    accountId: accountIdOf(accountExternalId),
+  }));
+  const holdingSnapshotRows = result.holdingSnapshots.map(({ holdingExternalId, ...row }) => ({
+    ...row,
+    holdingId: holdingIdOf(holdingExternalId),
+  }));
+  const withdrawalRows = result.cardWithdrawals.map(({ cardAccountExternalId, ...row }) => ({
+    ...row,
+    cardAccountId: accountIdOf(cardAccountExternalId),
+  }));
+  const scheduleStart = jstDateOf(new Date(result.fetchedAt));
+  const cardExternalIds = result.accounts
+    .filter((account) => account.type === "card")
+    .map((account) => account.externalId);
 
   const statements: BatchItem<"sqlite">[] = [
     ...chunkByBoundParameters(result.accounts).map((rows) =>
@@ -57,6 +85,60 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
           set: { amount: excluded(assetSnapshots.amount) },
         }),
     ),
+    ...chunkByBoundParameters(holdingRows).map((rows) =>
+      db
+        .insert(holdings)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: holdings.externalId,
+          set: {
+            accountId: excluded(holdings.accountId),
+            name: excluded(holdings.name),
+            kind: excluded(holdings.kind),
+          },
+        }),
+    ),
+    ...chunkByBoundParameters(holdingSnapshotRows).map((rows) =>
+      db
+        .insert(holdingSnapshots)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [holdingSnapshots.holdingId, holdingSnapshots.date],
+          set: {
+            value: excluded(holdingSnapshots.value),
+            cost: excluded(holdingSnapshots.cost),
+            dailyChange: excluded(holdingSnapshots.dailyChange),
+          },
+        }),
+    ),
+    ...chunk(cardExternalIds, D1_MAX_BOUND_PARAMETERS - 1).map((externalIds) =>
+      db
+        .delete(cardWithdrawals)
+        .where(
+          and(
+            gte(cardWithdrawals.date, scheduleStart),
+            inArray(
+              cardWithdrawals.cardAccountId,
+              db
+                .select({ id: accounts.id })
+                .from(accounts)
+                .where(inArray(accounts.externalId, externalIds)),
+            ),
+          ),
+        ),
+    ),
+    ...chunkByBoundParameters(withdrawalRows).map((rows) =>
+      db
+        .insert(cardWithdrawals)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [cardWithdrawals.cardAccountId, cardWithdrawals.date],
+          set: {
+            amount: excluded(cardWithdrawals.amount),
+            confirmed: excluded(cardWithdrawals.confirmed),
+          },
+        }),
+    ),
   ];
 
   const [first, ...rest] = statements;
@@ -67,17 +149,26 @@ function accountIdOf(accountExternalId: string) {
   return sql<number>`(select ${accounts.id} from ${accounts} where ${accounts.externalId} = ${accountExternalId})`;
 }
 
+function holdingIdOf(holdingExternalId: string) {
+  return sql<number>`(select ${holdings.id} from ${holdings} where ${holdings.externalId} = ${holdingExternalId})`;
+}
+
 function excluded(column: SQLiteColumn) {
   return sql.raw(`excluded."${column.name}"`);
 }
 
+// Each key of a row binds one parameter: a plain value, or an id subquery on
+// one external id.
 function chunkByBoundParameters<T extends object>(rows: T[]): T[][] {
   const [first] = rows;
   if (!first) return [];
-  const size = Math.floor(D1_MAX_BOUND_PARAMETERS / Object.keys(first).length);
+  return chunk(rows, Math.floor(D1_MAX_BOUND_PARAMETERS / Object.keys(first).length));
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
-  for (let start = 0; start < rows.length; start += size) {
-    chunks.push(rows.slice(start, start + size));
+  for (let start = 0; start < items.length; start += size) {
+    chunks.push(items.slice(start, start + size));
   }
   return chunks;
 }

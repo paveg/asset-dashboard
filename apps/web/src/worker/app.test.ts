@@ -70,6 +70,9 @@ const scrapeResult = {
     },
   ],
   snapshots: [],
+  holdings: [],
+  holdingSnapshots: [],
+  cardWithdrawals: [],
 };
 
 describe("reads", () => {
@@ -104,7 +107,14 @@ describe("ingest", () => {
       body: scrapeResult,
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ accounts: 1, transactions: 1, snapshots: 0 });
+    expect(await response.json()).toEqual({
+      accounts: 1,
+      transactions: 1,
+      snapshots: 0,
+      holdings: 0,
+      holdingSnapshots: 0,
+      cardWithdrawals: 0,
+    });
 
     const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
     expect(await summary.json()).toMatchObject({ income: 300_000 });

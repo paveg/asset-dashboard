@@ -57,6 +57,9 @@ export const fixtureSource: Source = {
           amount: row.base + index * row.step,
         })),
       ),
+      holdings: [],
+      holdingSnapshots: [],
+      cardWithdrawals: [],
     });
   },
 };

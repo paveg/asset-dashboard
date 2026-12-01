@@ -17,20 +17,50 @@ type SnapshotInput = {
   amount: number;
 };
 
+type HoldingInput = { externalId: string; name?: string; kind?: string };
+
+type HoldingSnapshotInput = {
+  holdingExternalId: string;
+  date: string;
+  value: number;
+  cost: number;
+  dailyChange?: number | null;
+};
+
+type CardWithdrawalInput = {
+  cardAccountExternalId?: string;
+  date: string;
+  amount: number;
+  confirmed?: boolean;
+};
+
+export const ACCOUNTS = [
+  { externalId: "bank", name: "Main", institution: "Test Bank", type: "bank" },
+  { externalId: "savings", name: "Savings", institution: "Other Bank", type: "bank" },
+  { externalId: "card", name: "Card", institution: "Test Card", type: "card" },
+  { externalId: "securities", name: "NISA", institution: "Test Securities", type: "securities" },
+] as const;
+
 export function scrapeResult({
+  fetchedAt = "2026-12-01T00:00:00Z",
+  accounts = ACCOUNTS,
   transactions = [],
   snapshots = [],
+  holdings = [],
+  holdingSnapshots = [],
+  cardWithdrawals = [],
 }: {
+  fetchedAt?: string;
+  accounts?: readonly (typeof ACCOUNTS)[number][];
   transactions?: TransactionInput[];
   snapshots?: SnapshotInput[];
+  holdings?: HoldingInput[];
+  holdingSnapshots?: HoldingSnapshotInput[];
+  cardWithdrawals?: CardWithdrawalInput[];
 }): ScrapeResult {
   return v.parse(scrapeResultSchema, {
-    fetchedAt: "2026-12-01T00:00:00Z",
-    accounts: [
-      { externalId: "bank", name: "Main", institution: "Test Bank", type: "bank" },
-      { externalId: "card", name: "Card", institution: "Test Card", type: "card" },
-      { externalId: "securities", name: "NISA", institution: "Test Securities", type: "securities" },
-    ],
+    fetchedAt,
+    accounts,
     transactions: transactions.map((transaction) => ({
       accountExternalId: "bank",
       categoryMinor: null,
@@ -39,5 +69,17 @@ export function scrapeResult({
       ...transaction,
     })),
     snapshots,
+    holdings: holdings.map((holding) => ({
+      accountExternalId: "securities",
+      name: holding.externalId,
+      kind: "投資信託",
+      ...holding,
+    })),
+    holdingSnapshots: holdingSnapshots.map((snapshot) => ({ dailyChange: null, ...snapshot })),
+    cardWithdrawals: cardWithdrawals.map((withdrawal) => ({
+      cardAccountExternalId: "card",
+      confirmed: true,
+      ...withdrawal,
+    })),
   });
 }

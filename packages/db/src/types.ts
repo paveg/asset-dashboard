@@ -56,18 +56,70 @@ export const scrapeResultSchema = v.pipe(
         amount: yenSchema,
       }),
     ),
+    holdings: v.array(
+      v.object({
+        externalId: nonEmpty,
+        accountExternalId: nonEmpty,
+        name: nonEmpty,
+        kind: nonEmpty,
+      }),
+    ),
+    holdingSnapshots: v.array(
+      v.object({
+        holdingExternalId: nonEmpty,
+        date: isoDateSchema,
+        value: yenSchema,
+        cost: yenSchema,
+        dailyChange: v.nullable(yenSchema),
+      }),
+    ),
+    // The full schedule for every card in accounts: saving it replaces the
+    // card's withdrawals dated on or after fetchedAt's date in JST.
+    cardWithdrawals: v.array(
+      v.object({
+        cardAccountExternalId: nonEmpty,
+        date: isoDateSchema,
+        amount: v.pipe(
+          yenSchema,
+          v.check((amount) => amount >= 0, "a card withdrawal amount is never negative"),
+        ),
+        confirmed: v.boolean(),
+      }),
+    ),
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;
     const result = dataset.value;
-    const known = new Set(result.accounts.map((account) => account.externalId));
-    const referenced = [...result.transactions, ...result.snapshots].map(
-      (row) => row.accountExternalId,
-    );
+    const accountTypes = new Map(result.accounts.map((account) => [account.externalId, account.type]));
+    const referenced = [
+      ...result.transactions,
+      ...result.snapshots,
+      ...result.holdings,
+    ].map((row) => row.accountExternalId);
     for (const accountExternalId of new Set(referenced)) {
-      if (!known.has(accountExternalId)) {
+      if (!accountTypes.has(accountExternalId)) {
         addIssue({ message: `unknown account ${accountExternalId}` });
       }
+    }
+
+    const holdings = new Set(result.holdings.map((holding) => holding.externalId));
+    const snapshotHoldings = result.holdingSnapshots.map((row) => row.holdingExternalId);
+    for (const holdingExternalId of new Set(snapshotHoldings)) {
+      if (!holdings.has(holdingExternalId)) {
+        addIssue({ message: `unknown holding ${holdingExternalId}` });
+      }
+    }
+
+    const withdrawals = new Set<string>();
+    for (const { cardAccountExternalId, date } of result.cardWithdrawals) {
+      if (accountTypes.get(cardAccountExternalId) !== "card") {
+        addIssue({ message: `card withdrawal account ${cardAccountExternalId} is not a card` });
+      }
+      const key = `${cardAccountExternalId} ${date}`;
+      if (withdrawals.has(key)) {
+        addIssue({ message: `duplicate card withdrawal ${key}` });
+      }
+      withdrawals.add(key);
     }
   }),
 );

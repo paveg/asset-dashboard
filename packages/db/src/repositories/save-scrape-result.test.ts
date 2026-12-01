@@ -1,8 +1,15 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import { scrapeResult } from "../../test/scrape-result.ts";
+import { ACCOUNTS, scrapeResult } from "../../test/scrape-result.ts";
 import { createDb } from "../index.ts";
-import { accounts, assetSnapshots, transactions } from "../schema.ts";
+import {
+  accounts,
+  assetSnapshots,
+  cardWithdrawals,
+  holdings,
+  holdingSnapshots,
+  transactions,
+} from "../schema.ts";
 import { saveScrapeResult } from "./save-scrape-result.ts";
 
 const db = createDb(env.DB);
@@ -12,8 +19,21 @@ async function readAllRows() {
     accounts: await db.select().from(accounts),
     transactions: await db.select().from(transactions),
     snapshots: await db.select().from(assetSnapshots),
+    holdings: await db.select().from(holdings),
+    holdingSnapshots: await db.select().from(holdingSnapshots),
+    cardWithdrawals: await db.select().from(cardWithdrawals),
   };
 }
+
+async function withdrawalDates() {
+  const rows = await db.select().from(cardWithdrawals).orderBy(cardWithdrawals.date);
+  return rows.map(({ date, amount }) => ({ date, amount }));
+}
+
+const months = Array.from({ length: 12 }, (_, index) => {
+  const end = new Date(Date.UTC(2025, 12 + index, 0));
+  return end.toISOString().slice(0, 10);
+});
 
 const result = scrapeResult({
   transactions: Array.from({ length: 30 }, (_, index) => ({
@@ -25,6 +45,15 @@ const result = scrapeResult({
   snapshots: [
     { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 500_000 },
   ],
+  holdings: [{ externalId: "fund" }, { externalId: "stock", kind: "株式" }],
+  holdingSnapshots: months.flatMap((date, index) => [
+    { holdingExternalId: "fund", date, value: 100_000 + index * 1_000, cost: 90_000, dailyChange: index },
+    { holdingExternalId: "stock", date, value: 50_000, cost: 60_000 },
+  ]),
+  cardWithdrawals: [
+    { date: "2026-11-10", amount: 80_000 },
+    { date: "2026-12-10", amount: 90_000, confirmed: false },
+  ],
 });
 
 it("leaves the same rows when the same result is saved twice", async () => {
@@ -33,9 +62,12 @@ it("leaves the same rows when the same result is saved twice", async () => {
   await saveScrapeResult(db, result);
 
   expect(await readAllRows()).toEqual(afterFirstSave);
-  expect(afterFirstSave.accounts).toHaveLength(3);
+  expect(afterFirstSave.accounts).toHaveLength(ACCOUNTS.length);
   expect(afterFirstSave.transactions).toHaveLength(30);
   expect(afterFirstSave.snapshots).toHaveLength(1);
+  expect(afterFirstSave.holdings).toHaveLength(2);
+  expect(afterFirstSave.holdingSnapshots).toHaveLength(24);
+  expect(afterFirstSave.cardWithdrawals).toHaveLength(2);
 });
 
 it("updates a re-saved transaction in place", async () => {
@@ -57,6 +89,53 @@ it("updates a re-saved transaction in place", async () => {
   });
 });
 
+it("replaces a card's upcoming withdrawals and keeps its past ones", async () => {
+  await saveScrapeResult(db, result);
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      fetchedAt: "2026-12-02T00:00:00Z",
+      cardWithdrawals: [{ date: "2026-12-11", amount: 95_000 }],
+    }),
+  );
+
+  expect(await withdrawalDates()).toEqual([
+    { date: "2026-11-10", amount: 80_000 },
+    { date: "2026-12-11", amount: 95_000 },
+  ]);
+});
+
+it("starts the replaced schedule at fetchedAt's date in JST", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      cardWithdrawals: [
+        { date: "2026-12-09", amount: 10_000 },
+        { date: "2026-12-10", amount: 20_000 },
+      ],
+    }),
+  );
+  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-09T15:30:00Z" }));
+
+  expect(await withdrawalDates()).toEqual([{ date: "2026-12-09", amount: 10_000 }]);
+});
+
+it("keeps the withdrawals of a card the result does not include", async () => {
+  await saveScrapeResult(db, result);
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      fetchedAt: "2026-12-05T00:00:00Z",
+      accounts: ACCOUNTS.filter((account) => account.type !== "card"),
+    }),
+  );
+
+  expect(await withdrawalDates()).toEqual([
+    { date: "2026-11-10", amount: 80_000 },
+    { date: "2026-12-10", amount: 90_000 },
+  ]);
+});
+
 it("saves nothing when one statement in the batch fails", async () => {
   const orphaned = {
     ...result,
@@ -64,5 +143,12 @@ it("saves nothing when one statement in the batch fails", async () => {
   };
 
   await expect(saveScrapeResult(db, orphaned)).rejects.toThrow();
-  expect(await readAllRows()).toEqual({ accounts: [], transactions: [], snapshots: [] });
+  expect(await readAllRows()).toEqual({
+    accounts: [],
+    transactions: [],
+    snapshots: [],
+    holdings: [],
+    holdingSnapshots: [],
+    cardWithdrawals: [],
+  });
 });
