@@ -155,6 +155,8 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
 
 ### 事前に用意するもの
 
+画面ごとの操作と、OpenTofu が作るアプリケーションの種類やポリシーの中身は [docs/cloudflare-access.md](docs/cloudflare-access.md) にまとめています。
+
 上から順に用意します。
 
 1. Cloudflare の **Zero Trust** を有効にし、チーム名を決めます。チームドメインは `https://<チーム名>.cloudflareaccess.com` です。
