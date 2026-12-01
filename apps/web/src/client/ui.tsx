@@ -24,7 +24,7 @@ export function Card({
 }
 
 export function CardTitle({ children }: { children: ReactNode }) {
-  return <h2 className="m-0 text-[15px] font-bold">{children}</h2>;
+  return <h2 className="m-0 shrink-0 text-[15px] font-bold whitespace-nowrap">{children}</h2>;
 }
 
 export function SubTitle({ children }: { children: ReactNode }) {
@@ -56,18 +56,25 @@ const popupClass =
 
 // A tooltip for hover and keyboard focus on what `children` shows. Touch
 // screens never see it, so whatever a phone user needs goes in a Hint.
+// `label` names a trigger that shows no text of its own.
 export function Tip({
   content,
+  label,
   className = "",
   children,
 }: {
   content: ReactNode;
+  label?: string;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <Tooltip.Root>
-      <Tooltip.Trigger delay={200} className={`cursor-default rounded ${className}`}>
+      <Tooltip.Trigger
+        delay={200}
+        aria-label={label}
+        className={`cursor-default rounded ${className}`}
+      >
         {children}
       </Tooltip.Trigger>
       <Tooltip.Portal>

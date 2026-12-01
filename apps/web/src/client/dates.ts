@@ -21,6 +21,10 @@ function toYearMonth(date: Date): YearMonth {
   return v.parse(yearMonthSchema, `${date.getFullYear()}-${month}`);
 }
 
+export function monthOf(date: IsoDate): YearMonth {
+  return v.parse(yearMonthSchema, date.slice(0, 7));
+}
+
 // "2026-12-10" reads "12/10".
 export function formatDay(date: IsoDate): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
