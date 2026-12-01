@@ -1,10 +1,13 @@
 import type {
+  CashEvent,
   CashFlowProjection,
   ScopeProjection,
   TransferSuggestion,
 } from "@asset-dashboard/db/domain/cash-flow";
 import type { AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
+import { formatDay } from "./dates.ts";
+import { formatYen } from "./money.ts";
 
 // What GET /api/cash-forecast returns.
 export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestion[] };
@@ -73,4 +76,46 @@ export function scopeKey(scope: CashScope): string {
 
 export function scopeFromKey(key: string): CashScope {
   return key.startsWith("bank:") ? { kind: "bank", externalId: key.slice(5) } : TOTAL_SCOPE;
+}
+
+// Where a scope stands against its floor. A breach names the event that
+// first took the balance below the floor, which need not be the one that
+// took it lowest.
+export type FloorStatus =
+  | { kind: "no-floor" }
+  | { kind: "clear" }
+  | { kind: "below-now" }
+  | { kind: "breach"; event: CashEvent };
+
+export function floorStatus(projection: ScopeProjection): FloorStatus {
+  const { floor, floorBreachDate, startBalance, events } = projection;
+  if (floor === 0) return { kind: "no-floor" };
+  if (floorBreachDate === null) return { kind: "clear" };
+  const event = startBalance < floor ? undefined : events.find((row) => row.balanceAfter < floor);
+  return event ? { kind: "breach", event } : { kind: "below-now" };
+}
+
+// When the low comes: "今" when no event takes the balance below where it
+// stands now.
+export function lowDay(projection: ScopeProjection): string {
+  return projection.minBalance === projection.startBalance ? "今" : formatDay(projection.minDate);
+}
+
+// One sentence on the floor, shared by the ⓘ under 最低残高 and the chart's
+// label so the two never disagree.
+export function floorSentence(projection: ScopeProjection): string {
+  const status = floorStatus(projection);
+  const floor = formatYen(projection.floor);
+  switch (status.kind) {
+    case "no-floor":
+      return "期間中でいちばん低い残高です";
+    case "clear":
+      return lowDay(projection) === "今"
+        ? `今の残高がこの期間の最低です。安全ライン ${floor} を下回りません`
+        : `安全ライン ${floor} を下回りません`;
+    case "below-now":
+      return `今の残高が安全ライン ${floor} を下回っています`;
+    case "breach":
+      return `${formatDay(status.event.date)}の${status.event.description}の後、安全ライン ${floor} を下回ります`;
+  }
 }

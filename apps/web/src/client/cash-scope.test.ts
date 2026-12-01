@@ -1,7 +1,14 @@
 import { isoDateSchema, yenSchema, type AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { parseStoredScope, viewOf, type CashForecast } from "./cash-scope.ts";
+import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
+import {
+  floorSentence,
+  lowDay,
+  parseStoredScope,
+  viewOf,
+  type CashForecast,
+} from "./cash-scope.ts";
 
 const date = (value: string) => v.parse(isoDateSchema, value);
 const yen = (value: number) => v.parse(yenSchema, value);
@@ -73,5 +80,85 @@ describe("viewOf", () => {
     expect(view.label).toBe("合計");
     expect(view.projection.minBalance).toBe(600_000);
     expect(view.suggestions).toHaveLength(1);
+  });
+});
+
+function manual(
+  id: number,
+  day: string,
+  amount: number,
+  balanceAfter: number,
+  description: string,
+): CashEvent {
+  return {
+    kind: "manual",
+    manualFlowId: id,
+    accountExternalId: "a",
+    date: date(day),
+    amount: yen(amount),
+    description,
+    balanceAfter: yen(balanceAfter),
+  };
+}
+
+// The projection the domain would build from a start balance and events,
+// against a floor of 100,000.
+function projected(startBalance: number, events: CashEvent[]): ScopeProjection {
+  let minBalance = startBalance;
+  let minDate = date("2026-12-02");
+  for (const event of events) {
+    if (event.balanceAfter < minBalance) {
+      minBalance = event.balanceAfter;
+      minDate = event.date;
+    }
+  }
+  const breach =
+    startBalance < 100_000
+      ? date("2026-12-02")
+      : events.find((e) => e.balanceAfter < 100_000)?.date;
+  return {
+    effectiveFrom: date("2026-12-02"),
+    startBalance: yen(startBalance),
+    endBalance: yen(events.at(-1)?.balanceAfter ?? startBalance),
+    minBalance: yen(minBalance),
+    minDate,
+    floor: yen(100_000),
+    floorBreachDate: breach ?? null,
+    events,
+  };
+}
+
+describe("floorSentence", () => {
+  it("names the event that first went below the floor, not the one at the low", () => {
+    const projection = projected(150_000, [
+      manual(1, "2026-12-05", -60_000, 90_000, "家賃"),
+      manual(2, "2026-12-10", -40_000, 50_000, "旅行"),
+    ]);
+    expect(floorSentence(projection)).toBe("12/5の家賃の後、安全ライン ¥100,000 を下回ります");
+    expect(lowDay(projection)).toBe("12/10");
+  });
+
+  it("says the balance is already below when it starts below the floor", () => {
+    const projection = projected(80_000, [manual(2, "2026-12-10", -40_000, 40_000, "旅行")]);
+    expect(floorSentence(projection)).toBe("今の残高が安全ライン ¥100,000 を下回っています");
+  });
+
+  it("names an event on the first day when it is what crosses the floor", () => {
+    const projection = projected(120_000, [manual(1, "2026-12-02", -30_000, 90_000, "家賃")]);
+    expect(floorSentence(projection)).toBe("12/2の家賃の後、安全ライン ¥100,000 を下回ります");
+  });
+
+  it("describes the low as now when no event takes the balance lower", () => {
+    const projection = projected(500_000, [manual(1, "2026-12-25", 250_000, 750_000, "給与")]);
+    expect(lowDay(projection)).toBe("今");
+    expect(floorSentence(projection)).toBe(
+      "今の残高がこの期間の最低です。安全ライン ¥100,000 を下回りません",
+    );
+  });
+
+  it("dates a later low that stays above the floor", () => {
+    const projection = projected(500_000, [manual(1, "2026-12-10", -180_000, 320_000, "カード")]);
+    expect(lowDay(projection)).toBe("12/10");
+    expect(floorSentence(projection)).toBe("安全ライン ¥100,000 を下回りません");
   });
 });

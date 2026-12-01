@@ -7,6 +7,8 @@ import type { MouseEvent, ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import {
   bankLabel,
+  floorSentence,
+  lowDay,
   parseStoredScope,
   scopeFromKey,
   scopeKey,
@@ -163,36 +165,21 @@ function CashView({
   );
 }
 
-function forecastLabel({ label, projection }: ScopeView, to: CashForecast["to"]): string {
+function forecastLabel(view: ScopeView, to: CashForecast["to"]): string {
+  const { label, projection } = view;
   const range = `${formatDay(projection.effectiveFrom)}から${formatDay(to)}`;
-  const low = `最低 ${formatYen(projection.minBalance)}（${formatDay(projection.minDate)}）`;
-  const floor =
-    projection.floor === 0
-      ? ""
-      : projection.floorBreachDate === null
-        ? `。安全ライン ${formatYen(projection.floor)} を下回りません`
-        : `。${formatDay(projection.floorBreachDate)}に安全ライン ${formatYen(projection.floor)} を下回ります`;
+  const low = `最低 ${formatYen(projection.minBalance)}（${lowDay(projection)}）`;
+  const floor = projection.floor === 0 ? "" : `。${floorSentence(projection)}`;
   return `${label}の残高予測、${range}。${low}${floor}`;
 }
 
 function MinBalance({ view: { projection } }: { view: ScopeView }) {
-  const breached = projection.floorBreachDate !== null;
-  const cause = projection.events.find(
-    (event) => event.date === projection.minDate && event.balanceAfter === projection.minBalance,
-  );
-  const floor = formatYen(projection.floor);
-  let explanation: string;
-  if (projection.floor === 0) explanation = "期間中でいちばん低い残高です";
-  else if (!breached) explanation = `安全ライン ${floor} を下回りません`;
-  else if (cause) explanation = `${cause.description}の後、安全ライン ${floor} を下回ります`;
-  else explanation = `今の残高が安全ライン ${floor} を下回っています`;
-
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1 text-xs text-muted">
         最低残高
-        <span className="num">{formatDay(projection.minDate)}</span>
-        <InfoButton label="最低残高について">{explanation}</InfoButton>
+        <span className="num">{lowDay(projection)}</span>
+        <InfoButton label="最低残高について">{floorSentence(projection)}</InfoButton>
       </div>
       <Amount
         value={projection.minBalance}
