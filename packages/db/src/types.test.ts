@@ -59,9 +59,18 @@ describe("scrapeResultSchema", () => {
     ["a card withdrawal on a bank account", withWithdrawal({ cardAccountExternalId: "bank", date: "2026-12-11" })],
     ["a negative card withdrawal", withWithdrawal({ amount: -1, date: "2026-12-11" })],
     ["two withdrawals of one card on one date", withWithdrawal({ amount: 1 })],
+    ["a fetchedAt offset without minutes", { ...wellFormed, fetchedAt: "2026-12-01T00:00:00+09" }],
+    ["a fetchedAt on a date that does not exist", { ...wellFormed, fetchedAt: "2026-02-31T00:00:00Z" }],
   ])("rejects %s", (_, input) => {
     expect(v.safeParse(scrapeResultSchema, input).success).toBe(false);
   });
+
+  it.each(["2026-12-01T09:00:00+09:00", "2026-12-01T09:00:00+0900", "2026-12-01 00:00:00.123456789Z"])(
+    "accepts the fetchedAt %s",
+    (fetchedAt) => {
+      expect(v.safeParse(scrapeResultSchema, { ...wellFormed, fetchedAt }).success).toBe(true);
+    },
+  );
 });
 
 describe("yearMonthSchema", () => {

@@ -6,13 +6,27 @@ export type Yen = v.InferOutput<typeof yenSchema>;
 export const isoDateSchema = v.pipe(
   v.string(),
   v.isoDate(),
-  v.check((value) => {
-    const instant = new Date(`${value}T00:00:00Z`);
-    return !Number.isNaN(instant.getTime()) && instant.toISOString().startsWith(value);
-  }, "date does not exist in the calendar"),
+  v.check(isCalendarDate, "date does not exist in the calendar"),
   v.brand("IsoDate"),
 );
 export type IsoDate = v.InferOutput<typeof isoDateSchema>;
+
+// isoTimestamp also admits an offset without minutes ("+09"), which Date
+// cannot parse, and a day past the month's end, which Date rolls into the
+// next month.
+const timestampSchema = v.pipe(
+  v.string(),
+  v.isoTimestamp(),
+  v.check(
+    (value) => !Number.isNaN(Date.parse(value)) && isCalendarDate(value.slice(0, 10)),
+    "timestamp must name a real instant",
+  ),
+);
+
+function isCalendarDate(value: string): boolean {
+  const instant = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(instant.getTime()) && instant.toISOString().startsWith(value);
+}
 
 export const yearMonthSchema = v.pipe(
   v.string(),
@@ -27,7 +41,7 @@ const nonEmpty = v.pipe(v.string(), v.minLength(1));
 
 export const scrapeResultSchema = v.pipe(
   v.object({
-    fetchedAt: v.pipe(v.string(), v.isoTimestamp()),
+    fetchedAt: timestampSchema,
     accounts: v.array(
       v.object({
         externalId: nonEmpty,

@@ -141,6 +141,21 @@ describe("ingest", () => {
     });
     expect(response.status).toBe(400);
   });
+
+  it.each([
+    ["2026-12-01T00:00:00+09", 400],
+    ["2026-02-31T00:00:00Z", 400],
+    ["2026-12-01T00:00:00+0900", 200],
+    ["2026-12-01 00:00:00Z", 200],
+    ["2026-12-01T00:00:00.123456789Z", 200],
+  ])("answers a fetchedAt of %s with %i", async (fetchedAt, status) => {
+    const response = await send("/api/ingest", {
+      method: "POST",
+      token: await sign(ingestClaims),
+      body: { ...scrapeResult, fetchedAt },
+    });
+    expect(response.status).toBe(status);
+  });
 });
 
 describe("authentication", () => {
