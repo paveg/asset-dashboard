@@ -1,0 +1,226 @@
+import { isoDateSchema, yenSchema, type AccountSummary } from "@asset-dashboard/db/types";
+import * as v from "valibot";
+import { describe, expect, it } from "vitest";
+import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
+import {
+  bankLabels,
+  floorSentence,
+  lowDay,
+  parseStoredScope,
+  viewOf,
+  type CashForecast,
+} from "./cash-scope.ts";
+
+const date = (value: string) => v.parse(isoDateSchema, value);
+const yen = (value: number) => v.parse(yenSchema, value);
+
+function scope(minBalance: number) {
+  return {
+    effectiveFrom: date("2026-12-02"),
+    startBalance: yen(500_000),
+    endBalance: yen(500_000),
+    minBalance: yen(minBalance),
+    minDate: date("2026-12-10"),
+    floor: yen(100_000),
+    floorBreachDate: minBalance < 100_000 ? date("2026-12-10") : null,
+    events: [],
+  };
+}
+
+const bankA: AccountSummary = { externalId: "a", name: "普通預金", institution: "A銀行" };
+const bankB: AccountSummary = { externalId: "b", name: "普通預金", institution: "B銀行" };
+
+const forecast: CashForecast = {
+  from: date("2026-12-02"),
+  to: date("2026-12-31"),
+  total: scope(600_000),
+  banks: [
+    { ...scope(48_200), account: bankA, balanceDate: date("2026-11-30") },
+    { ...scope(631_400), account: bankB, balanceDate: date("2026-11-30") },
+  ],
+  unmappedCards: [],
+  suggestions: [
+    {
+      destination: bankA,
+      deadline: date("2026-12-09"),
+      shortfall: yen(51_800),
+      transfers: [{ source: bankB, amount: yen(51_800) }],
+      uncovered: yen(0),
+    },
+  ],
+};
+
+describe("parseStoredScope", () => {
+  it("reads back a stored bank scope", () => {
+    expect(parseStoredScope('{"kind":"bank","externalId":"a"}')).toEqual({
+      kind: "bank",
+      externalId: "a",
+    });
+  });
+
+  it("falls back to the total for a missing, malformed or unknown value", () => {
+    for (const raw of [undefined, "", "not json", '{"kind":"bank"}', '{"kind":"card"}', "null"]) {
+      expect(parseStoredScope(raw)).toEqual({ kind: "total" });
+    }
+  });
+});
+
+describe("viewOf", () => {
+  it("shows a bank's projection and only the suggestions that fill it", () => {
+    const view = viewOf(forecast, { kind: "bank", externalId: "a" });
+    expect(view.label).toBe("A銀行");
+    expect(view.projection.minBalance).toBe(48_200);
+    expect(view.suggestions).toHaveLength(1);
+
+    expect(viewOf(forecast, { kind: "bank", externalId: "b" }).suggestions).toEqual([]);
+  });
+
+  it("falls back to the total when the stored bank is gone", () => {
+    const view = viewOf(forecast, { kind: "bank", externalId: "closed" });
+    expect(view.scope).toEqual({ kind: "total" });
+    expect(view.label).toBe("合計");
+    expect(view.projection.minBalance).toBe(600_000);
+    expect(view.suggestions).toHaveLength(1);
+  });
+});
+
+function manual(
+  id: number,
+  day: string,
+  amount: number,
+  balanceAfter: number,
+  description: string,
+): CashEvent {
+  return {
+    kind: "manual",
+    manualFlowId: id,
+    accountExternalId: "a",
+    date: date(day),
+    amount: yen(amount),
+    description,
+    balanceAfter: yen(balanceAfter),
+  };
+}
+
+// The projection the domain would build from a start balance and events,
+// against a floor of 100,000.
+function projected(startBalance: number, events: CashEvent[]): ScopeProjection {
+  let minBalance = startBalance;
+  let minDate = date("2026-12-02");
+  for (const event of events) {
+    if (event.balanceAfter < minBalance) {
+      minBalance = event.balanceAfter;
+      minDate = event.date;
+    }
+  }
+  const breach =
+    startBalance < 100_000
+      ? date("2026-12-02")
+      : events.find((e) => e.balanceAfter < 100_000)?.date;
+  return {
+    effectiveFrom: date("2026-12-02"),
+    startBalance: yen(startBalance),
+    endBalance: yen(events.at(-1)?.balanceAfter ?? startBalance),
+    minBalance: yen(minBalance),
+    minDate,
+    floor: yen(100_000),
+    floorBreachDate: breach ?? null,
+    events,
+  };
+}
+
+describe("floorSentence", () => {
+  it("names the event that first went below the floor, not the one at the low", () => {
+    const projection = projected(150_000, [
+      manual(1, "2026-12-05", -60_000, 90_000, "家賃"),
+      manual(2, "2026-12-10", -40_000, 50_000, "旅行"),
+    ]);
+    expect(floorSentence(projection)).toBe("12/5の家賃の後、安全ライン ¥100,000 を下回ります");
+    expect(lowDay(projection)).toBe("12/10");
+  });
+
+  it("says the balance is already below when it starts below the floor", () => {
+    const projection = projected(80_000, [manual(2, "2026-12-10", -40_000, 40_000, "旅行")]);
+    expect(floorSentence(projection)).toBe("今の残高が安全ライン ¥100,000 を下回っています");
+  });
+
+  it("names an event on the first day when it is what crosses the floor", () => {
+    const projection = projected(120_000, [manual(1, "2026-12-02", -30_000, 90_000, "家賃")]);
+    expect(floorSentence(projection)).toBe("12/2の家賃の後、安全ライン ¥100,000 を下回ります");
+  });
+
+  it("describes the low as now when no event takes the balance lower", () => {
+    const projection = projected(500_000, [manual(1, "2026-12-25", 250_000, 750_000, "給与")]);
+    expect(lowDay(projection)).toBe("今");
+    expect(floorSentence(projection)).toBe(
+      "今の残高がこの期間の最低です。安全ライン ¥100,000 を下回りません",
+    );
+  });
+
+  it("dates a later low that stays above the floor", () => {
+    const projection = projected(500_000, [manual(1, "2026-12-10", -180_000, 320_000, "カード")]);
+    expect(lowDay(projection)).toBe("12/10");
+    expect(floorSentence(projection)).toBe("安全ライン ¥100,000 を下回りません");
+  });
+});
+
+function withBanks(...accounts: AccountSummary[]): CashForecast {
+  return {
+    ...forecast,
+    banks: accounts.map((account) => ({
+      ...scope(500_000),
+      account,
+      balanceDate: date("2026-11-30"),
+    })),
+  };
+}
+
+describe("bankLabels", () => {
+  it("uses the institution alone when no other bank shares it", () => {
+    const labelOf = bankLabels(forecast);
+    expect(labelOf(bankA)).toBe("A銀行");
+    expect(labelOf(bankB)).toBe("B銀行");
+  });
+
+  it("adds the account name where two banks share an institution", () => {
+    const main: AccountSummary = {
+      externalId: "main",
+      name: "代表口座",
+      institution: "住信SBIネット銀行",
+    };
+    const goal: AccountSummary = {
+      externalId: "goal",
+      name: "目的別口座",
+      institution: "住信SBIネット銀行",
+    };
+    const labelOf = bankLabels(withBanks(main, goal, bankB));
+    expect(labelOf(main)).toBe("住信SBIネット銀行 代表口座");
+    expect(labelOf(goal)).toBe("住信SBIネット銀行 目的別口座");
+    expect(labelOf(bankB)).toBe("B銀行");
+  });
+
+  it("numbers banks that share both institution and name", () => {
+    const first: AccountSummary = { externalId: "1", name: "普通預金", institution: "A銀行" };
+    const second: AccountSummary = { externalId: "2", name: "普通預金", institution: "A銀行" };
+    const labelOf = bankLabels(withBanks(first, second));
+    expect(labelOf(first)).not.toBe(labelOf(second));
+  });
+
+  it("labels a transfer between two banks at one institution with two names", () => {
+    const main: AccountSummary = {
+      externalId: "main",
+      name: "代表口座",
+      institution: "住信SBIネット銀行",
+    };
+    const goal: AccountSummary = {
+      externalId: "goal",
+      name: "目的別口座",
+      institution: "住信SBIネット銀行",
+    };
+    const view = viewOf(withBanks(main, goal), { kind: "total" });
+    expect(view.labelOf(main)).not.toBe(view.labelOf(goal));
+    expect(viewOf(withBanks(main, goal), { kind: "bank", externalId: "goal" }).label).toBe(
+      "住信SBIネット銀行 目的別口座",
+    );
+  });
+});
