@@ -134,4 +134,4 @@ cp infra/terraform.tfvars.example infra/terraform.tfvars
 
 ## 次の手順
 
-準備ができたら、README の「OpenTofu を適用する」に進みます。`tofu apply` の前に `tofu plan` で、上の一覧どおりのものが作られることを確かめます。
+準備ができたら、[Cloudflare にデプロイする](deploy.md) の「OpenTofu を適用する」に進みます。`tofu apply` の前に `tofu plan` で、上の一覧どおりのものが作られることを確かめます。

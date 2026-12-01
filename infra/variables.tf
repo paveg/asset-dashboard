@@ -5,7 +5,7 @@ variable "state_passphrase" {
 }
 
 variable "cloudflare_api_token" {
-  description = "Cloudflare API token with the permissions listed in README.md."
+  description = "Cloudflare API token with the permissions listed in docs/how-to/set-up-cloudflare-access.md."
   type        = string
   sensitive   = true
 }
