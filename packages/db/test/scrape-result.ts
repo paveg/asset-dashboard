@@ -17,7 +17,12 @@ type SnapshotInput = {
   amount: number;
 };
 
-type HoldingInput = { externalId: string; accountExternalId?: string; name?: string; kind?: string };
+type HoldingInput = {
+  externalId: string;
+  accountExternalId?: string;
+  name?: string;
+  kind?: string;
+};
 
 type HoldingSnapshotInput = {
   holdingExternalId: string;

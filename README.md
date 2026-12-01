@@ -24,18 +24,18 @@ flowchart LR
   worker --> assets
 ```
 
-| パス | 役割 |
-| --- | --- |
-| `packages/db` | Drizzle スキーマ、マイグレーション、`ScrapeResult` の型と valibot パーサー。`queries/` は読み取り専用、`repositories/` は書き込み専用です。`domain/` は DB に触れない純粋関数 (残高予測と日付計算) です。 |
-| `apps/web` | Cloudflare Worker。全ルートで Access の JWT を検証し、SPA と API を返します。 |
-| `apps/crawler` | `Source` からデータを取得し、`/api/ingest` に POST します。D1 には直接触れません。 |
+| パス           | 役割                                                                                                                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/db`  | Drizzle スキーマ、マイグレーション、`ScrapeResult` の型と valibot パーサー。`queries/` は読み取り専用、`repositories/` は書き込み専用です。`domain/` は DB に触れない純粋関数 (残高予測と日付計算) です。 |
+| `apps/web`     | Cloudflare Worker。全ルートで Access の JWT を検証し、SPA と API を返します。                                                                                                                             |
+| `apps/crawler` | `Source` からデータを取得し、`/api/ingest` に POST します。D1 には直接触れません。                                                                                                                        |
 
 テーブルごとに書き込む経路は 1 つだけです。
 
-| テーブル | 書き込む経路 |
-| --- | --- |
-| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals` | `POST /api/ingest` (`saveScrapeResult`) |
-| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors` | 設定ルート (`repositories/forecast-config.ts`) |
+| テーブル                                                                                           | 書き込む経路                                   |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals` | `POST /api/ingest` (`saveScrapeResult`)        |
+| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors`                    | 設定ルート (`repositories/forecast-config.ts`) |
 
 `POST /api/ingest` は、`INGEST_SERVICE_TOKEN_CLIENT_ID` と一致する Access サービストークンからのリクエストだけを受け付けます。
 読み取りルート、設定ルート、SPA は、Access でログインしたユーザーだけが使えます。
@@ -46,16 +46,16 @@ flowchart LR
 読み取りルートと設定ルートは、ユーザーとしてログインしたリクエストだけを受け付けます。
 口座は `externalId` で指定します。
 
-| ルート | 内容 |
-| --- | --- |
-| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。`from` の既定値は JST の今日、`to` の既定値は `from` の月末です。期間は 366 日までです。 |
-| `GET /api/holdings` | 口座ごとに最新日の保有銘柄の評価額、取得額、損益、構成比と合計。銘柄ごとにその日付 `date` が付きます。 |
-| `GET /api/investment-history?months=12` | 月ごとの評価額と取得額 |
-| `GET /api/net-worth-history?months=12` | 月ごとの資産合計 |
-| `PUT /api/card-settlements/:cardExternalId` | カードの引き落とし口座を設定します。本文は `{ "bankExternalId": "..." }` です。 |
-| `GET`, `POST /api/recurring-flows`, `PUT`, `DELETE /api/recurring-flows/:id` | 毎月の入出金 (`dayOfMonth` は 1 から 31、`amount` は入金が正、出金が負) |
-| `GET`, `POST /api/manual-flows`, `DELETE /api/manual-flows/:id` | 日付を指定した 1 回だけの入出金 |
-| `PUT /api/balance-floors` | 最低残高。本文は `{ "scope": "total", "floor": 300000 }` か `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }` です。 |
+| ルート                                                                       | 内容                                                                                                                                                           |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD`                       | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。`from` の既定値は JST の今日、`to` の既定値は `from` の月末です。期間は 366 日までです。 |
+| `GET /api/holdings`                                                          | 口座ごとに最新日の保有銘柄の評価額、取得額、損益、構成比と合計。銘柄ごとにその日付 `date` が付きます。                                                         |
+| `GET /api/investment-history?months=12`                                      | 月ごとの評価額と取得額                                                                                                                                         |
+| `GET /api/net-worth-history?months=12`                                       | 月ごとの資産合計                                                                                                                                               |
+| `PUT /api/card-settlements/:cardExternalId`                                  | カードの引き落とし口座を設定します。本文は `{ "bankExternalId": "..." }` です。                                                                                |
+| `GET`, `POST /api/recurring-flows`, `PUT`, `DELETE /api/recurring-flows/:id` | 毎月の入出金 (`dayOfMonth` は 1 から 31、`amount` は入金が正、出金が負)                                                                                        |
+| `GET`, `POST /api/manual-flows`, `DELETE /api/manual-flows/:id`              | 日付を指定した 1 回だけの入出金                                                                                                                                |
+| `PUT /api/balance-floors`                                                    | 最低残高。本文は `{ "scope": "total", "floor": 300000 }` か `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }` です。                       |
 
 履歴の 2 ルートは、スナップショットがある直近 `months` か月 (1 から 120) を古い順に返します。
 各月の値は、口座ごとにその月以前の最後のスナップショットを合計したものです。
@@ -164,24 +164,25 @@ state はローカルの `infra/terraform.tfstate` に置き、パスフレー�
    - OAuth 同意画面の公開ステータスが「テスト」なら、ログインを許可するアドレスをテストユーザーに追加します。
 3. Cloudflare で API トークンを作ります。**Account Resources** はこのアカウントだけにし、次の権限を付けます。
 
-   | 種類 | 権限 | アクセス |
-   | --- | --- | --- |
-   | Account | D1 | Edit |
-   | Account | Access: Apps | Edit |
-   | Account | Access: Policies | Edit |
-   | Account | Access: Identity Providers | Edit |
-   | Account | Access: Service Tokens | Edit |
-   | Account | Access: Organizations | Read |
+   | 種類    | 権限                       | アクセス |
+   | ------- | -------------------------- | -------- |
+   | Account | D1                         | Edit     |
+   | Account | Access: Apps               | Edit     |
+   | Account | Access: Policies           | Edit     |
+   | Account | Access: Identity Providers | Edit     |
+   | Account | Access: Service Tokens     | Edit     |
+   | Account | Access: Organizations      | Read     |
 
    この中に選べない権限があれば、`Access: Apps and Policies` の Edit と `Access: Organizations, Identity Providers, and Groups` の Edit で代えます。
+
 4. 1Password の `Private` 保管庫に項目 `asset-dashboard` を作り、次のフィールドを入れます。保管庫か項目の名前を変えるときは `infra/op.env` も書き換えます。
 
-   | フィールド | 値 |
-   | --- | --- |
+   | フィールド              | 値                                                                                 |
+   | ----------------------- | ---------------------------------------------------------------------------------- |
    | `tofu-state-passphrase` | state を暗号化するパスフレーズ。16 文字以上です。なくすと state を復号できません。 |
-   | `cloudflare-api-token` | 手順 3 の API トークン |
-   | `google-client-id` | 手順 2 のクライアント ID |
-   | `google-client-secret` | 手順 2 のクライアント シークレット |
+   | `cloudflare-api-token`  | 手順 3 の API トークン                                                             |
+   | `google-client-id`      | 手順 2 のクライアント ID                                                           |
+   | `google-client-secret`  | 手順 2 のクライアント シークレット                                                 |
 
 5. `infra/terraform.tfvars.example` を `infra/terraform.tfvars` にコピーし、アカウント ID、`workers.dev` のサブドメイン、ログインを許可する Google アカウントを書きます。
 6. OpenTofu 1.13 を入れ、`pnpm --filter @asset-dashboard/web exec wrangler login` で wrangler にログインします。デプロイは wrangler のログインを使い、手順 3 の API トークンは使いません。
@@ -220,19 +221,19 @@ op run --env-file=infra/op.env -- apps/web/scripts/deploy.sh
 
 Worker (`apps/web`):
 
-| 変数 | 内容 |
-| --- | --- |
-| `ACCESS_TEAM_DOMAIN` | Access のチームドメイン。例: `https://your-team.cloudflareaccess.com` |
-| `ACCESS_AUD` | Access アプリケーションの AUD タグ |
-| `INGEST_SERVICE_TOKEN_CLIENT_ID` | ingest を許可するサービストークンの Client ID |
-| `ACCESS_DEV_BYPASS` | ローカル専用。`true` のときだけ有効 |
+| 変数                             | 内容                                                                  |
+| -------------------------------- | --------------------------------------------------------------------- |
+| `ACCESS_TEAM_DOMAIN`             | Access のチームドメイン。例: `https://your-team.cloudflareaccess.com` |
+| `ACCESS_AUD`                     | Access アプリケーションの AUD タグ                                    |
+| `INGEST_SERVICE_TOKEN_CLIENT_ID` | ingest を許可するサービストークンの Client ID                         |
+| `ACCESS_DEV_BYPASS`              | ローカル専用。`true` のときだけ有効                                   |
 
 crawler (`apps/crawler`、`apps/crawler/.env` があれば読み込みます):
 
-| 変数 | 内容 |
-| --- | --- |
-| `MONEY_DAEMON_URL` | Worker の URL |
-| `CF_ACCESS_CLIENT_ID` | Access サービストークンの Client ID。ローカル以外では必須 |
+| 変数                      | 内容                                                          |
+| ------------------------- | ------------------------------------------------------------- |
+| `MONEY_DAEMON_URL`        | Worker の URL                                                 |
+| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須     |
 | `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須 |
 
 ## TODO

@@ -106,12 +106,12 @@ export const scrapeResultSchema = v.pipe(
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;
     const result = dataset.value;
-    const accountTypes = new Map(result.accounts.map((account) => [account.externalId, account.type]));
-    const referenced = [
-      ...result.transactions,
-      ...result.snapshots,
-      ...result.holdings,
-    ].map((row) => row.accountExternalId);
+    const accountTypes = new Map(
+      result.accounts.map((account) => [account.externalId, account.type]),
+    );
+    const referenced = [...result.transactions, ...result.snapshots, ...result.holdings].map(
+      (row) => row.accountExternalId,
+    );
     for (const accountExternalId of new Set(referenced)) {
       if (!accountTypes.has(accountExternalId)) {
         addIssue({ message: `unknown account ${accountExternalId}` });
@@ -218,4 +218,9 @@ export type InvestmentHistoryPoint = {
   cost: Yen;
 };
 
-export type NetWorthHistoryPoint = { month: YearMonth; date: IsoDate; oldestDate: IsoDate; total: Yen };
+export type NetWorthHistoryPoint = {
+  month: YearMonth;
+  date: IsoDate;
+  oldestDate: IsoDate;
+  total: Yen;
+};

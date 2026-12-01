@@ -52,7 +52,13 @@ const result = scrapeResult({
   ],
   holdings: [{ externalId: "fund" }, { externalId: "stock", kind: "株式" }],
   holdingSnapshots: months.flatMap((date, index) => [
-    { holdingExternalId: "fund", date, value: 100_000 + index * 1_000, cost: 90_000, dailyChange: index },
+    {
+      holdingExternalId: "fund",
+      date,
+      value: 100_000 + index * 1_000,
+      cost: 90_000,
+      dailyChange: index,
+    },
     { holdingExternalId: "stock", date, value: 50_000, cost: 60_000 },
   ]),
   cardWithdrawals: [

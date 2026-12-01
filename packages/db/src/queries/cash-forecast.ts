@@ -30,7 +30,10 @@ export async function getCashForecast(
   { from, to }: { from: IsoDate; to: IsoDate },
 ): Promise<CashForecast> {
   const latest = db
-    .select({ accountId: assetSnapshots.accountId, date: max(assetSnapshots.date).as("latest_date") })
+    .select({
+      accountId: assetSnapshots.accountId,
+      date: max(assetSnapshots.date).as("latest_date"),
+    })
     .from(assetSnapshots)
     .groupBy(assetSnapshots.accountId)
     .as("latest");

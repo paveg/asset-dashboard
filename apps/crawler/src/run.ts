@@ -18,7 +18,9 @@ if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
   headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);
   headers.set("CF-Access-Client-Secret", env.CF_ACCESS_CLIENT_SECRET);
 } else if (!isLocal) {
-  throw new Error("CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are required for a remote MONEY_DAEMON_URL");
+  throw new Error(
+    "CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are required for a remote MONEY_DAEMON_URL",
+  );
 }
 if (isLocal) headers.set("X-Dev-Identity", "service");
 

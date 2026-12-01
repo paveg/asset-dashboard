@@ -17,15 +17,35 @@ const cardSettlements = [
 ];
 
 const recurringFlows = [
-  { accountExternalId: "fixture-bank", dayOfMonth: 25, amount: 320_000, description: "給与 サンプル株式会社" },
-  { accountExternalId: "fixture-bank", dayOfMonth: 26, amount: -50_000, description: "サンプル証券へ積立" },
+  {
+    accountExternalId: "fixture-bank",
+    dayOfMonth: 25,
+    amount: 320_000,
+    description: "給与 サンプル株式会社",
+  },
+  {
+    accountExternalId: "fixture-bank",
+    dayOfMonth: 26,
+    amount: -50_000,
+    description: "サンプル証券へ積立",
+  },
   { accountExternalId: "fixture-bank", dayOfMonth: 27, amount: -95_000, description: "家賃" },
-  { accountExternalId: "fixture-bank-b", dayOfMonth: 15, amount: -12_400, description: "電気・ガス" },
+  {
+    accountExternalId: "fixture-bank-b",
+    dayOfMonth: 15,
+    amount: -12_400,
+    description: "電気・ガス",
+  },
   { accountExternalId: "fixture-bank-b", dayOfMonth: 31, amount: -4_980, description: "携帯電話" },
 ];
 
 const manualFlows = [
-  { accountExternalId: "fixture-bank-b", date: "2026-12-18", amount: -42_000, description: "年末の帰省" },
+  {
+    accountExternalId: "fixture-bank-b",
+    date: "2026-12-18",
+    amount: -42_000,
+    description: "年末の帰省",
+  },
 ];
 
 const balanceFloors = [

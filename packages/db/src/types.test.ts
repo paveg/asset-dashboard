@@ -22,12 +22,26 @@ const wellFormed = {
   ],
   transactions: [transaction],
   snapshots: [],
-  holdings: [{ externalId: "fund", accountExternalId: "securities", name: "Fund", kind: "投資信託" }],
+  holdings: [
+    { externalId: "fund", accountExternalId: "securities", name: "Fund", kind: "投資信託" },
+  ],
   holdingSnapshots: [
-    { holdingExternalId: "fund", date: "2026-11-30", value: 110_000, cost: 100_000, dailyChange: null },
+    {
+      holdingExternalId: "fund",
+      date: "2026-11-30",
+      value: 110_000,
+      cost: 100_000,
+      dailyChange: null,
+    },
   ],
   cardWithdrawals: [
-    { cardAccountExternalId: "card", statementMonth: "2026-11", date: "2026-12-10", amount: 50_000, confirmed: false },
+    {
+      cardAccountExternalId: "card",
+      statementMonth: "2026-11",
+      date: "2026-12-10",
+      amount: 50_000,
+      confirmed: false,
+    },
   ],
 };
 
@@ -38,7 +52,10 @@ function withTransaction(override: Partial<typeof transaction>) {
 function withWithdrawal(override: Partial<(typeof wellFormed.cardWithdrawals)[number]>) {
   return {
     ...wellFormed,
-    cardWithdrawals: [...wellFormed.cardWithdrawals, { ...wellFormed.cardWithdrawals[0], ...override }],
+    cardWithdrawals: [
+      ...wellFormed.cardWithdrawals,
+      { ...wellFormed.cardWithdrawals[0], ...override },
+    ],
   };
 }
 
@@ -54,24 +71,34 @@ describe("scrapeResultSchema", () => {
     ["an account missing from the result", withTransaction({ accountExternalId: "missing" })],
     [
       "a holding snapshot of a holding missing from the result",
-      { ...wellFormed, holdingSnapshots: [{ ...wellFormed.holdingSnapshots[0], holdingExternalId: "missing" }] },
+      {
+        ...wellFormed,
+        holdingSnapshots: [{ ...wellFormed.holdingSnapshots[0], holdingExternalId: "missing" }],
+      },
     ],
-    ["a card withdrawal on a bank account", withWithdrawal({ cardAccountExternalId: "bank", statementMonth: "2026-10" })],
+    [
+      "a card withdrawal on a bank account",
+      withWithdrawal({ cardAccountExternalId: "bank", statementMonth: "2026-10" }),
+    ],
     ["a negative card withdrawal", withWithdrawal({ amount: -1, statementMonth: "2026-10" })],
     ["a card withdrawal without a statement month", withWithdrawal({ statementMonth: "2026-13" })],
     ["two withdrawals of one card statement", withWithdrawal({ amount: 1, date: "2026-12-11" })],
     ["a fetchedAt offset without minutes", { ...wellFormed, fetchedAt: "2026-12-01T00:00:00+09" }],
-    ["a fetchedAt on a date that does not exist", { ...wellFormed, fetchedAt: "2026-02-31T00:00:00Z" }],
+    [
+      "a fetchedAt on a date that does not exist",
+      { ...wellFormed, fetchedAt: "2026-02-31T00:00:00Z" },
+    ],
   ])("rejects %s", (_, input) => {
     expect(v.safeParse(scrapeResultSchema, input).success).toBe(false);
   });
 
-  it.each(["2026-12-01T09:00:00+09:00", "2026-12-01T09:00:00+0900", "2026-12-01 00:00:00.123456789Z"])(
-    "accepts the fetchedAt %s",
-    (fetchedAt) => {
-      expect(v.safeParse(scrapeResultSchema, { ...wellFormed, fetchedAt }).success).toBe(true);
-    },
-  );
+  it.each([
+    "2026-12-01T09:00:00+09:00",
+    "2026-12-01T09:00:00+0900",
+    "2026-12-01 00:00:00.123456789Z",
+  ])("accepts the fetchedAt %s", (fetchedAt) => {
+    expect(v.safeParse(scrapeResultSchema, { ...wellFormed, fetchedAt }).success).toBe(true);
+  });
 });
 
 describe("yearMonthSchema", () => {

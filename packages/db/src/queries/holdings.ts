@@ -25,7 +25,11 @@ export async function getHoldings(db: Db): Promise<HoldingsSummary | null> {
       externalId: holdings.externalId,
       name: holdings.name,
       kind: holdings.kind,
-      account: { externalId: accounts.externalId, name: accounts.name, institution: accounts.institution },
+      account: {
+        externalId: accounts.externalId,
+        name: accounts.name,
+        institution: accounts.institution,
+      },
       value: holdingSnapshots.value,
       cost: holdingSnapshots.cost,
       dailyChange: holdingSnapshots.dailyChange,
@@ -62,7 +66,10 @@ export async function getHoldings(db: Db): Promise<HoldingsSummary | null> {
 }
 
 function sumOf(amounts: Yen[]): Yen {
-  return v.parse(yenSchema, amounts.reduce((sum, amount) => sum + amount, 0));
+  return v.parse(
+    yenSchema,
+    amounts.reduce((sum, amount) => sum + amount, 0),
+  );
 }
 
 function rateOf(part: number, whole: number): number | null {

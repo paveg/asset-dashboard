@@ -1,5 +1,11 @@
 import * as v from "valibot";
-import { yenSchema, type AccountSummary, type IsoDate, type YearMonth, type Yen } from "../types.ts";
+import {
+  yenSchema,
+  type AccountSummary,
+  type IsoDate,
+  type YearMonth,
+  type Yen,
+} from "../types.ts";
 import { addDays, monthlyOccurrences } from "./calendar.ts";
 
 export type RecurringFlow = {
@@ -108,9 +114,16 @@ export type TransferSuggestion = {
 // its withdrawals after the latest balanceDate of any bank move the total.
 export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   const { from, to } = input;
-  const balanceDates = input.banks.flatMap(({ balanceDate }) => (balanceDate === null ? [] : [balanceDate]));
+  const balanceDates = input.banks.flatMap(({ balanceDate }) =>
+    balanceDate === null ? [] : [balanceDate],
+  );
   const unmappedFlowsFrom =
-    balanceDates.length === 0 ? from : addDays(balanceDates.reduce((a, b) => latest(a, b)), 1);
+    balanceDates.length === 0
+      ? from
+      : addDays(
+          balanceDates.reduce((a, b) => latest(a, b)),
+          1,
+        );
   const unmappedFlows: ScheduledFlow[] = [];
   const banks = new Map(
     input.banks.map((bank) => {
@@ -126,7 +139,14 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   const withdrawals = input.cardWithdrawals
     .filter(({ date }) => date <= to)
     .toSorted((a, b) => compare(a.date, b.date) || compare(a.card.externalId, b.card.externalId));
-  for (const { card, settlementBankExternalId, statementMonth, date, amount, confirmed } of withdrawals) {
+  for (const {
+    card,
+    settlementBankExternalId,
+    statementMonth,
+    date,
+    amount,
+    confirmed,
+  } of withdrawals) {
     const settlement =
       settlementBankExternalId === null ? undefined : banks.get(settlementBankExternalId);
     if (settlement) {
@@ -246,29 +266,25 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
     ...bank.recurringFlows
       .filter((flow) => flow.active)
       .flatMap((flow) =>
-        monthlyOccurrences(flow.dayOfMonth, from, to).map(
-          (date): ScheduledFlow => ({
-            kind: "recurring",
-            recurringFlowId: flow.id,
-            date,
-            accountExternalId,
-            amount: flow.amount,
-            description: flow.description,
-          }),
-        ),
-      ),
-    ...bank.manualFlows
-      .filter((flow) => from <= flow.date && flow.date <= to)
-      .map(
-        (flow): ScheduledFlow => ({
-          kind: "manual",
-          manualFlowId: flow.id,
-          date: flow.date,
+        monthlyOccurrences(flow.dayOfMonth, from, to).map((date): ScheduledFlow => ({
+          kind: "recurring",
+          recurringFlowId: flow.id,
+          date,
           accountExternalId,
           amount: flow.amount,
           description: flow.description,
-        }),
+        })),
       ),
+    ...bank.manualFlows
+      .filter((flow) => from <= flow.date && flow.date <= to)
+      .map((flow): ScheduledFlow => ({
+        kind: "manual",
+        manualFlowId: flow.id,
+        date: flow.date,
+        accountExternalId,
+        amount: flow.amount,
+        description: flow.description,
+      })),
   ];
 }
 
@@ -284,8 +300,7 @@ function project(
   flows: ScheduledFlow[],
 ): ScopeProjection {
   const ordered = flows.toSorted(
-    (a, b) =>
-      compare(a.date, b.date) || a.amount - b.amount || compare(sourceKey(a), sourceKey(b)),
+    (a, b) => compare(a.date, b.date) || a.amount - b.amount || compare(sourceKey(a), sourceKey(b)),
   );
   const startBalance = v.parse(
     yenSchema,

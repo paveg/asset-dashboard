@@ -12,11 +12,36 @@ it("totals each category across accounts on the latest snapshot date", async () 
     db,
     scrapeResult({
       snapshots: [
-        { accountExternalId: "bank", date: "2026-10-31", category: "預金・現金", amount: 1_000_000 },
-        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 1_200_000 },
-        { accountExternalId: "securities", date: "2026-10-31", category: "投資信託", amount: 700_000 },
-        { accountExternalId: "securities", date: "2026-11-30", category: "投資信託", amount: 800_000 },
-        { accountExternalId: "securities", date: "2026-11-30", category: "預金・現金", amount: 50_000 },
+        {
+          accountExternalId: "bank",
+          date: "2026-10-31",
+          category: "預金・現金",
+          amount: 1_000_000,
+        },
+        {
+          accountExternalId: "bank",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 1_200_000,
+        },
+        {
+          accountExternalId: "securities",
+          date: "2026-10-31",
+          category: "投資信託",
+          amount: 700_000,
+        },
+        {
+          accountExternalId: "securities",
+          date: "2026-11-30",
+          category: "投資信託",
+          amount: 800_000,
+        },
+        {
+          accountExternalId: "securities",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 50_000,
+        },
       ],
     }),
   );
@@ -37,7 +62,12 @@ it("takes each account's latest snapshot when another account has a later date",
     db,
     scrapeResult({
       snapshots: [
-        { accountExternalId: "securities", date: "2026-11-30", category: "投資信託", amount: 1_000_000 },
+        {
+          accountExternalId: "securities",
+          date: "2026-11-30",
+          category: "投資信託",
+          amount: 1_000_000,
+        },
         { accountExternalId: "ideco", date: "2026-11-29", category: "株式(現物)", amount: 500_000 },
         { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 300_000 },
       ],

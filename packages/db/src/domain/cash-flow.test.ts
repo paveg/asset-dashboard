@@ -69,7 +69,10 @@ function withdrawal(
 
 function december(
   banks: BankInput[],
-  { cardWithdrawals = [], totalFloor = 0 }: { cardWithdrawals?: CardWithdrawal[]; totalFloor?: number } = {},
+  {
+    cardWithdrawals = [],
+    totalFloor = 0,
+  }: { cardWithdrawals?: CardWithdrawal[]; totalFloor?: number } = {},
 ): CashFlowInput {
   return {
     from: day("2026-12-01"),
@@ -84,7 +87,12 @@ describe("projectCashFlow", () => {
   it("walks a bank's balance through its card withdrawal and salary", () => {
     const projection = projectCashFlow(
       december(
-        [bank("a", 488_600, { floor: 100_000, recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }] })],
+        [
+          bank("a", 488_600, {
+            floor: 100_000,
+            recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }],
+          }),
+        ],
         { cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400, false)] },
       ),
     );
@@ -147,7 +155,9 @@ describe("projectCashFlow", () => {
 
   it("moves a recurring flow on day 31 to the last day of shorter months", () => {
     const { banks } = projectCashFlow({
-      ...december([bank("a", 0, { balanceDate: null, recurring: [{ id: 1, dayOfMonth: 31, amount: 1_000 }] })]),
+      ...december([
+        bank("a", 0, { balanceDate: null, recurring: [{ id: 1, dayOfMonth: 31, amount: 1_000 }] }),
+      ]),
       from: day("2026-11-01"),
       to: day("2027-03-15"),
     });
@@ -244,7 +254,10 @@ describe("projectCashFlow", () => {
     const { total, banks } = projectCashFlow(
       december(
         [
-          bank("a", 200_000, { floor: 50_000, manual: [{ id: 1, date: "2026-12-20", amount: -100_000 }] }),
+          bank("a", 200_000, {
+            floor: 50_000,
+            manual: [{ id: 1, date: "2026-12-20", amount: -100_000 }],
+          }),
           bank("b", 150_000, { floor: 200_000 }),
         ],
         { cardWithdrawals: [withdrawal("card", "b", "2026-12-10", 60_000)], totalFloor: 250_000 },
@@ -259,7 +272,12 @@ describe("projectCashFlow", () => {
       floor: 250_000,
       floorBreachDate: "2026-12-20",
     });
-    expect(total.events.map(({ accountExternalId, balanceAfter }) => ({ accountExternalId, balanceAfter }))).toEqual([
+    expect(
+      total.events.map(({ accountExternalId, balanceAfter }) => ({
+        accountExternalId,
+        balanceAfter,
+      })),
+    ).toEqual([
       { accountExternalId: "b", balanceAfter: 290_000 },
       { accountExternalId: "a", balanceAfter: 190_000 },
     ]);
@@ -275,7 +293,12 @@ describe("projectCashFlow from the snapshot date", () => {
     // The 12-25 snapshot already holds that morning's salary and card withdrawal.
     const { banks } = projectCashFlow({
       ...december(
-        [bank("a", 420_000, { balanceDate: "2026-12-25", recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }] })],
+        [
+          bank("a", 420_000, {
+            balanceDate: "2026-12-25",
+            recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }],
+          }),
+        ],
         { cardWithdrawals: [withdrawal("card", "a", "2026-12-25", 50_000)] },
       ),
       from: day("2026-12-25"),
@@ -359,11 +382,21 @@ describe("projectCashFlow from the snapshot date", () => {
       ),
     );
 
-    expect(banks.map(({ effectiveFrom, startBalance, endBalance }) => ({ effectiveFrom, startBalance, endBalance }))).toEqual([
+    expect(
+      banks.map(({ effectiveFrom, startBalance, endBalance }) => ({
+        effectiveFrom,
+        startBalance,
+        endBalance,
+      })),
+    ).toEqual([
       { effectiveFrom: "2026-12-01", startBalance: 200_000, endBalance: 140_000 },
       { effectiveFrom: "2026-12-05", startBalance: 100_000, endBalance: 80_000 },
     ]);
-    expect(total).toMatchObject({ effectiveFrom: "2026-12-05", startBalance: 250_000, endBalance: 220_000 });
+    expect(total).toMatchObject({
+      effectiveFrom: "2026-12-05",
+      startBalance: 250_000,
+      endBalance: 220_000,
+    });
     expect(total.events.map((event) => event.date)).toEqual(["2026-12-06", "2026-12-20"]);
   });
 });
@@ -412,7 +445,10 @@ describe("suggestTransfers", () => {
   it("splits a shortfall across banks when no single bank can cover it", () => {
     const projection = projectCashFlow(
       december([
-        bank("a", 150_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-10", amount: -100_000 }] }),
+        bank("a", 150_000, {
+          floor: 100_000,
+          manual: [{ id: 1, date: "2026-12-10", amount: -100_000 }],
+        }),
         bank("b", 130_000, { floor: 100_000 }),
         bank("c", 130_000, { floor: 100_000 }),
       ]),
@@ -429,8 +465,14 @@ describe("suggestTransfers", () => {
   it("covers a later bank after the earlier one took from the bank with the most spare money", () => {
     const projection = projectCashFlow(
       december([
-        bank("a", 110_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -20_000 }] }),
-        bank("b", 150_000, { floor: 100_000, manual: [{ id: 2, date: "2026-12-20", amount: -100_000 }] }),
+        bank("a", 110_000, {
+          floor: 100_000,
+          manual: [{ id: 1, date: "2026-12-05", amount: -20_000 }],
+        }),
+        bank("b", 150_000, {
+          floor: 100_000,
+          manual: [{ id: 2, date: "2026-12-20", amount: -100_000 }],
+        }),
         bank("x", 155_000, { floor: 100_000 }),
         bank("y", 112_000, { floor: 100_000 }),
       ]),
@@ -450,8 +492,14 @@ describe("suggestTransfers", () => {
       december([
         bank("big", 100_000),
         bank("small", 60_000),
-        bank("early", 150_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -100_000 }] }),
-        bank("late", 100_000, { floor: 100_000, manual: [{ id: 2, date: "2026-12-20", amount: -90_000 }] }),
+        bank("early", 150_000, {
+          floor: 100_000,
+          manual: [{ id: 1, date: "2026-12-05", amount: -100_000 }],
+        }),
+        bank("late", 100_000, {
+          floor: 100_000,
+          manual: [{ id: 2, date: "2026-12-20", amount: -90_000 }],
+        }),
       ]),
     );
 
@@ -486,7 +534,10 @@ describe("suggestTransfers", () => {
   it("reports what the spare money cannot cover and keeps every donor at its floor", () => {
     const projection = projectCashFlow(
       december([
-        bank("a", 50_000, { floor: 100_000, manual: [{ id: 1, date: "2026-12-05", amount: -10_000 }] }),
+        bank("a", 50_000, {
+          floor: 100_000,
+          manual: [{ id: 1, date: "2026-12-05", amount: -10_000 }],
+        }),
         bank("b", 60_000, { floor: 100_000 }),
         bank("c", 170_000, { floor: 100_000 }),
       ]),

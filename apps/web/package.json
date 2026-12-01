@@ -13,8 +13,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
   },
   "dependencies": {
-    "@mantine/hooks": "9.8.3",
     "@asset-dashboard/db": "workspace:*",
+    "@mantine/hooks": "9.8.3",
     "hono": "4.13.23",
     "jose": "6.2.18",
     "react": "19.3.1",

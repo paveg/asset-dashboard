@@ -20,7 +20,13 @@ it("summarizes the holdings on the latest snapshot date", async () => {
       holdingSnapshots: [
         { holdingExternalId: "sold", date: "2026-10-31", value: 1_000_000, cost: 1_000_000 },
         { holdingExternalId: "fund", date: "2026-10-31", value: 1, cost: 1 },
-        { holdingExternalId: "fund", date: "2026-11-30", value: 600_000, cost: 500_000, dailyChange: 3_000 },
+        {
+          holdingExternalId: "fund",
+          date: "2026-11-30",
+          value: 600_000,
+          cost: 500_000,
+          dailyChange: 3_000,
+        },
         { holdingExternalId: "stock", date: "2026-11-30", value: 200_000, cost: 250_000 },
       ],
     }),
@@ -28,7 +34,13 @@ it("summarizes the holdings on the latest snapshot date", async () => {
 
   expect(await getHoldings(db)).toEqual({
     date: "2026-11-30",
-    total: { value: 800_000, cost: 750_000, gain: 50_000, gainRate: 50_000 / 750_000, dailyChange: 3_000 },
+    total: {
+      value: 800_000,
+      cost: 750_000,
+      gain: 50_000,
+      gainRate: 50_000 / 750_000,
+      dailyChange: 3_000,
+    },
     holdings: [
       {
         externalId: "fund",
@@ -77,7 +89,10 @@ it("takes each account's latest holdings when another account has a later date",
 
   const summary = await getHoldings(db);
 
-  expect(summary).toMatchObject({ date: "2026-11-30", total: { value: 1_500_000, cost: 1_300_000 } });
+  expect(summary).toMatchObject({
+    date: "2026-11-30",
+    total: { value: 1_500_000, cost: 1_300_000 },
+  });
   expect(summary?.holdings.map(({ externalId, date }) => ({ externalId, date }))).toEqual([
     { externalId: "fund", date: "2026-11-30" },
     { externalId: "stock", date: "2026-11-29" },

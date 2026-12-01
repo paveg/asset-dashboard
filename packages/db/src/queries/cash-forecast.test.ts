@@ -19,7 +19,10 @@ import {
 import { getCashForecast } from "./cash-forecast.ts";
 
 const db = createDb(env.DB);
-const december = { from: v.parse(isoDateSchema, "2026-12-01"), to: v.parse(isoDateSchema, "2026-12-31") };
+const december = {
+  from: v.parse(isoDateSchema, "2026-12-01"),
+  to: v.parse(isoDateSchema, "2026-12-31"),
+};
 
 async function seed() {
   await saveScrapeResult(
@@ -29,7 +32,12 @@ async function seed() {
         { accountExternalId: "bank", date: "2026-10-31", category: "預金・現金", amount: 999_999 },
         { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_000 },
         { accountExternalId: "bank", date: "2026-11-30", category: "外貨預金", amount: 600 },
-        { accountExternalId: "securities", date: "2026-11-30", category: "投資信託", amount: 800_000 },
+        {
+          accountExternalId: "securities",
+          date: "2026-11-30",
+          category: "投資信託",
+          amount: 800_000,
+        },
       ],
       cardWithdrawals: [
         { statementMonth: "2026-10", date: "2026-11-10", amount: 1_000 },
@@ -62,19 +70,23 @@ it("projects each bank from its latest snapshot with no settlement yet", async (
 
   const forecast = await getCashForecast(db, december);
 
-  expect(forecast.banks.map(({ account, balanceDate, startBalance, floor }) => ({
-    bank: account.externalId,
-    balanceDate,
-    startBalance,
-    floor,
-  }))).toEqual([
+  expect(
+    forecast.banks.map(({ account, balanceDate, startBalance, floor }) => ({
+      bank: account.externalId,
+      balanceDate,
+      startBalance,
+      floor,
+    })),
+  ).toEqual([
     { bank: "bank", balanceDate: "2026-11-30", startBalance: 488_600, floor: 0 },
     { bank: "savings", balanceDate: null, startBalance: 0, floor: 0 },
   ]);
   expect(forecast.unmappedCards).toEqual([
     {
       card: { externalId: "card", name: "Card", institution: "Test Card" },
-      withdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false }],
+      withdrawals: [
+        { statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false },
+      ],
     },
   ]);
   expect(forecast.total).toMatchObject({
@@ -91,9 +103,16 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
     db,
     scrapeResult({
       snapshots: [
-        { accountExternalId: "savings", date: "2026-11-30", category: "預金・現金", amount: 631_400 },
+        {
+          accountExternalId: "savings",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 631_400,
+        },
       ],
-      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false }],
+      cardWithdrawals: [
+        { statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false },
+      ],
     }),
   );
   await setCardSettlement(db, "card", { bankExternalId: "bank" });
@@ -116,18 +135,27 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
     floorBreachDate: "2026-12-10",
     endBalance: 368_200,
   });
-  expect(forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount }))).toEqual([
+  expect(
+    forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
+  ).toEqual([
     { kind: "card_withdrawal", date: "2026-12-10", amount: -440_400 },
     { kind: "recurring", date: "2026-12-25", amount: 320_000 },
   ]);
-  expect(forecast.total).toMatchObject({ startBalance: 1_120_000, floor: 300_000, floorBreachDate: null });
+  expect(forecast.total).toMatchObject({
+    startBalance: 1_120_000,
+    floor: 300_000,
+    floorBreachDate: null,
+  });
   expect(forecast.suggestions).toEqual([
     {
       destination: { externalId: "bank", name: "Main", institution: "Test Bank" },
       deadline: "2026-12-09",
       shortfall: 51_800,
       transfers: [
-        { source: { externalId: "savings", name: "Savings", institution: "Other Bank" }, amount: 51_800 },
+        {
+          source: { externalId: "savings", name: "Savings", institution: "Other Bank" },
+          amount: 51_800,
+        },
       ],
       uncovered: 0,
     },
@@ -166,7 +194,12 @@ it("starts January where December ends", async () => {
     db,
     scrapeResult({
       snapshots: [
-        { accountExternalId: "savings", date: "2026-11-30", category: "預金・現金", amount: 631_400 },
+        {
+          accountExternalId: "savings",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 631_400,
+        },
       ],
       cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400 }],
     }),

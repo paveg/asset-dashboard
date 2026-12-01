@@ -64,7 +64,13 @@ const monthsSchema = v.pipe(
   v.maxValue(120),
 );
 
-const idSchema = v.pipe(v.string(), v.digits(), v.transform(Number), v.safeInteger(), v.minValue(1));
+const idSchema = v.pipe(
+  v.string(),
+  v.digits(),
+  v.transform(Number),
+  v.safeInteger(),
+  v.minValue(1),
+);
 
 const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (c.var.identity.kind !== "user") return c.json({ error: "forbidden" }, 403);
@@ -83,7 +89,10 @@ async function parseBody<TSchema extends v.GenericSchema>(c: Context<AppEnv>, sc
   return v.safeParse(schema, await c.req.json().catch(() => null));
 }
 
-function invalidBody(c: Context<AppEnv>, issues: [v.BaseIssue<unknown>, ...v.BaseIssue<unknown>[]]) {
+function invalidBody(
+  c: Context<AppEnv>,
+  issues: [v.BaseIssue<unknown>, ...v.BaseIssue<unknown>[]],
+) {
   return c.json({ error: "invalid body", issues: v.flatten(issues) }, 400);
 }
 
@@ -147,7 +156,10 @@ export function createApp(
       const body = await parseBody(c, cardSettlementInputSchema);
       if (!body.success) return invalidBody(c, body.issues);
       const db = createDb(c.env.DB);
-      return configResponse(c, await setCardSettlement(db, c.req.param("cardExternalId"), body.output));
+      return configResponse(
+        c,
+        await setCardSettlement(db, c.req.param("cardExternalId"), body.output),
+      );
     })
     .get("/api/recurring-flows", requireUser, async (c) =>
       c.json(await listRecurringFlows(createDb(c.env.DB))),

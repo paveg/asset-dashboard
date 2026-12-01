@@ -69,7 +69,10 @@ export async function getNetWorthHistory(db: Db, months: number): Promise<NetWor
     .from(monthEnds)
     .innerJoin(
       assetSnapshots,
-      and(eq(assetSnapshots.accountId, monthEnds.accountId), eq(assetSnapshots.date, monthEnds.date)),
+      and(
+        eq(assetSnapshots.accountId, monthEnds.accountId),
+        eq(assetSnapshots.date, monthEnds.date),
+      ),
     )
     .groupBy(monthEnds.accountId, assetSnapshots.date);
   return asOfEachMonth(rows, months).map(({ month, rows: accounts }) => ({
@@ -109,7 +112,10 @@ function dateRangeOf(rows: AccountMonthEnd[]): { date: IsoDate; oldestDate: IsoD
 }
 
 function sumOf(amounts: number[]) {
-  return v.parse(yenSchema, amounts.reduce((total, amount) => total + amount, 0));
+  return v.parse(
+    yenSchema,
+    amounts.reduce((total, amount) => total + amount, 0),
+  );
 }
 
 function monthOf(date: typeof assetSnapshots.date | typeof holdingSnapshots.date) {

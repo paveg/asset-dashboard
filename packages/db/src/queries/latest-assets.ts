@@ -35,7 +35,10 @@ export async function getLatestAssets(db: Db): Promise<LatestAssets | null> {
   return {
     date: rows.map((row) => row.date).reduce((a, b) => (a < b ? b : a)),
     oldestDate: rows.map((row) => row.oldestDate).reduce((a, b) => (a < b ? a : b)),
-    total: v.parse(yenSchema, rows.reduce((total, row) => total + row.amount, 0)),
+    total: v.parse(
+      yenSchema,
+      rows.reduce((total, row) => total + row.amount, 0),
+    ),
     byCategory: rows.map((row) => ({
       category: row.category,
       amount: v.parse(yenSchema, row.amount),
