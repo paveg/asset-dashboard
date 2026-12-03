@@ -29,6 +29,7 @@ const URLS = {
   accounts: `${ME}/accounts`,
   cashFlow: `${ME}/cf`,
   portfolio: `${ME}/bs/portfolio`,
+  history: `${ME}/bs/history`,
   meSignIn: `${ME}/sign_in`,
   idSignIn: `${ID}/sign_in`,
   idPassword: `${ID}/sign_in/password`,
@@ -97,6 +98,12 @@ async function readPages(page: Page, months: number, keep: KeepPage): Promise<Ra
   const portfolio = await page.content();
   await keep("portfolio.html", portfolio);
 
+  // The table under the default range already lists every month end.
+  await page.goto(URLS.history, { waitUntil: "domcontentloaded" });
+  await page.locator("table.table-bordered").first().waitFor({ state: "attached" });
+  const history = await page.content();
+  await keep("history.html", history);
+
   const cashFlowMonths = await readCashFlow(page, months, keep);
 
   const cardDetails: RawPages["cardDetails"] = [];
@@ -112,7 +119,7 @@ async function readPages(page: Page, months: number, keep: KeepPage): Promise<Ra
   }
 
   log("captured", { cashFlowMonths: cashFlowMonths.length, cards: cardDetails.length });
-  return { home, portfolio, cashFlowMonths, cardDetails };
+  return { home, portfolio, history, cashFlowMonths, cardDetails };
 }
 
 // /cf opens on the period last viewed, so it first returns to today's period,

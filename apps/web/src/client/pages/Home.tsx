@@ -424,7 +424,7 @@ function SmallCard({
 }
 
 function NetWorthCard() {
-  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history?months=12");
+  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history");
   if (history.status === "loading") {
     return (
       <SmallCard label="純資産">
@@ -465,7 +465,7 @@ function NetWorthCard() {
         <>
           <Sparkline
             values={points.map((point) => point.total)}
-            label={`純資産は${points.length}か月で${formatYen(first.total)}から${formatYen(latest.total)}に${trend}`}
+            label={`純資産は${formatMonth(first.month, true)}の${formatYen(first.total)}から${formatMonth(latest.month, true)}の${formatYen(latest.total)}に${trend}`}
             className="h-16 md:h-[90px]"
           />
           <div aria-hidden className="num flex justify-between text-[11px] text-muted">

@@ -7,6 +7,7 @@ import {
 import * as v from "valibot";
 import {
   parseAccountList,
+  parseAssetHistory,
   parseCardWithdrawals,
   parseCashFlowPage,
   parsePortfolio,
@@ -19,6 +20,7 @@ type Input = v.InferInput<typeof scrapeResultSchema>;
 export type RawPages = {
   home: string;
   portfolio: string;
+  history: string;
   cashFlowMonths: string[];
   cardDetails: { mfId: string; html: string }[];
 };
@@ -30,6 +32,7 @@ export type Skipped = {
   transactionsOfUnknownAccounts: number;
   assetRowsOfUnknownAccounts: number;
   cardsWithoutWithdrawal: number;
+  historyDatesAfterToday: number;
 };
 
 // MoneyForward's account categories that map to an account type here. Other
@@ -60,6 +63,7 @@ export function buildScrapeResult(
     transactionsOfUnknownAccounts: 0,
     assetRowsOfUnknownAccounts: 0,
     cardsWithoutWithdrawal: 0,
+    historyDatesAfterToday: 0,
   };
 
   const accounts: Input["accounts"] = [];
@@ -186,6 +190,23 @@ export function buildScrapeResult(
     cardWithdrawals.push(...byStatement.values());
   }
 
+  // A month end also listed as a daily date ("2026-11月末" and "2026-11-30")
+  // keeps the daily row, which comes first. A month end past today has not
+  // happened yet.
+  const assetHistory = new Map<string, Input["assetHistory"]>();
+  for (const { date, categories } of parseAssetHistory(pages.history)) {
+    if (date > today) {
+      skipped.historyDatesAfterToday++;
+      continue;
+    }
+    if (!assetHistory.has(date)) {
+      assetHistory.set(
+        date,
+        categories.map((row) => ({ date, ...row })),
+      );
+    }
+  }
+
   const result = v.parse(scrapeResultSchema, {
     fetchedAt,
     accounts,
@@ -205,6 +226,7 @@ export function buildScrapeResult(
       dailyChange: holding.daily,
     })),
     cardWithdrawals,
+    assetHistory: [...assetHistory.values()].flat(),
   });
   return { result, skipped };
 }

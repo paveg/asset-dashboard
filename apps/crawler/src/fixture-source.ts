@@ -200,6 +200,25 @@ const securitiesSnapshots = months.flatMap(({ monthEnd }) =>
   })),
 );
 
+const snapshots = [
+  ...Object.entries(bankBalances).flatMap(([accountExternalId, balances]) =>
+    months.map(({ monthEnd }, index) => ({
+      accountExternalId,
+      date: monthEnd,
+      category: "預金・現金",
+      amount: balances[index] ?? 0,
+    })),
+  ),
+  ...securitiesSnapshots,
+];
+
+// MoneyForward's own totals for the same month ends.
+const assetHistory = new Map<string, { date: string; category: string; amount: number }>();
+for (const { date, category, amount } of snapshots) {
+  const key = `${date} ${category}`;
+  assetHistory.set(key, { date, category, amount: (assetHistory.get(key)?.amount ?? 0) + amount });
+}
+
 // Each card withdraws a month's statement in the following month.
 const cardWithdrawals = [
   {
@@ -251,17 +270,7 @@ export const fixtureSource: Source = {
           counterpartAccountExternalId: row.counterpart ?? null,
         })),
       ),
-      snapshots: [
-        ...Object.entries(bankBalances).flatMap(([accountExternalId, balances]) =>
-          months.map(({ monthEnd }, index) => ({
-            accountExternalId,
-            date: monthEnd,
-            category: "預金・現金",
-            amount: balances[index],
-          })),
-        ),
-        ...securitiesSnapshots,
-      ],
+      snapshots,
       holdings: holdings.map(({ externalId, name, kind }) => ({
         externalId,
         accountExternalId: "fixture-securities",
@@ -270,6 +279,7 @@ export const fixtureSource: Source = {
       })),
       holdingSnapshots: holdingSnapshots.map(({ kind: _kind, ...snapshot }) => snapshot),
       cardWithdrawals,
+      assetHistory: [...assetHistory.values()],
     });
   },
 };

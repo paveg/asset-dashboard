@@ -30,7 +30,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 | `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
 | `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
 | `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
-| `GET /api/net-worth-history?months=12`                 | 月ごとの資産合計 (`total`)                                                                                                   |
+| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`)。MoneyForward の資産推移 (`asset_history`) から作ります。                                         |
 | `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
 
 `GET /api/cash-forecast` の期間は次のとおりです。
@@ -39,12 +39,17 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - `to` を省くと `from` の翌月の末日です。今の利用期間の見込みは翌月に引き落とされることが多いので、それも予測に入るようにしています。
 - `to` は `from` 以降で、`from` から 366 日以内にします。外れると 400 です。
 
-履歴の 2 ルート (`investment-history` と `net-worth-history`) は次のとおりです。
+`GET /api/investment-history` は次のとおりです。
 
 - `months` は 1 から 120 の整数で、省くと 12 です。
-- スナップショットがある月のうち直近 `months` か月分を、古い順に返します。
+- 保有銘柄のスナップショットがある月のうち直近 `months` か月分を、古い順に返します。
 - 各月の値は、口座ごとにその月以前の最後のスナップショットを足したものです。その月の最後の取得で漏れた口座も、それより前の最後のスナップショットで数えます。
 - `date` は足したスナップショットのうち最も新しい日付、`oldestDate` は最も古い日付です。`GET /api/assets` の `date` と `oldestDate` も同じ意味です。
+
+`GET /api/net-worth-history` は次のとおりです。
+
+- 資産推移に載っている月を、古い順にすべて返します。`months` (1 から 1200 の整数) を付けると、直近 `months` か月分だけです。
+- 各月の値は、その月で最も新しい日付 (`date`) の分類をすべて足した額です。今月なら最後に取得した日、過去の月なら月末です。
 
 ### 設定の書き込み
 
@@ -96,7 +101,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
 取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` にします。省くと 400 です。省いた取引を `null` として上書きすると、保存済みの相手の口座が消え、推定した引き落とし口座も消えるためです。
-成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落としの件数を返します。
+成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落とし、資産推移の件数を返します。
 保存の決まりは[データモデル](data-model.md)にあります。
 
 ## エラー

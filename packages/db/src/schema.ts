@@ -96,6 +96,19 @@ export const cardWithdrawals = sqliteTable(
   (table) => [primaryKey({ columns: [table.cardAccountId, table.statementMonth] })],
 );
 
+// MoneyForward's own total of each asset category (預金・現金, 投資信託, ...)
+// on a date, as its asset history page lists them. Unlike asset_snapshots it
+// reaches back before the crawler's first run.
+export const assetHistory = sqliteTable(
+  "asset_history",
+  {
+    date: text("date").$type<IsoDate>().notNull(),
+    category: text("category").notNull(),
+    amount: integer("amount").$type<Yen>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.date, table.category] })],
+);
+
 // User config tables. The config routes are their only writer.
 
 // How a card settles: the bank it withdraws from and, once set, its billing

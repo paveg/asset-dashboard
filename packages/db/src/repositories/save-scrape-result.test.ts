@@ -5,6 +5,7 @@ import { ACCOUNTS, scrapeResult } from "../../test/scrape-result.ts";
 import { createDb } from "../index.ts";
 import {
   accounts,
+  assetHistory,
   assetSnapshots,
   cardWithdrawals,
   holdings,
@@ -23,7 +24,12 @@ async function readAllRows() {
     holdings: await db.select().from(holdings),
     holdingSnapshots: await db.select().from(holdingSnapshots),
     cardWithdrawals: await db.select().from(cardWithdrawals),
+    assetHistory: await db.select().from(assetHistory),
   };
+}
+
+async function historyRows() {
+  return db.select().from(assetHistory).orderBy(assetHistory.date, assetHistory.category);
 }
 
 async function withdrawalRows() {
@@ -40,6 +46,11 @@ const months = Array.from({ length: 12 }, (_, index) => {
   const end = new Date(Date.UTC(2025, 12 + index, 0));
   return end.toISOString().slice(0, 10);
 });
+
+// 157 month ends from 2013-11, more dates than one statement binds.
+const historyDates = Array.from({ length: 157 }, (_, index) =>
+  new Date(Date.UTC(2013, 11 + index, 0)).toISOString().slice(0, 10),
+);
 
 const result = scrapeResult({
   transactions: Array.from({ length: 30 }, (_, index) => ({
@@ -66,6 +77,11 @@ const result = scrapeResult({
     { statementMonth: "2026-10", date: "2026-11-10", amount: 80_000 },
     { statementMonth: "2026-11", date: "2026-12-10", amount: 90_000, confirmed: false },
   ],
+  assetHistory: historyDates.flatMap((date, index) => [
+    { date, category: "預金・現金", amount: 1_000_000 + index },
+    { date, category: "投資信託", amount: index * 10_000 },
+    { date, category: "暗号資産", amount: 0 },
+  ]),
 });
 
 it("leaves the same rows when the same result is saved twice", async () => {
@@ -80,6 +96,35 @@ it("leaves the same rows when the same result is saved twice", async () => {
   expect(afterFirstSave.holdings).toHaveLength(2);
   expect(afterFirstSave.holdingSnapshots).toHaveLength(24);
   expect(afterFirstSave.cardWithdrawals).toHaveLength(2);
+  expect(afterFirstSave.assetHistory).toHaveLength(157 * 3);
+});
+
+it("replaces the categories of each asset history date it lists and keeps other dates", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      assetHistory: [
+        { date: "2026-10-31", category: "預金・現金", amount: 500_000 },
+        { date: "2026-11-30", category: "預金・現金", amount: 600_000 },
+        { date: "2026-11-30", category: "暗号資産", amount: 10_000 },
+      ],
+    }),
+  );
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      assetHistory: [
+        { date: "2026-11-30", category: "預金・現金", amount: 650_000 },
+        { date: "2026-11-30", category: "株式(現物)", amount: 20_000 },
+      ],
+    }),
+  );
+
+  expect(await historyRows()).toEqual([
+    { date: "2026-10-31", category: "預金・現金", amount: 500_000 },
+    { date: "2026-11-30", category: "株式(現物)", amount: 20_000 },
+    { date: "2026-11-30", category: "預金・現金", amount: 650_000 },
+  ]);
 });
 
 it("updates a re-saved transaction in place", async () => {
@@ -229,5 +274,6 @@ it("saves nothing when one statement in the batch fails", async () => {
     holdings: [],
     holdingSnapshots: [],
     cardWithdrawals: [],
+    assetHistory: [],
   });
 });

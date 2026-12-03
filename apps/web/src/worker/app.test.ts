@@ -78,6 +78,7 @@ const scrapeResult = {
   holdings: [],
   holdingSnapshots: [],
   cardWithdrawals: [],
+  assetHistory: [],
 };
 
 describe("reads", () => {
@@ -119,6 +120,7 @@ describe("ingest", () => {
       holdings: 0,
       holdingSnapshots: 0,
       cardWithdrawals: 0,
+      assetHistory: 0,
     });
 
     const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
@@ -284,6 +286,13 @@ const householdScrape = {
       amount: 38_500,
       confirmed: false,
     },
+  ],
+  assetHistory: [
+    { date: "2013-11-30", category: "預金・現金", amount: 300_000 },
+    { date: "2026-10-31", category: "預金・現金", amount: 1_120_000 },
+    { date: "2026-10-31", category: "投資信託", amount: 900_000 },
+    { date: "2026-11-30", category: "預金・現金", amount: 1_120_000 },
+    { date: "2026-11-30", category: "投資信託", amount: 1_000_000 },
   ],
 };
 
@@ -840,58 +849,25 @@ describe("investments and history", () => {
       },
     ]);
     expect(await netWorth.json()).toEqual([
-      { month: "2026-10", date: "2026-10-31", oldestDate: "2026-10-31", total: 2_020_000 },
-      { month: "2026-11", date: "2026-11-30", oldestDate: "2026-11-30", total: 2_120_000 },
+      { month: "2013-11", date: "2013-11-30", total: 300_000 },
+      { month: "2026-10", date: "2026-10-31", total: 2_020_000 },
+      { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
     ]);
   });
 
-  it("keeps a bank that the month's last scrape missed in the net worth history", async () => {
-    const banksOnly = {
-      ...householdScrape,
-      holdings: [],
-      holdingSnapshots: [],
-      cardWithdrawals: [],
-    };
-    await ingest({
-      ...banksOnly,
-      fetchedAt: "2026-11-29T00:00:00Z",
-      snapshots: [
-        {
-          accountExternalId: "bank-a",
-          date: "2026-11-29",
-          category: "預金・現金",
-          amount: 488_600,
-        },
-        {
-          accountExternalId: "bank-b",
-          date: "2026-11-29",
-          category: "預金・現金",
-          amount: 631_400,
-        },
-      ],
-    });
-    // On 11-30 the login to bank B fails, so the result carries bank A only.
-    await ingest({
-      ...banksOnly,
-      fetchedAt: "2026-11-30T00:00:00Z",
-      accounts: householdScrape.accounts.slice(0, 1),
-      snapshots: [
-        {
-          accountExternalId: "bank-a",
-          date: "2026-11-30",
-          category: "預金・現金",
-          amount: 488_600,
-        },
-      ],
-    });
+  it("serves only the latest months of the net worth history when asked", async () => {
+    await ingest(householdScrape);
 
-    expect(await (await asUser("/api/net-worth-history")).json()).toEqual([
-      { month: "2026-11", date: "2026-11-30", oldestDate: "2026-11-29", total: 1_120_000 },
+    expect(await (await asUser("/api/net-worth-history?months=1")).json()).toEqual([
+      { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
     ]);
   });
 
-  it.each(["0", "121", "abc", "1.5"])("rejects months=%s with 400", async (months) => {
+  it.each(["0", "121", "abc", "1.5"])("rejects investment months=%s with 400", async (months) => {
     expect((await asUser(`/api/investment-history?months=${months}`)).status).toBe(400);
+  });
+
+  it.each(["0", "1201", "abc", "1.5"])("rejects net worth months=%s with 400", async (months) => {
     expect((await asUser(`/api/net-worth-history?months=${months}`)).status).toBe(400);
   });
 });
