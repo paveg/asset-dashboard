@@ -125,11 +125,13 @@ export function parseCashFlowPage(html: string): CashFlowPage {
       const accountCell = cell(CF.account);
       const transferBox = accountCell.find(".transfer_account_box");
       const noform = accountCell.find("div.noform span").first();
-      // A transfer lists the other side first and this row's own account in
-      // .transfer_account_box.
+      // A transfer names this row's own account first and the other side, as
+      // set on MoneyForward (「未設定」 until chosen), in .transfer_account_box.
+      // On the live page a bank's 「口座振替 ビューカード」 row reads
+      // 「<bank> <box>VIEW CARD</box>」.
       const accountName = text(
         transferBox.length > 0
-          ? transferBox.text()
+          ? accountCell.clone().find(".transfer_account_box").remove().end().text()
           : noform.length > 0
             ? noform.text()
             : accountCell.text(),
