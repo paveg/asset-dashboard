@@ -97,6 +97,12 @@ async function readPages(page: Page, months: number, keep: KeepPage): Promise<Ra
   const portfolio = await page.content();
   await keep("portfolio.html", portfolio);
 
+  // Not parsed yet: kept only to check the page's markup before writing its
+  // parser.
+  await page.goto(`${ME}/bs/history`, { waitUntil: "domcontentloaded" });
+  await page.locator("table").first().waitFor({ state: "attached" });
+  await keep("history.html", await page.content());
+
   const cashFlowMonths = await readCashFlow(page, months, keep);
 
   const cardDetails: RawPages["cardDetails"] = [];
