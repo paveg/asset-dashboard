@@ -66,7 +66,7 @@ export async function capturePages(options: BrowserOptions): Promise<RawPages> {
 
     if (!(hasSession && (await isLoggedIn(page)))) {
       log("login", { reason: hasSession ? "session expired" : "no session" });
-      await login(page, options.credentials);
+      await login(page, options.credentials, options.headed);
     }
     await saveState(context, options.statePath);
 
@@ -180,7 +180,7 @@ async function waitForUrlChange(page: Page, timeout = 2000): Promise<void> {
 
 // No value from credentials reaches a selector, so a Playwright error cannot
 // print one.
-async function login(page: Page, credentials: Credentials): Promise<void> {
+async function login(page: Page, credentials: Credentials, headed: boolean): Promise<void> {
   await page.goto(URLS.idSignIn, { waitUntil: "domcontentloaded" });
   await page.locator(SELECTORS.email).fill(credentials.email);
   await page.locator(SELECTORS.submit).click();
@@ -192,9 +192,24 @@ async function login(page: Page, credentials: Credentials): Promise<void> {
     .waitFor({ state: "visible", timeout: 5000 })
     .then(() => true)
     .catch(() => false);
-  if (otpRequired) {
-    if (!credentials.totp)
-      throw new Error("MoneyForward asked for a one-time password; set MF_TOTP");
+  if (otpRequired && !credentials.totp) {
+    const heading = (
+      await page
+        .locator("h1, h2")
+        .first()
+        .textContent()
+        .catch(() => null)
+    )?.trim();
+    if (!headed) {
+      throw new Error(
+        `MoneyForward asked for a one-time password (${heading ?? "no heading"}); set MF_TOTP or log in once with --headed`,
+      );
+    }
+    // Lets the user type an emailed or app code in the window; the saved
+    // session then carries later runs.
+    log("login", { step: "type the code in the browser window", heading });
+    await otpInput.waitFor({ state: "hidden", timeout: 180_000 });
+  } else if (otpRequired && credentials.totp) {
     log("login", { step: "one-time password" });
     await otpInput.fill(credentials.totp);
     await page.locator(SELECTORS.otpSubmit).first().click();
