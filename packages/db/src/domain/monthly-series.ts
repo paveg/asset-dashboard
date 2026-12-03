@@ -1,4 +1,5 @@
-import { type IsoDate, type Yen, type YearMonth } from "../types.ts";
+import * as v from "valibot";
+import { yenSchema, type AccountType, type IsoDate, type Yen, type YearMonth } from "../types.ts";
 import {
   addDays,
   addMonths,
@@ -9,7 +10,8 @@ import {
   previousWeekday,
 } from "./calendar.ts";
 
-// A transaction of a bank account. An outflow is negative.
+// A transaction of a bank account. An outflow is negative. counterpart is
+// the other side of a transfer, when it names a known account.
 export type BankTransaction = {
   accountExternalId: string;
   date: IsoDate;
@@ -18,6 +20,18 @@ export type BankTransaction = {
   categoryMinor: string | null;
   description: string;
   isTransfer: boolean;
+  counterpart: { externalId: string; type: AccountType } | null;
+};
+
+// The payments a series made in the due months it paid, which an expected
+// payment repeats: how many months, the first and last payment, and the
+// least and most a payment moved.
+export type SeriesHistory = {
+  months: number;
+  first: IsoDate;
+  last: IsoDate;
+  least: Yen;
+  most: Yen;
 };
 
 // Where a due date on a Saturday or Sunday moves: to the Monday after, as a
@@ -185,6 +199,107 @@ export function matchPayments(
     matches.set(closest, payment);
   }
   return matches;
+}
+
+// A regular payment is expected at the least, signed, of what it and the
+// payments matched to it by amount paid in the series' latest AMOUNT_MONTHS
+// due months: an inflow at its smallest and an outflow at its largest, the
+// side a forecast errs on.
+const AMOUNT_MONTHS = 3;
+
+export function cautiousAmounts(
+  series: MonthlySeries,
+  regular: BankTransaction[],
+): Map<BankTransaction, Yen> {
+  const { paidByMonth } = series;
+  const latestMatches = [...paidByMonth.keys()]
+    .toSorted(compare)
+    .slice(-AMOUNT_MONTHS)
+    .flatMap((month) => [...matchPayments(regular, paidByMonth.get(month) ?? [])]);
+  return new Map(
+    regular.map((row) => [
+      row,
+      v.parse(
+        yenSchema,
+        Math.min(
+          row.amount,
+          ...latestMatches.flatMap(([matched, payment]) => (matched === row ? payment.amount : [])),
+        ),
+      ),
+    ]),
+  );
+}
+
+export function seriesHistory(series: MonthlySeries): SeriesHistory {
+  const paid = [...series.paidByMonth.values()].flat();
+  const dates = paid.map((row) => row.date).toSorted(compare);
+  const sizes = paid.map((row) => Math.abs(row.amount));
+  const [first] = dates;
+  const last = dates.at(-1);
+  // monthlySeries keeps only series with a paid month.
+  if (!first || !last) throw new Error("a series without payments");
+  return {
+    months: series.paidByMonth.size,
+    first,
+    last,
+    least: v.parse(yenSchema, Math.min(...sizes)),
+    most: v.parse(yenSchema, Math.max(...sizes)),
+  };
+}
+
+// In the history months, a series' payments each moved about the same
+// amount: its largest payment at most this many times its least, as a
+// salary that varies with overtime or a utility bill that varies with the
+// season does.
+const AMOUNT_SPREAD = 1.5;
+
+// Whether a series pays like a salary or a bill. In the history months, at
+// most one of its payments may be missing from or fall outside the
+// regularCount payments a due month holds, as a bonus with the salary's
+// description does. Payments that come one to several times a month on
+// varying days fail this.
+export function paysRegularly(series: MonthlySeries, today: IsoDate): boolean {
+  const { paidByMonth, unexplained, regularCount } = series;
+  const irregular = historyMonths(today).map(
+    (month) =>
+      Math.abs((paidByMonth.get(month)?.length ?? 0) - regularCount) +
+      unexplained.filter((row) => monthOf(row.date) === month).length,
+  );
+  return irregular.reduce((a, b) => a + b, 0) <= 1;
+}
+
+// Whether each of the regularCount payments moved about the same amount in
+// the history months, its largest at most AMOUNT_SPREAD times its least. In
+// each history month, the regular payment and payment closest in amount pair
+// first, then the closest of the rest, so a bonus paid with the salary is
+// left out.
+export function paysSteadily(series: MonthlySeries, today: IsoDate): boolean {
+  const regular = regularPayments(series, series.regularCount)?.payments ?? [];
+  const sizes = new Map(regular.map((row) => [row, [] as number[]]));
+  for (const month of historyMonths(today)) {
+    const pairs = regular
+      .flatMap((row) => (series.paidByMonth.get(month) ?? []).map((payment) => ({ row, payment })))
+      .toSorted(
+        (a, b) =>
+          Math.abs(a.payment.amount - a.row.amount) - Math.abs(b.payment.amount - b.row.amount),
+      );
+    const paired = new Set<BankTransaction>();
+    for (const { row, payment } of pairs) {
+      if (paired.has(row) || paired.has(payment)) continue;
+      paired.add(row).add(payment);
+      sizes.get(row)?.push(Math.abs(payment.amount));
+    }
+  }
+  return [...sizes.values()].every(
+    (paid) => Math.max(...paid) <= AMOUNT_SPREAD * Math.min(...paid),
+  );
+}
+
+// Whether a series paid for last month or this month, so one that stopped is
+// left out.
+export function paysStill(series: MonthlySeries, today: IsoDate): boolean {
+  const thisMonth = monthOf(today);
+  return [addMonths(thisMonth, -1), thisMonth].some((month) => series.paidByMonth.has(month));
 }
 
 function dueRuleOf(rows: BankTransaction[], shifts: readonly Shift[]): DueRule {

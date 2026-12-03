@@ -6,6 +6,7 @@ import {
   bankLabels,
   eventTag,
   floorSentence,
+  isWithdrawal,
   lowDay,
   parseStoredScope,
   viewOf,
@@ -244,13 +245,36 @@ describe("withdrawalTag", () => {
   });
 });
 
+const history = (first: string, last: string, least: number, most: number) => ({
+  months: 3,
+  first: date(first),
+  last: date(last),
+  least: yen(least),
+  most: yen(most),
+});
+
+function periodic(amount: number, transferAccountExternalId: string | null): CashEvent {
+  return {
+    kind: "periodic",
+    accountExternalId: "bank",
+    transferAccountExternalId,
+    categoryMinor: "水道代",
+    history: history("2026-09-15", "2026-11-16", 2_233, 3_300),
+    date: date("2026-12-15"),
+    amount: yen(amount),
+    description: "水道料金",
+    balanceAfter: yen(450_000),
+  };
+}
+
 describe("eventTag", () => {
-  it("tags an expected loan repayment as an estimate from the last payment", () => {
+  it("tags an expected loan repayment as an estimate from its series", () => {
     const event: CashEvent = {
       kind: "loan_repayment",
       accountExternalId: "bank",
       categoryMinor: "自動車ローン",
       lastPaymentDate: date("2026-11-24"),
+      history: history("2026-09-23", "2026-11-24", 38_500, 38_500),
       date: date("2026-12-23"),
       amount: yen(-38_500),
       description: "ローン",
@@ -259,21 +283,41 @@ describe("eventTag", () => {
 
     expect(eventTag(event)).toEqual({
       label: "見込み",
-      tip: "自動車ローン。11/24の返済額から計算",
+      tip: "自動車ローン。過去3か月（9/23〜11/24、¥38,500）から推定",
     });
   });
 
-  it("tags an expected income as an estimate from the least of the latest months", () => {
+  it("tags an expected income as an estimate from its series", () => {
     const event: CashEvent = {
       kind: "income",
       accountExternalId: "bank",
       categoryMinor: "給与",
+      history: history("2026-09-25", "2026-11-25", 280_000, 310_000),
       date: date("2026-12-25"),
-      amount: yen(300_000),
+      amount: yen(280_000),
       description: "給与 テスト商事",
       balanceAfter: yen(450_000),
     };
 
-    expect(eventTag(event)).toEqual({ label: "見込み", tip: "給与。直近3か月の最少額から計算" });
+    expect(eventTag(event)).toEqual({
+      label: "見込み",
+      tip: "給与。過去3か月（9/25〜11/25、¥280,000〜¥310,000）から推定",
+    });
+  });
+
+  it("tags an expected periodic flow as an estimate from its series", () => {
+    expect(eventTag(periodic(-3_300, null))).toEqual({
+      label: "見込み",
+      tip: "水道代。過去3か月（9/15〜11/16、¥2,233〜¥3,300）から推定",
+    });
+  });
+});
+
+describe("isWithdrawal", () => {
+  it("counts a periodic outflow, but not an inflow or a transfer between banks", () => {
+    expect(isWithdrawal(periodic(-3_300, null))).toBe(true);
+    expect(isWithdrawal(periodic(1_000, null))).toBe(false);
+    expect(isWithdrawal(periodic(-50_000, "savings"))).toBe(false);
+    expect(isWithdrawal(periodic(50_000, "bank"))).toBe(false);
   });
 });

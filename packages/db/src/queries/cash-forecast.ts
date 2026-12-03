@@ -12,7 +12,8 @@ import {
 } from "../domain/cash-flow.ts";
 import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
 import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
-import { seriesHistoryStart } from "../domain/monthly-series.ts";
+import { seriesHistoryStart, type BankTransaction } from "../domain/monthly-series.ts";
+import { expectedPeriodicFlows, OUTFLOW_SERIES } from "../domain/periodic-flow.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
 import {
@@ -35,9 +36,9 @@ export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestio
 // `from` and the day after each snapshot. `today` decides which billing
 // periods are still open. A scraped withdrawal lands on the card's configured
 // bank, else its derived one. Only a configured card has a billing rule, so
-// only it gets estimates. Loan repayments and incomes are expected from each
-// bank's own recent transactions. A scope without a configured floor has a
-// floor of 0.
+// only it gets estimates. Loan repayments, incomes and periodic flows are
+// expected from each bank's own recent transactions. A scope without a
+// configured floor has a floor of 0.
 export async function getCashForecast(
   db: Db,
   { from, to, today }: { from: IsoDate; to: IsoDate; today: IsoDate },
@@ -52,7 +53,8 @@ export async function getCashForecast(
     .as("latest");
   const card = alias(accounts, "card");
   const settlementBank = alias(accounts, "settlement_bank");
-  const historyStart = [LOAN_SERIES, INCOME_SERIES]
+  const counterpart = alias(accounts, "counterpart");
+  const historyStart = [LOAN_SERIES, INCOME_SERIES, OUTFLOW_SERIES]
     .map((kind) => seriesHistoryStart(today, kind))
     .reduce((a, b) => (a < b ? a : b));
 
@@ -123,9 +125,12 @@ export async function getCashForecast(
         categoryMinor: transactions.categoryMinor,
         description: transactions.description,
         isTransfer: transactions.isTransfer,
+        counterpartExternalId: counterpart.externalId,
+        counterpartType: counterpart.type,
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .leftJoin(counterpart, eq(counterpart.id, transactions.counterpartAccountId))
       .where(and(eq(accounts.type, "bank"), gte(transactions.date, historyStart))),
   ]);
 
@@ -147,8 +152,17 @@ export async function getCashForecast(
     from,
   );
   const spending = await cardSpending(db, billings, estimatesFrom, to);
-  const loanRepayments = expectedLoanRepayments({ today, to, transactions: bankTransactions });
-  const incomes = expectedIncomes({ today, to, transactions: bankTransactions });
+  const bankRows = bankTransactions.map(
+    ({ counterpartExternalId, counterpartType, ...row }): BankTransaction => ({
+      ...row,
+      counterpart:
+        counterpartExternalId === null || counterpartType === null
+          ? null
+          : { externalId: counterpartExternalId, type: counterpartType },
+    }),
+  );
+  const loanRepayments = expectedLoanRepayments({ today, to, transactions: bankRows });
+  const incomes = expectedIncomes({ today, to, transactions: bankRows });
 
   const floorOf = (accountId: number | null) =>
     floors.find((floor) => floor.accountId === accountId)?.floor ?? v.parse(yenSchema, 0);
@@ -176,6 +190,7 @@ export async function getCashForecast(
       billings,
       spending,
     }),
+    periodicFlows: expectedPeriodicFlows({ today, to, transactions: bankRows }),
   });
   return { ...projection, suggestions: suggestTransfers(projection) };
 }

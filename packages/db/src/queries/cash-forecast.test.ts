@@ -399,6 +399,7 @@ it("charges a loan's monthly repayment to its bank until this month's is paid", 
       accountExternalId: "bank",
       categoryMinor: "自動車ローン",
       lastPaymentDate: "2026-11-24",
+      history: { months: 2, first: "2026-10-23", last: "2026-11-24", least: 38_500, most: 38_500 },
       date: "2026-12-23",
       amount: -38_500,
       description: "ローン",
@@ -611,6 +612,13 @@ it("adds the expected salary before a withdrawal that would breach the floor", a
       kind: "income",
       accountExternalId: "bank",
       categoryMinor: "給与",
+      history: {
+        months: 3,
+        first: "2026-09-25",
+        last: "2026-11-25",
+        least: 300_000,
+        most: 300_000,
+      },
       date: "2026-12-25",
       amount: 300_000,
       description: "給与 テスト商事",
@@ -652,4 +660,89 @@ it("stops expecting this month's salary once it posts or its payday passes", asy
       forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
     ).toEqual([{ kind: "income", date: "2027-01-25", amount: 300_000 }]);
   }
+});
+
+function waterBill(externalId: string, date: string, amount: number) {
+  return {
+    externalId,
+    date,
+    amount,
+    categoryMajor: "水道・光熱費",
+    categoryMinor: "水道代",
+    description: "水道料金",
+  };
+}
+
+function savingsTransfer(externalId: string, date: string) {
+  return {
+    externalId,
+    date,
+    amount: -50_000,
+    categoryMajor: "振替",
+    description: "定額自動振替",
+    isTransfer: true,
+    counterpartAccountExternalId: "savings",
+  };
+}
+
+it("charges a monthly bill and moves a standing transfer between banks", async () => {
+  // 2026-11-15 is a Sunday, so November's bill posted on the 16th. Each month
+  // the bank also pays the card by transfer, which the card's statement
+  // already charges, and moves 50,000 to savings, which savings also lists.
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_000 },
+        {
+          accountExternalId: "savings",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 10_000,
+        },
+      ],
+      transactions: [
+        waterBill("bill-09", "2026-09-15", -2_233),
+        waterBill("bill-10", "2026-10-15", -3_300),
+        waterBill("bill-11", "2026-11-16", -2_810),
+        ...["09-25", "10-26", "11-25"].flatMap((day) => [
+          cardPayment(`card-${day}`, "bank", `2026-${day}`),
+          savingsTransfer(`out-${day}`, `2026-${day}`),
+          {
+            ...savingsTransfer(`in-${day}`, `2026-${day}`),
+            accountExternalId: "savings",
+            amount: 50_000,
+            counterpartAccountExternalId: "bank",
+          },
+        ]),
+      ],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 30_000 }],
+    }),
+  );
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
+
+  const forecast = await getCashForecast(db, december);
+  const eventsOf = (index: number) =>
+    forecast.banks[index]?.events.map(({ kind, date, amount, balanceAfter }) => ({
+      kind,
+      date,
+      amount,
+      balanceAfter,
+    }));
+
+  expect(forecast.banks.map(({ account }) => account.externalId)).toEqual(["bank", "savings"]);
+  expect(eventsOf(0)).toEqual([
+    { kind: "card_withdrawal", date: "2026-12-10", amount: -30_000, balanceAfter: 458_000 },
+    { kind: "periodic", date: "2026-12-15", amount: -3_300, balanceAfter: 454_700 },
+    { kind: "periodic", date: "2026-12-25", amount: -50_000, balanceAfter: 404_700 },
+  ]);
+  expect(eventsOf(1)).toEqual([
+    { kind: "periodic", date: "2026-12-25", amount: 50_000, balanceAfter: 60_000 },
+  ]);
+  expect(forecast.total).toMatchObject({ startBalance: 498_000, endBalance: 464_700 });
+  expect(forecast.banks[0]?.events[1]).toMatchObject({
+    categoryMinor: "水道代",
+    history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
+    transferAccountExternalId: null,
+  });
 });

@@ -17,6 +17,7 @@ function payment(date: string, overrides: Partial<BankTransaction> = {}): BankTr
     categoryMinor: "自動車ローン",
     description: "ローン",
     isTransfer: false,
+    counterpart: null,
     ...overrides,
   };
 }
@@ -40,6 +41,7 @@ it("repeats the latest payment on the series' day each month, moved past a weeke
     categoryMinor: "自動車ローン",
     amount: 38_500,
     lastPaymentDate: "2026-11-24",
+    history: { months: 2, first: "2026-10-23", last: "2026-11-24", least: 38_500, most: 40_000 },
   };
 
   expect(
@@ -240,7 +242,11 @@ it("expects what main expected before the loans moved onto monthly-series.ts", (
     }
     const args = { today, to: day("2027-01-31"), transactions };
     const main = JSON.stringify(mainExpectedLoanRepayments(args));
-    if (JSON.stringify(expectedLoanRepayments(args)) !== main) differing.push(today);
+    // main had no history.
+    const repayments = JSON.stringify(expectedLoanRepayments(args), (key, value: unknown) =>
+      key === "history" ? undefined : value,
+    );
+    if (repayments !== main) differing.push(today);
   }
 
   expect(differing).toEqual([]);

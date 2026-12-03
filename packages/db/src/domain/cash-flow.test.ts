@@ -8,11 +8,19 @@ import {
   type CardWithdrawal,
   type CashFlowInput,
 } from "./cash-flow.ts";
+import type { ExpectedPeriodicFlow } from "./periodic-flow.ts";
 
 const yen = (amount: number) => v.parse(yenSchema, amount);
 const day = (date: string) => v.parse(isoDateSchema, date);
 const month = (value: string) => v.parse(yearMonthSchema, value);
 const account = (externalId: string) => ({ externalId, name: externalId, institution: "Test" });
+const salaryHistory = {
+  months: 3,
+  first: day("2026-09-25"),
+  last: day("2026-11-25"),
+  least: yen(300_000),
+  most: yen(300_000),
+};
 
 function bank(
   externalId: string,
@@ -56,6 +64,7 @@ function bank(
       categoryMinor: "給与",
       date: day(income.date),
       amount: yen(income.amount),
+      history: salaryHistory,
     })),
   };
 }
@@ -81,8 +90,13 @@ function december(
   banks: BankInput[],
   {
     cardWithdrawals = [],
+    periodicFlows = [],
     totalFloor = 0,
-  }: { cardWithdrawals?: CardWithdrawal[]; totalFloor?: number } = {},
+  }: {
+    cardWithdrawals?: CardWithdrawal[];
+    periodicFlows?: ExpectedPeriodicFlow[];
+    totalFloor?: number;
+  } = {},
 ): CashFlowInput {
   return {
     from: day("2026-12-01"),
@@ -90,6 +104,7 @@ function december(
     totalFloor: yen(totalFloor),
     banks,
     cardWithdrawals,
+    periodicFlows,
   };
 }
 
@@ -440,6 +455,7 @@ describe("projectCashFlow from the snapshot date", () => {
         kind: "income",
         accountExternalId: "a",
         categoryMinor: "給与",
+        history: salaryHistory,
         date: "2026-12-26",
         amount: 20_000,
         description: "給与",
@@ -479,6 +495,110 @@ describe("projectCashFlow with an expected income", () => {
       floorBreachDate: "2026-12-25",
       endBalance: 250_000,
     });
+  });
+});
+
+function periodic(
+  accountExternalId: string,
+  date: string,
+  amount: number,
+  transferAccountExternalId: string | null = null,
+): ExpectedPeriodicFlow {
+  return {
+    accountExternalId,
+    description: transferAccountExternalId === null ? "水道代" : "定額自動振替",
+    categoryMinor: transferAccountExternalId === null ? "水道代" : "振替",
+    date: day(date),
+    amount: yen(amount),
+    history: {
+      months: 3,
+      first: day("2026-09-15"),
+      last: day("2026-11-16"),
+      least: yen(Math.abs(amount)),
+      most: yen(Math.abs(amount)),
+    },
+    transferAccountExternalId,
+  };
+}
+
+describe("projectCashFlow with a periodic flow", () => {
+  it("charges a bill to its bank", () => {
+    const { banks } = projectCashFlow(
+      december([bank("a", 100_000)], { periodicFlows: [periodic("a", "2026-12-15", -3_375)] }),
+    );
+
+    expect(banks[0]?.events).toEqual([
+      {
+        kind: "periodic",
+        accountExternalId: "a",
+        transferAccountExternalId: null,
+        categoryMinor: "水道代",
+        history: periodic("a", "2026-12-15", -3_375).history,
+        date: "2026-12-15",
+        amount: -3_375,
+        description: "水道代",
+        balanceAfter: 96_625,
+      },
+    ]);
+  });
+
+  it("moves a transfer between banks out of one and into the other, leaving the total", () => {
+    const projection = projectCashFlow(
+      december([bank("a", 300_000), bank("b", 10_000)], {
+        periodicFlows: [periodic("a", "2026-12-25", -50_000, "b")],
+      }),
+    );
+    const [a, b] = projection.banks;
+
+    expect(a?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
+      { date: "2026-12-25", amount: -50_000 },
+    ]);
+    expect(b?.events).toEqual([
+      expect.objectContaining({
+        kind: "periodic",
+        accountExternalId: "b",
+        transferAccountExternalId: "a",
+        date: "2026-12-25",
+        amount: 50_000,
+        balanceAfter: 60_000,
+      }),
+    ]);
+    expect(projection.total).toMatchObject({ startBalance: 310_000, endBalance: 310_000 });
+  });
+
+  it("still charges a bill dated before the snapshot, and drops an inflow there", () => {
+    const { banks } = projectCashFlow({
+      ...december([bank("a", 100_000, { balanceDate: "2026-12-16" })], {
+        periodicFlows: [periodic("a", "2026-12-15", -3_000), periodic("a", "2026-12-15", 2_000)],
+      }),
+      from: day("2026-12-16"),
+    });
+
+    expect(banks[0]?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
+      { date: "2026-12-17", amount: -3_000 },
+    ]);
+  });
+
+  it("lands a transfer on the day after the later snapshot of its two banks", () => {
+    // b's snapshot is a day newer than a's and does not hold the transfer.
+    const projection = projectCashFlow({
+      ...december(
+        [
+          bank("a", 300_000, { balanceDate: "2026-12-10" }),
+          bank("b", 10_000, { balanceDate: "2026-12-11" }),
+        ],
+        { periodicFlows: [periodic("a", "2026-12-10", -50_000, "b")] },
+      ),
+      from: day("2026-12-10"),
+    });
+
+    expect(
+      projection.banks.map(({ events }) => events.map(({ date, amount }) => ({ date, amount }))),
+    ).toEqual([
+      [{ date: "2026-12-11", amount: -50_000 }],
+      [{ date: "2026-12-12", amount: 50_000 }],
+    ]);
+    expect(projection.total.endBalance).toBe(310_000);
   });
 });
 

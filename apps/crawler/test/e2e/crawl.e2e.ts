@@ -184,10 +184,12 @@ const cardABilling = { closingDay: 15, withdrawalDay: 10, withdrawalMonthOffset:
 
 // What ツイン銀行 pays from its 500,000:
 // 12-10 カードA, 10/16-11/15: -3,000 -7,000 (the -9,999 is 計算対象外)
+// 12-15 水道料金, the largest of September through November
 // 12-28 カードB as scraped, for November (the month before)
 // 12-31 オートローン, due on 末日
 //  1-11 カードA, 11/16-12/15: -5,000 +1,000 -2,000 (the +500 is 計算対象外),
 //       due 1/10, a Sunday; still open through day 3
+//  1-15 水道料金 again
 // The loan's 1/31 is a Sunday, so it moves to 2/1, after the window.
 const cardAForNovember = {
   kind: "card_withdrawal",
@@ -213,11 +215,22 @@ const loanInDecember = {
   kind: "loan_repayment",
   categoryMinor: "自動車ローン",
   lastPaymentDate: "2026-11-30",
+  history: { months: 3, first: "2026-09-30", last: "2026-11-30", least: 35_000, most: 35_000 },
   date: "2026-12-31",
   accountExternalId: "mf-bank-1",
   amount: -35_000,
   description: "オートローン",
 };
+const waterBillOn = (date: string) => ({
+  kind: "periodic",
+  accountExternalId: "mf-bank-1",
+  transferAccountExternalId: null,
+  categoryMinor: "水道代",
+  history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
+  date,
+  amount: -3_300,
+  description: "水道料金",
+});
 const cardAForDecember = {
   kind: "card_withdrawal",
   card: cardA,
@@ -312,7 +325,7 @@ describe("the crawler against the fake MoneyForward", () => {
     ]);
   });
 
-  it("day 1: the forecast holds the estimated, scraped and loan withdrawals", async () => {
+  it("day 1: the forecast holds the estimated, scraped, loan and bill withdrawals", async () => {
     await api(NOW.day1, "/api/card-settlements/mf-card-a", {
       bankExternalId: "mf-bank-1",
       billing: cardABilling,
@@ -320,9 +333,11 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day1, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-03", [
         { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...cardBForNovember, balanceAfter: 465_000 },
-        { ...loanInDecember, balanceAfter: 430_000 },
-        { ...cardAForDecember, balanceAfter: 424_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
+        { ...cardBForNovember, balanceAfter: 461_700 },
+        { ...loanInDecember, balanceAfter: 426_700 },
+        { ...cardAForDecember, balanceAfter: 420_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 417_400 },
       ]),
     );
   });
@@ -375,13 +390,14 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day1, "/api/summary?month=2026-11")).toEqual({
       month: "2026-11",
       income: 301_000,
-      expense: 107_000,
-      net: 194_000,
+      expense: 109_810,
+      net: 191_190,
       byCategory: [
         { categoryMajor: "自動車", amount: -70_000 },
         { categoryMajor: "趣味・娯楽", amount: -25_000 },
         { categoryMajor: "日用品", amount: -7_000 },
         { categoryMajor: "食費", amount: -4_000 },
+        { categoryMajor: "水道・光熱費", amount: -2_810 },
         { categoryMajor: "収入", amount: 300_000 },
       ],
     });
@@ -485,9 +501,11 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day2, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-04", [
         { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...cardBForNovember, balanceAfter: 465_000 },
-        { ...loanInDecember, balanceAfter: 430_000 },
-        { ...cardAForDecember, balanceAfter: 424_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
+        { ...cardBForNovember, balanceAfter: 461_700 },
+        { ...loanInDecember, balanceAfter: 426_700 },
+        { ...cardAForDecember, balanceAfter: 420_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 417_400 },
       ]),
     );
     expect(await api(NOW.day2, "/api/assets")).toEqual(assetsOn("2026-12-04"));
@@ -539,13 +557,15 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day3, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-07", [
         { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...loanInDecember, balanceAfter: 455_000 },
-        { ...cardAForDecember, balanceAfter: 449_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
+        { ...loanInDecember, balanceAfter: 451_700 },
+        { ...cardAForDecember, balanceAfter: 445_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 442_400 },
       ]),
     );
     expect(await api(NOW.day3, "/api/summary?month=2026-11")).toMatchObject({
       income: 301_000,
-      expense: 107_000,
+      expense: 109_810,
     });
   });
 

@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import * as v from "valibot";
 import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
-import { dayInMonth, previousWeekday } from "./calendar.ts";
+import { addDays, dayInMonth, nextWeekday, previousWeekday } from "./calendar.ts";
+import { expectedIncomes as mainExpectedIncomes } from "./fixtures/income-main.ts";
 import { expectedIncomes } from "./income.ts";
 import type { BankTransaction } from "./monthly-series.ts";
 
@@ -17,6 +18,7 @@ function income(date: string, overrides: Partial<BankTransaction> = {}): BankTra
     categoryMinor: "給与",
     description: "給与 テスト商事",
     isTransfer: false,
+    counterpart: null,
     ...overrides,
   };
 }
@@ -50,6 +52,7 @@ it("expects a month-end salary on the last weekday of each month", () => {
     description: "給与 テスト商事",
     categoryMinor: "給与",
     amount: 300_000,
+    history: { months: 3, first: "2026-09-30", last: "2026-11-30", least: 300_000, most: 300_000 },
   };
 
   expect(expected([income("2026-09-30"), income("2026-10-30"), income("2026-11-30")])).toEqual([
@@ -379,3 +382,39 @@ it("does not expect an income that missed last month's payday", () => {
     }),
   ).toEqual(["2027-01-25"]);
 });
+
+it("expects what main expected before the income gates moved onto monthly-series.ts", () => {
+  const random = seeded(11);
+  const differing: string[] = [];
+  for (let run = 0; run < 3000; run++) {
+    const today = addDays(day("2026-12-01"), Math.floor(random() * 31));
+    const payday = 1 + Math.floor(random() * 31);
+    const shift = random() < 0.5 ? previousWeekday : nextWeekday;
+    const salaries = [300_000, 50_000].slice(0, 1 + Math.floor(random() * 2));
+    const transactions: BankTransaction[] = [];
+    for (const month of ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]) {
+      for (const usual of salaries) {
+        if (random() < 0.2) continue;
+        const due = shift(dayInMonth(v.parse(yearMonthSchema, month), payday));
+        const date = addDays(due, random() < 0.2 ? Math.floor(random() * 15) - 10 : 0);
+        if (date > today) continue;
+        transactions.push(
+          income(date, { amount: yen(Math.round(usual * (0.7 + 0.6 * random()))) }),
+        );
+      }
+      if (random() < 0.3) {
+        const date = addDays(day(`${month}-01`), Math.floor(random() * 28));
+        if (date <= today) transactions.push(income(date, { amount: yen(600_000) }));
+      }
+    }
+    const args = { today, to: day("2027-01-31"), transactions };
+    const main = JSON.stringify(mainExpectedIncomes(args));
+    // main had no history.
+    const incomes = JSON.stringify(expectedIncomes(args), (key, value: unknown) =>
+      key === "history" ? undefined : value,
+    );
+    if (incomes !== main) differing.push(today);
+  }
+
+  expect(differing).toEqual([]);
+}, 60_000);

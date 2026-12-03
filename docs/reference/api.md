@@ -119,6 +119,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `GET /api/cash-forecast` のカードの引き落としには `basis` が付き、取り込んだ請求か利用明細からの見込みかが分かります。中身は[残高予測の決まり](cash-forecast.md#カードの引き落とし)にあります。
 取引から予測したローンの返済は、`kind` が `loan_repayment` のイベントです。中身は[残高予測の決まり](cash-forecast.md#ローンの返済)にあります。
 取引から予測した給与などの入金は、`kind` が `income` のイベントで、`amount` は正です。中身は[残高予測の決まり](cash-forecast.md#給与などの入金)にあります。
+取引から予測したそのほかの定期的な入出金は、`kind` が `periodic` のイベントです。銀行どうしの振替は、両方の銀行にイベントが出ます。中身は[残高予測の決まり](cash-forecast.md#定期的な入出金)にあります。
 
 ### 取り込み
 

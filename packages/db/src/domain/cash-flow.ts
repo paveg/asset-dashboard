@@ -9,6 +9,8 @@ import {
 import { addDays, monthlyOccurrences } from "./calendar.ts";
 import type { ExpectedIncome } from "./income.ts";
 import type { LoanRepayment } from "./loan-repayment.ts";
+import type { SeriesHistory } from "./monthly-series.ts";
+import type { ExpectedPeriodicFlow } from "./periodic-flow.ts";
 
 export type RecurringFlow = {
   id: number;
@@ -57,6 +59,7 @@ export type CashFlowInput = {
   totalFloor: Yen;
   banks: BankInput[];
   cardWithdrawals: CardWithdrawal[];
+  periodicFlows: ExpectedPeriodicFlow[];
 };
 
 // accountExternalId is null only for the withdrawal of a card without a
@@ -80,8 +83,18 @@ type ScheduledFlow = {
       accountExternalId: string;
       categoryMinor: string;
       lastPaymentDate: IsoDate;
+      history: SeriesHistory;
     }
-  | { kind: "income"; accountExternalId: string; categoryMinor: string }
+  | { kind: "income"; accountExternalId: string; categoryMinor: string; history: SeriesHistory }
+  | {
+      kind: "periodic";
+      accountExternalId: string;
+      categoryMinor: string;
+      history: SeriesHistory;
+      // The other bank of a transfer between two banks, which moves the
+      // same amount the other way on the same day.
+      transferAccountExternalId: string | null;
+    }
 );
 
 export type CashEvent = ScheduledFlow & { balanceAfter: Yen };
@@ -130,9 +143,13 @@ export type TransferSuggestion = {
 // before balanceDate are already in it. An expected loan repayment has not
 // posted, so one dated on or before balanceDate lands on the day after
 // instead. An expected income dated on or before balanceDate did not arrive,
-// so it is dropped. Later flows dated before the window start fold into
-// startBalance, and the rest are the window's events. The
-// window starts at effectiveFrom: `from`, or balanceDate when `from` is
+// so it is dropped. An expected periodic flow is treated as a loan repayment
+// when it leaves the bank and as an income when it reaches it. A periodic
+// transfer to another bank reaches that bank on the day it leaves, or the
+// day after that bank's balanceDate when that is later, so the two sides
+// leave the total unchanged. Later flows dated before the window start fold
+// into startBalance, and the rest are the window's events. The window
+// starts at effectiveFrom: `from`, or balanceDate when `from` is
 // earlier. A bank without a snapshot starts at 0 on `from`. The total starts
 // at the latest effectiveFrom of its banks. A card withdrawal lands on the
 // card's settlement bank. A card without one is listed in unmappedCards, and
@@ -160,6 +177,39 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
     }),
   );
   const unmappedCards = new Map<string, UnmappedCard>();
+
+  for (const flow of input.periodicFlows) {
+    const source = banks.get(flow.accountExternalId);
+    if (!source || to < flow.date) continue;
+    const date = flow.amount < 0 ? latest(source.flowsFrom, flow.date) : flow.date;
+    if (date < source.flowsFrom) continue;
+    const { accountExternalId, transferAccountExternalId, description, categoryMinor, history } =
+      flow;
+    source.flows.push({
+      kind: "periodic",
+      accountExternalId,
+      transferAccountExternalId,
+      categoryMinor,
+      history,
+      date,
+      amount: flow.amount,
+      description,
+    });
+    const target =
+      transferAccountExternalId === null ? undefined : banks.get(transferAccountExternalId);
+    if (target) {
+      target.flows.push({
+        kind: "periodic",
+        accountExternalId: target.bank.account.externalId,
+        transferAccountExternalId: accountExternalId,
+        categoryMinor,
+        history,
+        date: latest(target.flowsFrom, date),
+        amount: v.parse(yenSchema, -flow.amount),
+        description,
+      });
+    }
+  }
 
   const withdrawals = input.cardWithdrawals
     .filter(({ date }) => date <= to)
@@ -316,6 +366,7 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
         kind: "loan_repayment",
         categoryMinor: repayment.categoryMinor,
         lastPaymentDate: repayment.lastPaymentDate,
+        history: repayment.history,
         date: latest(from, repayment.date),
         accountExternalId,
         amount: v.parse(yenSchema, -repayment.amount),
@@ -326,6 +377,7 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
       .map((income): ScheduledFlow => ({
         kind: "income",
         categoryMinor: income.categoryMinor,
+        history: income.history,
         date: income.date,
         accountExternalId,
         amount: income.amount,
@@ -392,6 +444,8 @@ function sourceKey(flow: ScheduledFlow): string {
       return `loan:${flow.accountExternalId}:${flow.categoryMinor}:${flow.description}:${flow.date}`;
     case "income":
       return `income:${flow.accountExternalId}:${flow.categoryMinor}:${flow.description}:${flow.date}:${flow.amount}`;
+    case "periodic":
+      return `periodic:${flow.accountExternalId}:${flow.categoryMinor}:${flow.description}:${flow.date}:${flow.amount}`;
   }
 }
 
