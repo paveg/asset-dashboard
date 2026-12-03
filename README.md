@@ -64,6 +64,7 @@ ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler
 - [Cloudflare Access を準備する](docs/how-to/set-up-cloudflare-access.md)
 - [Cloudflare にデプロイする](docs/how-to/deploy.md)
 - [MoneyForward ME から取得する](docs/how-to/run-crawler.md)
+- [ミューテーションテストを回す](docs/how-to/mutation-testing.md)
 
 ### リファレンス
 

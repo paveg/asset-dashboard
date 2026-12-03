@@ -143,6 +143,35 @@ it("ignores transfers, outflows, one-off and unknown inflows, and other categori
   ).toEqual([]);
 });
 
+it("does not take a transfer in the income category as an income", () => {
+  expect(
+    expected(
+      ["2026-09-25", "2026-10-23", "2026-11-25"].map((date) => income(date, { isTransfer: true })),
+    ),
+  ).toEqual([]);
+});
+
+it("lists the incomes of every series by date", () => {
+  // 2026-10-10 and 2027-01-10 are a Saturday and a Sunday.
+  const side = { description: "副業", amount: yen(50_000) };
+
+  expect(
+    expected([
+      income("2026-09-25"),
+      income("2026-10-23"),
+      income("2026-11-25"),
+      income("2026-09-10", side),
+      income("2026-10-09", side),
+      income("2026-11-10", side),
+    ]).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([
+    { date: "2026-12-10", amount: 50_000 },
+    { date: "2026-12-25", amount: 300_000 },
+    { date: "2027-01-08", amount: 50_000 },
+    { date: "2027-01-25", amount: 300_000 },
+  ]);
+});
+
 it("expects each of two salaries that share an account, description and category", () => {
   const large = { amount: yen(300_000) };
   const small = { amount: yen(50_000) };

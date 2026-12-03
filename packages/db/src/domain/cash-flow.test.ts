@@ -8,6 +8,7 @@ import {
   type CardWithdrawal,
   type CashFlowInput,
 } from "./cash-flow.ts";
+import type { LoanRepayment } from "./loan-repayment.ts";
 import type { ExpectedPeriodicFlow } from "./periodic-flow.ts";
 
 const yen = (amount: number) => v.parse(yenSchema, amount);
@@ -569,6 +570,7 @@ describe("projectCashFlow with a periodic flow", () => {
     expect(banks[0]?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
       { date: "2026-12-17", amount: -3_000 },
     ]);
+    expect(banks[0]?.startBalance).toBe(100_000);
   });
 });
 
@@ -718,5 +720,182 @@ describe("suggestTransfers", () => {
       suggestionFor("a", "2026-12-01", 60_000, [["c", 60_000]]),
       suggestionFor("b", "2026-12-01", 40_000, [["c", 10_000]], 30_000),
     ]);
+  });
+
+  it("covers the earliest deadline first, then the bank first by id, whatever their order", () => {
+    const dropping = (externalId: string, date: string) =>
+      bank(externalId, 100_000, { floor: 100_000, manual: [{ id: 1, date, amount: -30_000 }] });
+    const donor = bank("donor", 130_000, { floor: 100_000 });
+
+    expect(
+      suggestTransfers(
+        projectCashFlow(
+          december([dropping("a", "2026-12-20"), dropping("b", "2026-12-10"), donor]),
+        ),
+      ),
+    ).toEqual([
+      suggestionFor("b", "2026-12-09", 30_000, [["donor", 30_000]]),
+      suggestionFor("a", "2026-12-19", 30_000, [], 30_000),
+    ]);
+    expect(
+      suggestTransfers(
+        projectCashFlow(
+          december([dropping("y", "2026-12-10"), dropping("x", "2026-12-10"), donor]),
+        ),
+      ),
+    ).toEqual([
+      suggestionFor("x", "2026-12-09", 30_000, [["donor", 30_000]]),
+      suggestionFor("y", "2026-12-09", 30_000, [], 30_000),
+    ]);
+  });
+});
+
+function repayment(date: string, amount: number): LoanRepayment {
+  return {
+    accountExternalId: "a",
+    description: "住宅ローン",
+    categoryMinor: "住宅ローン",
+    date: day(date),
+    amount: yen(amount),
+    lastPaymentDate: day("2026-11-27"),
+    history: salaryHistory,
+  };
+}
+
+describe("projectCashFlow at the edges of its range", () => {
+  it("charges a card without a settlement bank to the total after the latest snapshot only", () => {
+    // Both snapshots already hold what left before them.
+    const projection = projectCashFlow(
+      december(
+        [
+          bank("a", 100_000, { balanceDate: "2026-12-05" }),
+          bank("b", 50_000, { balanceDate: "2026-12-02" }),
+        ],
+        {
+          cardWithdrawals: [
+            withdrawal("orphan", null, "2026-11-30", 1_000),
+            withdrawal("orphan", null, "2026-12-01", 2_000),
+            withdrawal("orphan", null, "2026-12-05", 3_000),
+            withdrawal("orphan", null, "2026-12-06", 4_000),
+          ],
+        },
+      ),
+    );
+
+    expect(
+      projection.unmappedCards.flatMap(({ withdrawals }) => withdrawals.map(({ date }) => date)),
+    ).toEqual(["2026-12-01", "2026-12-05", "2026-12-06"]);
+    expect(projection.total).toMatchObject({
+      effectiveFrom: "2026-12-05",
+      startBalance: 150_000,
+      endBalance: 146_000,
+    });
+    expect(
+      projection.total.events.map(({ kind, date, accountExternalId, amount }) => ({
+        kind,
+        date,
+        accountExternalId,
+        amount,
+      })),
+    ).toEqual([
+      { kind: "card_withdrawal", date: "2026-12-06", accountExternalId: null, amount: -4_000 },
+    ]);
+  });
+
+  it("charges a card withdrawal from the day after the snapshot through the last day", () => {
+    const { banks } = projectCashFlow(
+      december([bank("a", 100_000)], {
+        cardWithdrawals: [
+          withdrawal("card", "a", "2026-11-30", 1_000),
+          withdrawal("card", "a", "2026-12-01", 2_000),
+          withdrawal("card", "a", "2026-12-31", 3_000),
+          withdrawal("card", "a", "2027-01-01", 4_000),
+        ],
+      }),
+    );
+
+    expect(banks[0]?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
+      { date: "2026-12-01", amount: -2_000 },
+      { date: "2026-12-31", amount: -3_000 },
+    ]);
+  });
+
+  it("projects the expected flows of known banks through the last day of the range", () => {
+    const { banks } = projectCashFlow(
+      december(
+        [
+          {
+            ...bank("a", 100_000, {
+              incomes: [
+                { date: "2026-12-31", amount: 300_000 },
+                { date: "2027-01-25", amount: 300_000 },
+              ],
+            }),
+            loanRepayments: [repayment("2026-12-28", 80_000), repayment("2027-01-27", 80_000)],
+          },
+        ],
+        {
+          periodicFlows: [
+            periodic("a", "2026-12-31", -1_000),
+            periodic("a", "2027-01-05", -2_000),
+            periodic("unknown", "2026-12-15", -4_000),
+          ],
+        },
+      ),
+    );
+
+    expect(banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount }))).toEqual([
+      { kind: "loan_repayment", date: "2026-12-28", amount: -80_000 },
+      { kind: "periodic", date: "2026-12-31", amount: -1_000 },
+      { kind: "income", date: "2026-12-31", amount: 300_000 },
+    ]);
+  });
+
+  it("keeps a balance that only reaches its floor above it, and dates the low to its first day", () => {
+    const projection = projectCashFlow(
+      december([
+        bank("a", 100_000, {
+          floor: 50_000,
+          manual: [
+            { id: 1, date: "2026-12-05", amount: -50_000 },
+            { id: 2, date: "2026-12-10", amount: 10_000 },
+            { id: 3, date: "2026-12-15", amount: -10_000 },
+          ],
+        }),
+      ]),
+    );
+
+    expect(projection.banks[0]).toMatchObject({
+      minBalance: 50_000,
+      minDate: "2026-12-05",
+      floorBreachDate: null,
+    });
+    expect(suggestTransfers(projection)).toEqual([]);
+  });
+
+  it("orders the flows of a day with equal amounts the same, whatever order they come in", () => {
+    const flows = {
+      recurring: [
+        { id: 1, dayOfMonth: 5, amount: -1_000 },
+        { id: 2, dayOfMonth: 5, amount: -1_000 },
+      ],
+      manual: [
+        { id: 3, date: "2026-12-05", amount: -1_000 },
+        { id: 4, date: "2026-12-05", amount: -1_000 },
+      ],
+    };
+    const periodicFlows = [
+      { ...periodic("a", "2026-12-05", -1_000), description: "電気代" },
+      { ...periodic("a", "2026-12-05", -1_000), description: "ガス代" },
+    ];
+    const eventsOf = (order: <T>(list: T[]) => T[]) =>
+      projectCashFlow(
+        december(
+          [bank("a", 100_000, { recurring: order(flows.recurring), manual: order(flows.manual) })],
+          { periodicFlows: order(periodicFlows) },
+        ),
+      ).banks[0]?.events.map(({ kind, description }) => `${kind} ${description}`);
+
+    expect(eventsOf((list) => list.toReversed())).toEqual(eventsOf((list) => list));
   });
 });
