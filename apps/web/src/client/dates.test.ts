@@ -1,7 +1,7 @@
 import { yearMonthSchema } from "@asset-dashboard/db/types";
 import * as v from "valibot";
-import { describe, expect, it } from "vitest";
-import { defaultMonth, parseMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { currentMonth, defaultMonth, parseMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
 
 const month = (value: string) => v.parse(yearMonthSchema, value);
 
@@ -49,5 +49,23 @@ describe("shiftMonth", () => {
         expect(parseMonth(shifted)).toBe(shifted);
       }
     }
+  });
+});
+
+describe("currentMonth", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is the month in Japan, whatever the device's time zone", () => {
+    // 2027-01-01 01:00 in Japan, still 2026-12-31 in UTC and in Los Angeles.
+    vi.useFakeTimers({ now: new Date("2026-12-31T16:00:00Z") });
+    expect(currentMonth()).toBe("2027-01");
+    expect(defaultMonth()).toBe("2026-12");
+  });
+
+  it("turns at midnight in Japan", () => {
+    vi.useFakeTimers({ now: new Date("2026-11-30T14:59:59Z") });
+    expect(currentMonth()).toBe("2026-11");
+    vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
+    expect(currentMonth()).toBe("2026-12");
   });
 });

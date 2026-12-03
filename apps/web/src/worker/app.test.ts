@@ -89,6 +89,62 @@ describe("reads", () => {
     expect(await response.json()).toMatchObject({ month: "2026-11" });
   });
 
+  it("serves every month of a cashflow range to a user", async () => {
+    const response = await send("/api/cashflow?from=2026-10&to=2026-11", {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      { month: "2026-10", income: 0, expense: 0, net: 0 },
+      { month: "2026-11", income: 0, expense: 0, net: 0 },
+    ]);
+  });
+
+  it.each([
+    ["no range", ""],
+    ["a malformed month", "?from=2026-1&to=2026-11"],
+    ["to before from", "?from=2026-11&to=2026-10"],
+    ["more than 120 months", "?from=2016-11&to=2026-11"],
+  ])("rejects a cashflow request with %s with 400", async (_, query) => {
+    const response = await send(`/api/cashflow${query}`, { token: await sign(userClaims) });
+    expect(response.status).toBe(400);
+  });
+
+  it("serves 120 months of cashflow", async () => {
+    const response = await send("/api/cashflow?from=2016-12&to=2026-11", {
+      token: await sign(userClaims),
+    });
+    expect(await response.json()).toHaveLength(120);
+  });
+
+  it.each([
+    ["0000-01", "0000-02", 2],
+    ["0050-01", "0051-01", 13],
+    ["0099-12", "0100-01", 2],
+    ["9990-01", "9990-03", 3],
+    ["9990-01", "9999-12", 120],
+    ["9999-12", "9999-12", 1],
+  ])("serves every month from %s to %s, at either end of the calendar", async (from, to, n) => {
+    const response = await send(`/api/cashflow?from=${from}&to=${to}`, {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(200);
+    const months: { month: string }[] = await response.json();
+    expect(months.map((point) => point.month)).toEqual(
+      Array.from({ length: n }, (_, i) => {
+        const index = Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7)) - 1 + i;
+        return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+      }),
+    );
+  });
+
+  it("rejects 121 months that end at the calendar's last month with 400", async () => {
+    const response = await send("/api/cashflow?from=9989-12&to=9999-12", {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it("serves the SPA to a user", async () => {
     const response = await send("/", { token: await sign(userClaims) });
     expect(response.status).toBe(200);

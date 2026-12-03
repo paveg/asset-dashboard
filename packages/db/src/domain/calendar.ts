@@ -9,7 +9,7 @@ export function jstDateOf(instant: Date): IsoDate {
 
 export function addDays(date: IsoDate, days: number): IsoDate {
   const { year, month, day } = partsOf(date);
-  return isoDateOf(new Date(Date.UTC(year, month, day + days)));
+  return isoDateOf(utc(year, month, day + days));
 }
 
 // The number of days from `from` to `to`, negative when `to` is earlier.
@@ -19,29 +19,31 @@ export function daysBetween(from: IsoDate, to: IsoDate): number {
 
 export function endOfMonth(date: IsoDate): IsoDate {
   const { year, month } = partsOf(date);
-  return isoDateOf(new Date(Date.UTC(year, month + 1, 0)));
+  return isoDateOf(utc(year, month + 1, 0));
 }
 
 export function monthOf(date: IsoDate): YearMonth {
   return v.parse(yearMonthSchema, date.slice(0, 7));
 }
 
+// Throws past 9999-12 or before 0000-01, which a YearMonth cannot hold.
 export function addMonths(month: YearMonth, months: number): YearMonth {
-  const date = isoDateOf(new Date(Date.UTC(yearOf(month), monthIndexOf(month) + months, 1)));
-  return monthOf(date);
+  const index = indexOf(month) + months;
+  const year = String(Math.floor(index / 12)).padStart(4, "0");
+  return v.parse(yearMonthSchema, `${year}-${String((index % 12) + 1).padStart(2, "0")}`);
 }
 
 // The number of months from `from` to `to`, negative when `to` is earlier.
 export function monthsBetween(from: YearMonth, to: YearMonth): number {
-  return (yearOf(to) - yearOf(from)) * 12 + monthIndexOf(to) - monthIndexOf(from);
+  return indexOf(to) - indexOf(from);
 }
 
 // dayOfMonth in `month`, moved to the last day when the month is shorter.
 export function dayInMonth(month: YearMonth, dayOfMonth: number): IsoDate {
   const year = yearOf(month);
   const index = monthIndexOf(month);
-  const lastDay = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
-  return isoDateOf(new Date(Date.UTC(year, index, Math.min(dayOfMonth, lastDay))));
+  const lastDay = utc(year, index + 1, 0).getUTCDate();
+  return isoDateOf(utc(year, index, Math.min(dayOfMonth, lastDay)));
 }
 
 // Saturday and Sunday move to the Monday after. Holidays stay put.
@@ -73,6 +75,19 @@ function yearOf(month: YearMonth): number {
 
 function monthIndexOf(month: YearMonth): number {
   return Number(month.slice(5, 7)) - 1;
+}
+
+// Months counted from 0000-01, so month arithmetic never goes through Date.
+function indexOf(month: YearMonth): number {
+  return yearOf(month) * 12 + monthIndexOf(month);
+}
+
+// Date.UTC reads a year below 100 as 19xx. setUTCFullYear takes it as given
+// and, like Date.UTC, carries a month or day past its range into the next.
+function utc(year: number, month: number, day: number): Date {
+  const instant = new Date(0);
+  instant.setUTCFullYear(year, month, day);
+  return instant;
 }
 
 function partsOf(date: IsoDate) {

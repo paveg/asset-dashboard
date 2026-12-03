@@ -149,3 +149,35 @@ export function LoadError({ retry }: { retry: () => void }) {
     </div>
   );
 }
+
+// Picks one period for a chart.
+export function RangeSwitch<K extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  return (
+    <fieldset
+      aria-label="期間"
+      className="m-0 flex min-w-0 shrink-0 rounded-lg border-0 bg-bg p-0.5"
+    >
+      {options.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={key === value}
+          onClick={() => onChange(key)}
+          className={`h-8 cursor-pointer rounded-md px-3 text-xs ${
+            key === value ? "bg-surface font-bold text-ink shadow-xs" : "text-muted hover:text-ink"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}

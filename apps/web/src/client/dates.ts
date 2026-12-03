@@ -1,8 +1,10 @@
+import { jstDateOf } from "@asset-dashboard/db/domain/calendar";
 import { yearMonthSchema, type IsoDate, type YearMonth } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 
+// The month in Japan, where the books are kept, wherever the device is.
 export function currentMonth(): YearMonth {
-  return toYearMonth(new Date());
+  return monthOf(jstDateOf(new Date()));
 }
 
 // The months the app shows. A year outside them comes from a typo or a
@@ -40,11 +42,6 @@ export function defaultMonth(): YearMonth {
 
 export function parseStoredMonth(value: string | undefined): YearMonth {
   return parseMonth(value) ?? defaultMonth();
-}
-
-function toYearMonth(date: Date): YearMonth {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  return v.parse(yearMonthSchema, `${date.getFullYear()}-${month}`);
 }
 
 export function monthOf(date: IsoDate): YearMonth {
