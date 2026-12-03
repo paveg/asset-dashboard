@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { jstDateOf } from "@asset-dashboard/db/domain/calendar";
-import { chromium, type BrowserContext, type Page } from "playwright";
+import { chromium, type BrowserContext, type LaunchOptions, type Page } from "playwright";
 import { cardMfIds, type RawPages } from "./build.ts";
 import { parseCashFlowPage } from "./parse.ts";
 
@@ -48,6 +48,11 @@ function urlsOf({ me, id }: Origins) {
 // host, so nothing a fake page links to can reach the real site.
 const LOCAL_ONLY = "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost";
 
+export function launchOptions(origins: Origins, headed: boolean): LaunchOptions {
+  const local = new URL(origins.me).hostname === "localhost";
+  return { headless: !headed, args: local ? [LOCAL_ONLY] : [] };
+}
+
 const SELECTORS = {
   email: 'input[name="mfid_user[email]"]',
   password: 'input[name="mfid_user[password]"]',
@@ -68,10 +73,7 @@ const NO_GROUP = "0";
 
 export async function capturePages(options: BrowserOptions): Promise<RawPages> {
   const urls = urlsOf(options.origins);
-  const browser = await chromium.launch({
-    headless: !options.headed,
-    args: new URL(urls.me).hostname === "localhost" ? [LOCAL_ONLY] : [],
-  });
+  const browser = await chromium.launch(launchOptions(options.origins, options.headed));
   try {
     const major = browser.version().split(".")[0];
     const hasSession = existsSync(options.statePath);

@@ -105,7 +105,7 @@ pnpm --filter ./apps/crawler exec playwright install chromium
 pnpm --filter ./apps/crawler e2e
 ```
 
-`apps/crawler/test/twin` の偽の MoneyForward ME をローカルで起動し、本物の crawler (`run.ts --source moneyforward`) を Chromium で走らせて、`wrangler dev` で動かした Worker の新しいローカル D1 に送ります。そのうえで `/api/cash-forecast`、`/api/balance-sheet`、`/api/net-worth-history` の答えを、シナリオ (`apps/crawler/test/twin/scenarios.ts`) から手で計算した値と比べます。Chromium は localhost 以外の名前を引けないので、本物のサイトには届きません。
+`apps/crawler/test/twin` の偽の MoneyForward ME をローカルで起動し、本物の crawler (`run.ts --source moneyforward`) を Chromium で走らせて、`wrangler dev` で動かした Worker の新しいローカル D1 に送ります。そのうえで `/api/cash-forecast`、`/api/balance-sheet`、`/api/summary`、`/api/assets`、`/api/holdings` などの答えを、シナリオ (`apps/crawler/test/twin/scenarios.ts`) から手で計算した値と、日を変えて読み直すたびに比べます。Chromium は localhost 以外の名前を引けないので、本物のサイトには届きません。`wrangler` も `CLOUDFLARE_CF_FETCH_ENABLED=false` と `WRANGLER_HIDE_BANNER=true` で Cloudflare と npm に問い合わせず、問い合わせた跡 (`Request.cf` の警告や `cf.json`) が残るとテストは失敗します。
 
 偽物のページは、実際のページから作った `apps/crawler/test/fixtures/twin` のテンプレートに値を書き込んで作ります。テンプレートを作り直すときは、`MF_SAVE_HTML` で保存したページを `skeleton.ts` でデータのない骨組みにし、`minimize.ts` で行を種類ごとに 1 行へ減らします。
 
@@ -114,4 +114,6 @@ node apps/crawler/scripts/skeleton.ts <保存したページのディレクト�
 node apps/crawler/scripts/minimize.ts <骨組みの出力先> apps/crawler/test/fixtures/twin
 ```
 
-`minimize.ts` は行数、口座数、カード枚数、使っている分類が読めないようにします。`pnpm test` は、同じ形の行が 2 行以上あるテンプレートを失敗にします。
+`skeleton.ts` が残す文字は、決まったラベルか、ラベルと値を決まった形で並べたもの (`合計：{{yen}}円` など) か、値と記号だけです。ラベルをつないだ文字 (「水木」など) は `{{text}}` になります。class はハッシュに見えない単語だけ、`name` はフォームの項目名の形だけを残します。
+
+`minimize.ts` は行数、口座数、カード枚数、使っている分類と資産の種類が読めないようにします。`/bs/portfolio` の資産の表は 1 つにまとめ、class を `table-{{kind}}` にします。偽物は、シナリオが持つ資産の種類ごとにこの表を複製します。`pnpm test` は、同じ形の行や同じ文字が 2 つ以上あるテンプレートと、分類や資産の種類が文字、属性、class に残るテンプレートを失敗にします。
