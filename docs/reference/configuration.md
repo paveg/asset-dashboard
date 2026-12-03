@@ -35,6 +35,8 @@ Cloudflare では、`apps/web/scripts/deploy.sh` が OpenTofu の出力から最
 | `MF_TOTP`                 | 6 桁のワンタイムパスワード。ログインで求められたときだけ使います。                                                                                                                                                                                                   |
 | `MF_STATE_PATH`           | ログインした状態の保存先。既定は `~/Library/Application Support/asset-dashboard/moneyforward-state.json` です。                                                                                                                                                      |
 | `MF_SAVE_HTML`            | 指定すると、読んだページの HTML をこのディレクトリに保存します。ページを読んだ時点で書くので、途中で失敗してもそこまでのページは残ります。ファイルは 0600 で、新しく作るディレクトリは 0700 です。中身は家計のデータそのものなので、読み取りを直すときだけ使います。 |
+| `MF_ME_ORIGIN`            | テスト用。MoneyForward ME の代わりに読む偽物の origin で、`http://localhost:<port>` だけを受け付けます。`MF_ID_ORIGIN` と一緒に指定します。指定しなければ本物の `https://moneyforward.com` を読みます。                                                              |
+| `MF_ID_ORIGIN`            | テスト用。MoneyForward ID の代わりの偽物の origin。指定しなければ `https://id.moneyforward.com` です。                                                                                                                                                               |
 
 ## crawler の引数 (`apps/crawler/src/run.ts`)
 
