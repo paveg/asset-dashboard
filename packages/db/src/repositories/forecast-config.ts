@@ -27,17 +27,23 @@ export type ConfigResult<T> = { ok: true; value: T } | { ok: false; error: Confi
 export async function setCardSettlement(
   db: Db,
   cardExternalId: string,
-  { bankExternalId }: CardSettlementInput,
-): Promise<ConfigResult<{ cardExternalId: string; bankExternalId: string }>> {
+  input: CardSettlementInput,
+): Promise<ConfigResult<CardSettlementInput & { cardExternalId: string }>> {
   const cardAccountId = await accountIdOf(db, cardExternalId, "card");
   if (cardAccountId === null) return { ok: false, error: "unknown_card" };
-  const bankAccountId = await accountIdOf(db, bankExternalId, "bank");
+  const bankAccountId = await accountIdOf(db, input.bankExternalId, "bank");
   if (bankAccountId === null) return { ok: false, error: "unknown_bank" };
+  const settlement = {
+    bankAccountId,
+    closingDay: input.billing?.closingDay ?? null,
+    withdrawalDay: input.billing?.withdrawalDay ?? null,
+    withdrawalMonthOffset: input.billing?.withdrawalMonthOffset ?? null,
+  };
   await db
     .insert(cardSettlementAccounts)
-    .values({ cardAccountId, bankAccountId })
-    .onConflictDoUpdate({ target: cardSettlementAccounts.cardAccountId, set: { bankAccountId } });
-  return { ok: true, value: { cardExternalId, bankExternalId } };
+    .values({ cardAccountId, ...settlement })
+    .onConflictDoUpdate({ target: cardSettlementAccounts.cardAccountId, set: settlement });
+  return { ok: true, value: { cardExternalId, ...input } };
 }
 
 export async function createRecurringFlow(

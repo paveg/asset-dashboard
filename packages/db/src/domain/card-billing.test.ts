@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+import * as v from "valibot";
+import { isoDateSchema, yearMonthSchema, yenSchema, type BillingRule } from "../types.ts";
+import { billingPeriods, withCardEstimates, type CardSpending } from "./card-billing.ts";
+import type { CardWithdrawal } from "./cash-flow.ts";
+
+const day = (date: string) => v.parse(isoDateSchema, date);
+const account = (externalId: string) => ({ externalId, name: externalId, institution: "Test" });
+
+function rule(
+  closingDay: number,
+  withdrawalDay: number,
+  withdrawalMonthOffset: 1 | 2 = 1,
+): BillingRule {
+  return { closingDay, withdrawalDay, withdrawalMonthOffset };
+}
+
+function periods(billing: BillingRule, from: string, to: string) {
+  return billingPeriods(billing, day(from), day(to)).map(({ start, end, withdrawalDate }) => ({
+    start,
+    end,
+    withdrawalDate,
+  }));
+}
+
+describe("billingPeriods", () => {
+  it("withdraws a month-end closing on the next month's withdrawal day", () => {
+    expect(periods(rule(31, 10), "2026-12-01", "2026-12-31")).toEqual([
+      { start: "2026-11-01", end: "2026-11-30", withdrawalDate: "2026-12-10" },
+    ]);
+  });
+
+  it("closes a day-31 or day-30 period on the last day of a shorter month", () => {
+    expect(periods(rule(31, 10), "2027-03-01", "2027-03-31")).toEqual([
+      { start: "2027-02-01", end: "2027-02-28", withdrawalDate: "2027-03-10" },
+    ]);
+    expect(periods(rule(30, 10), "2027-03-01", "2027-04-30")).toEqual([
+      { start: "2027-01-31", end: "2027-02-28", withdrawalDate: "2027-03-10" },
+      { start: "2027-03-01", end: "2027-03-30", withdrawalDate: "2027-04-12" },
+    ]);
+  });
+
+  it("withdraws two months after the closing month with an offset of 2", () => {
+    expect(periods(rule(15, 4, 2), "2026-12-01", "2026-12-31")).toEqual([
+      { start: "2026-09-16", end: "2026-10-15", withdrawalDate: "2026-12-04" },
+    ]);
+  });
+
+  it("moves a weekend withdrawal to Monday, even into the next month", () => {
+    // 2026-12-27 is a Sunday and 2026-10-31 a Saturday.
+    expect(periods(rule(31, 27), "2026-12-01", "2026-12-31")).toEqual([
+      { start: "2026-11-01", end: "2026-11-30", withdrawalDate: "2026-12-28" },
+    ]);
+    expect(periods(rule(15, 31), "2026-11-01", "2026-11-30")).toEqual([
+      { start: "2026-08-16", end: "2026-09-15", withdrawalDate: "2026-11-02" },
+      { start: "2026-09-16", end: "2026-10-15", withdrawalDate: "2026-11-30" },
+    ]);
+    expect(periods(rule(15, 31), "2026-10-01", "2026-10-31")).toEqual([]);
+  });
+});
+
+function spending(cardExternalId: string, date: string, amount: number): CardSpending {
+  return { cardExternalId, date: day(date), amount: v.parse(yenSchema, amount) };
+}
+
+function scraped(card: string, date: string, amount: number): CardWithdrawal {
+  return {
+    card: account(card),
+    settlementBankExternalId: "bank",
+    statementMonth: v.parse(yearMonthSchema, "2026-11"),
+    date: day(date),
+    amount: v.parse(yenSchema, amount),
+    basis: { kind: "unconfirmed" },
+  };
+}
+
+function estimates({
+  from = "2026-12-01",
+  to = "2027-01-31",
+  today = "2026-12-03",
+  billings = { card: rule(15, 10) },
+  rows = [],
+  scrapedRows = [],
+}: {
+  from?: string;
+  to?: string;
+  today?: string;
+  billings?: Record<string, BillingRule>;
+  rows?: CardSpending[];
+  scrapedRows?: CardWithdrawal[];
+}) {
+  return withCardEstimates({
+    from: day(from),
+    to: day(to),
+    today: day(today),
+    scraped: scrapedRows,
+    billings: Object.entries(billings).map(([card, billing]) => ({
+      card: account(card),
+      settlementBankExternalId: "bank",
+      rule: billing,
+    })),
+    spending: rows,
+  }).map(({ card, date, amount, basis, statementMonth }) => ({
+    card: card.externalId,
+    statementMonth,
+    date,
+    amount,
+    basis,
+  }));
+}
+
+describe("withCardEstimates", () => {
+  it("sums each period's net spending and marks the period still open as of today", () => {
+    expect(
+      estimates({
+        rows: [
+          spending("card", "2026-10-15", -9_999),
+          spending("card", "2026-10-16", -30_000),
+          spending("card", "2026-11-15", -12_000),
+          spending("card", "2026-11-03", 2_000),
+          spending("card", "2026-11-16", -8_000),
+          spending("card", "2026-12-02", -4_500),
+          spending("other", "2026-11-20", -70_000),
+        ],
+      }),
+    ).toEqual([
+      {
+        card: "card",
+        statementMonth: "2026-11",
+        date: "2026-12-10",
+        amount: 40_000,
+        basis: {
+          kind: "estimated",
+          periodStart: "2026-10-16",
+          periodEnd: "2026-11-15",
+          open: false,
+        },
+      },
+      {
+        card: "card",
+        statementMonth: "2026-12",
+        date: "2027-01-11",
+        amount: 12_500,
+        basis: {
+          kind: "estimated",
+          periodStart: "2026-11-16",
+          periodEnd: "2026-12-15",
+          open: true,
+        },
+      },
+    ]);
+  });
+
+  it("keeps a period open on its closing day", () => {
+    const [estimate] = estimates({
+      to: "2026-12-31",
+      today: "2026-11-15",
+      rows: [spending("card", "2026-11-15", -1_000)],
+    });
+
+    expect(estimate?.basis).toMatchObject({ open: true });
+  });
+
+  it("lets a scraped withdrawal of the same card in the same month replace the estimate", () => {
+    expect(
+      estimates({
+        billings: { card: rule(15, 10), other: rule(15, 10) },
+        rows: [
+          spending("card", "2026-11-01", -40_000),
+          spending("card", "2026-12-01", -12_000),
+          spending("other", "2026-11-01", -7_000),
+        ],
+        scrapedRows: [scraped("card", "2026-12-28", 41_000)],
+      }),
+    ).toEqual([
+      {
+        card: "card",
+        statementMonth: "2026-11",
+        date: "2026-12-28",
+        amount: 41_000,
+        basis: { kind: "unconfirmed" },
+      },
+      expect.objectContaining({ card: "card", date: "2027-01-11", amount: 12_000 }),
+      expect.objectContaining({ card: "other", date: "2026-12-10", amount: 7_000 }),
+    ]);
+  });
+
+  it("estimates nothing for a period without net spending", () => {
+    expect(
+      estimates({
+        rows: [spending("card", "2026-11-01", -3_000), spending("card", "2026-11-02", 3_000)],
+      }),
+    ).toEqual([]);
+  });
+});

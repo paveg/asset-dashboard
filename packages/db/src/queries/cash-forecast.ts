@@ -1,9 +1,12 @@
-import { and, eq, lte, max, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lte, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
+import { addDays } from "../domain/calendar.ts";
+import { billingPeriods, withCardEstimates, type CardBilling } from "../domain/card-billing.ts";
 import {
   projectCashFlow,
   suggestTransfers,
+  type CardWithdrawal,
   type CashFlowProjection,
   type TransferSuggestion,
 } from "../domain/cash-flow.ts";
@@ -16,6 +19,7 @@ import {
   cardWithdrawals,
   manualFlows,
   recurringFlows,
+  transactions,
 } from "../schema.ts";
 import { yenSchema, type IsoDate } from "../types.ts";
 
@@ -23,11 +27,13 @@ export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestio
 
 // A bank's balance is the sum of its latest asset snapshot. The flows read
 // reach back past `from`, because projectCashFlow applies every flow after
-// each bank's snapshot date. A scope without a configured floor has a floor
-// of 0.
+// each bank's snapshot date, so the card estimates start at the earliest of
+// `from` and the day after each snapshot. `today` decides which billing
+// periods are still open. A scope without a configured floor has a floor of
+// 0.
 export async function getCashForecast(
   db: Db,
-  { from, to }: { from: IsoDate; to: IsoDate },
+  { from, to, today }: { from: IsoDate; to: IsoDate; today: IsoDate },
 ): Promise<CashForecast> {
   const latest = db
     .select({
@@ -41,8 +47,8 @@ export async function getCashForecast(
   const settlementBank = alias(accounts, "settlement_bank");
 
   // Not db.batch: D1 batch results map columns by name, so the two
-  // external_id columns of the withdrawal join would collide.
-  const [banks, floors, recurring, manual, withdrawals] = await Promise.all([
+  // external_id columns of the card joins would collide.
+  const [banks, floors, recurring, manual, scrapedRows, billingRows] = await Promise.all([
     db
       .select({
         id: accounts.id,
@@ -81,7 +87,38 @@ export async function getCashForecast(
       )
       .leftJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
       .where(lte(cardWithdrawals.date, to)),
+    db
+      .select({
+        cardAccountId: card.id,
+        card: { externalId: card.externalId, name: card.name, institution: card.institution },
+        settlementBankExternalId: settlementBank.externalId,
+        closingDay: cardSettlementAccounts.closingDay,
+        withdrawalDay: cardSettlementAccounts.withdrawalDay,
+        withdrawalMonthOffset: cardSettlementAccounts.withdrawalMonthOffset,
+      })
+      .from(cardSettlementAccounts)
+      .innerJoin(card, eq(card.id, cardSettlementAccounts.cardAccountId))
+      .innerJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
+      .where(isNotNull(cardSettlementAccounts.closingDay)),
   ]);
+
+  const scraped = scrapedRows.map(({ confirmed, ...row }): CardWithdrawal => ({
+    ...row,
+    basis: { kind: confirmed ? "confirmed" : "unconfirmed" },
+  }));
+  // The table's check keeps the three rule columns all set or all null.
+  const billings = billingRows.flatMap(
+    ({ closingDay, withdrawalDay, withdrawalMonthOffset, ...row }) =>
+      closingDay === null || withdrawalDay === null || withdrawalMonthOffset === null
+        ? []
+        : [{ ...row, rule: { closingDay, withdrawalDay, withdrawalMonthOffset } }],
+  );
+  const estimatesFrom = banks.reduce(
+    (start, bank) =>
+      bank.balanceDate === null || start <= bank.balanceDate ? start : addDays(bank.balanceDate, 1),
+    from,
+  );
+  const spending = await cardSpending(db, billings, estimatesFrom, to);
 
   const floorOf = (accountId: number | null) =>
     floors.find((floor) => floor.accountId === accountId)?.floor ?? v.parse(yenSchema, 0);
@@ -97,7 +134,51 @@ export async function getCashForecast(
       recurringFlows: recurring.filter((flow) => flow.accountId === bank.id),
       manualFlows: manual.filter((flow) => flow.accountId === bank.id),
     })),
-    cardWithdrawals: withdrawals,
+    cardWithdrawals: withCardEstimates({
+      from: estimatesFrom,
+      to,
+      today,
+      scraped,
+      billings,
+      spending,
+    }),
   });
   return { ...projection, suggestions: suggestTransfers(projection) };
+}
+
+// The non-transfer transactions of the billed cards that fall in a billing
+// period withdrawn in [from, to].
+async function cardSpending(
+  db: Db,
+  billings: (CardBilling & { cardAccountId: number })[],
+  from: IsoDate,
+  to: IsoDate,
+) {
+  const periods = billings.flatMap(({ rule }) => billingPeriods(rule, from, to));
+  const [first, ...rest] = periods;
+  if (!first) return [];
+  const start = rest.reduce(
+    (date, period) => (period.start < date ? period.start : date),
+    first.start,
+  );
+  const end = rest.reduce((date, period) => (period.end > date ? period.end : date), first.end);
+  return db
+    .select({
+      cardExternalId: accounts.externalId,
+      date: transactions.date,
+      amount: transactions.amount,
+    })
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .where(
+      and(
+        inArray(
+          transactions.accountId,
+          billings.map((billing) => billing.cardAccountId),
+        ),
+        eq(transactions.isTransfer, false),
+        gte(transactions.date, start),
+        lte(transactions.date, end),
+      ),
+    );
 }
