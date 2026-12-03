@@ -97,3 +97,21 @@ pnpm build
 
 テストは `@cloudflare/vitest-plugin` で workerd を起動し、その中の D1 を使います。
 書式のずれは `pnpm fmt` で直せます。
+
+## crawler を MoneyForward の偽物で通しで試す
+
+```sh
+pnpm --filter ./apps/crawler exec playwright install chromium
+pnpm --filter ./apps/crawler e2e
+```
+
+`apps/crawler/test/twin` の偽の MoneyForward ME をローカルで起動し、本物の crawler (`run.ts --source moneyforward`) を Chromium で走らせて、`wrangler dev` で動かした Worker の新しいローカル D1 に送ります。そのうえで `/api/cash-forecast`、`/api/balance-sheet`、`/api/net-worth-history` の答えを、シナリオ (`apps/crawler/test/twin/scenarios.ts`) から手で計算した値と比べます。Chromium は localhost 以外の名前を引けないので、本物のサイトには届きません。
+
+偽物のページは、実際のページから作った `apps/crawler/test/fixtures/twin` のテンプレートに値を書き込んで作ります。テンプレートを作り直すときは、`MF_SAVE_HTML` で保存したページを `skeleton.ts` でデータのない骨組みにし、`minimize.ts` で行を種類ごとに 1 行へ減らします。
+
+```sh
+node apps/crawler/scripts/skeleton.ts <保存したページのディレクトリ> <骨組みの出力先>
+node apps/crawler/scripts/minimize.ts <骨組みの出力先> apps/crawler/test/fixtures/twin
+```
+
+`minimize.ts` は行数、口座数、カード枚数、使っている分類が読めないようにします。`pnpm test` は、同じ形の行が 2 行以上あるテンプレートを失敗にします。

@@ -1,0 +1,202 @@
+import type { Scenario, Transaction } from "./scenario.ts";
+
+// Three days of one user. Day 1 is a Thursday.
+//
+// - ツイン銀行 pays オートローン (自動車ローン) on 末日: 9/30, then 10/31, a
+//   Saturday, which posts on Monday 11/2, then 11/30.
+// - ツインカードA reads 未定 and is billed by rule (closing on the 15th,
+//   withdrawn on the 10th of the next month), from its own spending. One
+//   expense and one refund on it are 計算対象外 and must not count.
+// - ツインカードB has a scraped withdrawal and no rule. The bank paid it by
+//   transfer, which makes the bank its settlement bank. On the card's side the
+//   transfer is an unsigned inflow.
+// - Every transfer is 計算対象外, as on the live site, and one has its other
+//   side 未設定.
+// - The 家計 group, selected at the start, shows only the bank.
+
+export const LOGIN = { email: "twin@example.com", password: "twin-password", totp: "123456" };
+
+const accounts = [
+  { id: "bank-1", name: "ツイン銀行", category: "銀行" },
+  { id: "card-a", name: "ツインカードA", category: "カード" },
+  { id: "card-b", name: "ツインカードB", category: "カード" },
+  { id: "sec-1", name: "ツイン証券", category: "証券" },
+  { id: "point-1", name: "ツインポイント", category: "ポイント" },
+];
+
+const loan = (id: string, date: string): Transaction => ({
+  id,
+  accountId: "bank-1",
+  date,
+  amount: -35_000,
+  description: "オートローン",
+  kind: "spending",
+  major: "自動車",
+  minor: "自動車ローン",
+});
+
+const transactions: Transaction[] = [
+  loan("loan-09", "2026-09-30"),
+  loan("loan-10", "2026-11-02"),
+  loan("loan-11", "2026-11-30"),
+  {
+    id: "salary-11",
+    accountId: "bank-1",
+    date: "2026-11-25",
+    amount: 300_000,
+    description: "給与",
+    kind: "spending",
+    major: "収入",
+    minor: "給与",
+  },
+  {
+    id: "pay-a-10",
+    accountId: "bank-1",
+    date: "2026-10-27",
+    amount: -12_000,
+    description: "口座振替 カードA",
+    kind: "transfer",
+    counterpartId: "card-a",
+  },
+  {
+    id: "pay-b-11",
+    accountId: "bank-1",
+    date: "2026-11-27",
+    amount: -40_000,
+    description: "口座振替 カードB",
+    kind: "transfer",
+    counterpartId: "card-b",
+  },
+  {
+    id: "paid-b-11",
+    accountId: "card-b",
+    date: "2026-11-27",
+    amount: 40_000,
+    description: "お支払い",
+    kind: "transfer",
+    counterpartId: "bank-1",
+  },
+  {
+    id: "atm-12",
+    accountId: "bank-1",
+    date: "2026-12-01",
+    amount: -10_000,
+    description: "ATM",
+    kind: "transfer",
+    counterpartId: null,
+  },
+  ...(
+    [
+      ["a-1020", "2026-10-20", -3_000, "食費", "食料品", false],
+      ["a-1105", "2026-11-05", -7_000, "日用品", "ドラッグストア", false],
+      ["a-1110", "2026-11-10", -9_999, "交際費", "飲み会", true],
+      ["a-1120", "2026-11-20", -5_000, "食費", "外食", false],
+      ["a-1121", "2026-11-21", 500, "未分類", "未分類", true],
+      ["a-1125", "2026-11-25", 1_000, "食費", "外食", false],
+      ["a-1201", "2026-12-01", -2_000, "交通費", "電車", false],
+    ] as const
+  ).map(([id, date, amount, major, minor, excluded]): Transaction => ({
+    id,
+    accountId: "card-a",
+    date,
+    amount,
+    description: amount < 0 ? "買い物" : "返品",
+    kind: "spending",
+    major,
+    minor,
+    excluded,
+  })),
+  {
+    id: "b-1112",
+    accountId: "card-b",
+    date: "2026-11-12",
+    amount: -25_000,
+    description: "買い物",
+    kind: "spending",
+    major: "趣味・娯楽",
+    minor: "旅行",
+  },
+];
+
+const CATEGORIES = ["預金・現金", "投資信託"];
+
+export const day1: Scenario = {
+  today: "2026-12-03",
+  login: LOGIN,
+  groups: [{ id: "g1", name: "家計", accountIds: ["bank-1"] }],
+  accounts,
+  deposits: [
+    { accountId: "bank-1", name: "普通預金", balance: 500_000 },
+    { accountId: "sec-1", name: "預り金", balance: 30_000 },
+  ],
+  transactions,
+  cards: { "card-a": "未定", "card-b": { amount: 25_000, date: "2026-12-28" } },
+  liabilities: [
+    {
+      category: "自動車ローン",
+      name: "オートローン",
+      institution: "ツイン銀行",
+      amount: 1_200_000,
+    },
+    {
+      category: "クレジットカード利用残高",
+      name: "ご利用残高",
+      institution: "ツインカードA",
+      amount: 6_000,
+    },
+    {
+      category: "クレジットカード利用残高",
+      name: "ご利用残高",
+      institution: "ツインカードB",
+      amount: 25_000,
+    },
+  ],
+  history: {
+    categories: CATEGORIES,
+    rows: [
+      // Listed before the month is over; the crawler leaves it out.
+      { date: "2026-12-31", monthEnd: true, amounts: [530_000, 300_000] },
+      { date: "2026-12-03", monthEnd: false, amounts: [530_000, 300_000] },
+      { date: "2026-12-02", monthEnd: false, amounts: [525_000, 299_000] },
+      { date: "2026-11-30", monthEnd: true, amounts: [510_000, 290_000] },
+      { date: "2026-10-31", monthEnd: true, amounts: [480_000, 280_000] },
+    ],
+  },
+};
+
+// Friday: everything owed is paid off.
+export const day2: Scenario = {
+  ...day1,
+  today: "2026-12-04",
+  liabilities: [],
+  history: {
+    categories: CATEGORIES,
+    rows: [
+      { date: "2026-12-31", monthEnd: true, amounts: [532_000, 301_000] },
+      { date: "2026-12-04", monthEnd: false, amounts: [532_000, 301_000] },
+      ...day1.history.rows.slice(1),
+    ],
+  },
+};
+
+// Monday: the ME session has expired; the ID session has not.
+export const day3: Scenario = {
+  ...day2,
+  today: "2026-12-07",
+  liabilities: [
+    {
+      category: "クレジットカード利用残高",
+      name: "ご利用残高",
+      institution: "ツインカードA",
+      amount: 3_000,
+    },
+  ],
+  history: {
+    categories: CATEGORIES,
+    rows: [
+      { date: "2026-12-31", monthEnd: true, amounts: [540_000, 305_000] },
+      { date: "2026-12-07", monthEnd: false, amounts: [540_000, 305_000] },
+      ...day2.history.rows.slice(1),
+    ],
+  },
+};
