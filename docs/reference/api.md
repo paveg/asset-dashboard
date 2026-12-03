@@ -95,7 +95,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
-取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` で、省いても `null` になります。
+取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` にします。省くと 400 です。省いた取引を `null` として上書きすると、保存済みの相手の口座が消え、推定した引き落とし口座も消えるためです。
 成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落としの件数を返します。
 保存の決まりは[データモデル](data-model.md)にあります。
 

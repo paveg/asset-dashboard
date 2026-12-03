@@ -50,6 +50,7 @@ it("excludes transfers between accounts", async () => {
           amount: -50_000,
           categoryMajor: "振替",
           isTransfer: true,
+          counterpartAccountExternalId: null,
         },
         {
           externalId: "from-bank",
@@ -58,6 +59,7 @@ it("excludes transfers between accounts", async () => {
           categoryMajor: "振替",
           accountExternalId: "securities",
           isTransfer: true,
+          counterpartAccountExternalId: null,
         },
       ],
     }),

@@ -74,6 +74,7 @@ export function scrapeResult({
       categoryMinor: null,
       description: transaction.externalId,
       isTransfer: false,
+      counterpartAccountExternalId: null,
       ...transaction,
     })),
     snapshots,

@@ -185,6 +185,35 @@ describe("withCardEstimates", () => {
     ]);
   });
 
+  // 2026-10-31 is a Saturday, so that withdrawal moves to 11/2 and November
+  // holds two periods' withdrawals: 11/2 and 11/30.
+  it("replaces only the period a scraped withdrawal stands for when a month holds two", () => {
+    expect(twoInNovember("2026-11-02")).toEqual([
+      ["2026-11-02", 30_000, "unconfirmed"],
+      ["2026-11-30", 50_000, "estimated"],
+    ]);
+    expect(twoInNovember("2026-11-30")).toEqual([
+      ["2026-11-30", 30_000, "unconfirmed"],
+      ["2026-11-02", 30_000, "estimated"],
+    ]);
+  });
+
+  it("matches a scraped withdrawal dated before its weekend shift to the shifted period", () => {
+    expect(
+      estimates({
+        from: "2026-10-01",
+        to: "2026-11-30",
+        today: "2026-10-01",
+        billings: { card: rule(15, 31) },
+        rows: [spending("card", "2026-09-01", -30_000), spending("card", "2026-10-01", -50_000)],
+        scrapedRows: [scraped("card", "2026-10-31", 30_000)],
+      }).map(({ date, basis }) => [date, basis.kind]),
+    ).toEqual([
+      ["2026-10-31", "unconfirmed"],
+      ["2026-11-30", "estimated"],
+    ]);
+  });
+
   it("estimates nothing for a period without net spending", () => {
     expect(
       estimates({
@@ -193,3 +222,15 @@ describe("withCardEstimates", () => {
     ).toEqual([]);
   });
 });
+
+// Rule 15 / 31 with spending in both periods paid in November 2026.
+function twoInNovember(scrapedDate: string) {
+  return estimates({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    today: "2026-11-01",
+    billings: { card: rule(15, 31) },
+    rows: [spending("card", "2026-09-01", -30_000), spending("card", "2026-10-01", -50_000)],
+    scrapedRows: [scraped("card", scrapedDate, 30_000)],
+  }).map(({ date, amount, basis }) => [date, amount, basis.kind]);
+}

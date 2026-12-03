@@ -62,7 +62,7 @@ export const scrapeResultSchema = v.pipe(
         isTransfer: v.boolean(),
         // The other side of a transfer, when it is a known account. Optional
         // so a crawler that predates it still ingests.
-        counterpartAccountExternalId: v.optional(v.nullable(nonEmpty), null),
+        counterpartAccountExternalId: v.nullable(nonEmpty),
       }),
     ),
     snapshots: v.array(

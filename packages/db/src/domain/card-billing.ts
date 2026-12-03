@@ -72,12 +72,26 @@ export function withCardEstimates({
   billings: CardBilling[];
   spending: CardSpending[];
 }): CardWithdrawal[] {
-  const scrapedMonths = new Set(
-    scraped.map(({ card, date }) => `${card.externalId} ${monthOf(date)}`),
-  );
-  const estimates = billings.flatMap(({ card, settlementBankExternalId, rule }) =>
-    billingPeriods(rule, from, to).flatMap((period): CardWithdrawal[] => {
-      if (scrapedMonths.has(`${card.externalId} ${monthOf(period.withdrawalDate)}`)) return [];
+  const estimates = billings.flatMap(({ card, settlementBankExternalId, rule }) => {
+    const periods = billingPeriods(rule, from, to);
+    // Each scraped withdrawal stands for one period: the one withdrawn in
+    // the same month, or the nearest of them when a weekend shift puts two
+    // in one month (10/31 is a Saturday, so it moves to 11/2, and 11/30
+    // follows). A scraped date that is a weekend day still matches the
+    // period it shifted from.
+    const replaced = new Set<IsoDate>();
+    for (const row of scraped) {
+      if (row.card.externalId !== card.externalId) continue;
+      const byGap = periods
+        .map((period) => ({ period, gap: daysBetween(row.date, period.withdrawalDate) }))
+        .toSorted((a, b) => a.gap - b.gap);
+      const match =
+        byGap.find(({ period }) => monthOf(period.withdrawalDate) === monthOf(row.date)) ??
+        byGap.find(({ gap }) => gap <= WEEKEND_SHIFT_DAYS);
+      if (match) replaced.add(match.period.withdrawalDate);
+    }
+    return periods.flatMap((period): CardWithdrawal[] => {
+      if (replaced.has(period.withdrawalDate)) return [];
       const net = spending
         .filter(
           (row) =>
@@ -102,7 +116,14 @@ export function withCardEstimates({
           },
         },
       ];
-    }),
-  );
+    });
+  });
   return [...scraped, ...estimates];
+}
+
+// A weekend shift moves a withdrawal by at most two days.
+const WEEKEND_SHIFT_DAYS = 2;
+
+function daysBetween(a: IsoDate, b: IsoDate): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 }

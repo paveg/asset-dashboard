@@ -61,6 +61,16 @@ function withWithdrawal(override: Partial<(typeof wellFormed.cardWithdrawals)[nu
 }
 
 describe("scrapeResultSchema", () => {
+  // Defaulting a missing link to null would make an ingest from an older
+  // crawler erase every stored link, and with it each derived settlement bank.
+  it("rejects a transaction that leaves out its counterpart", () => {
+    const { counterpartAccountExternalId: _, ...withoutCounterpart } = transaction;
+    expect(
+      v.safeParse(scrapeResultSchema, { ...wellFormed, transactions: [withoutCounterpart] })
+        .success,
+    ).toBe(false);
+  });
+
   it("accepts a well-formed result", () => {
     expect(v.safeParse(scrapeResultSchema, wellFormed).success).toBe(true);
   });
