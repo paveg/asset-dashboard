@@ -1,5 +1,5 @@
 import { createDb } from "@asset-dashboard/db";
-import { addDays, addMonths, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
+import { addDays, endOfMonth, jstDateOf, monthsBetween } from "@asset-dashboard/db/domain/calendar";
 import { getBalanceSheet } from "@asset-dashboard/db/queries/balance-sheet";
 import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
 import {
@@ -67,7 +67,7 @@ const MAX_CASHFLOW_MONTHS = 120;
 const cashflowRangeSchema = v.pipe(
   v.object({ from: yearMonthSchema, to: yearMonthSchema }),
   v.check(
-    ({ from, to }) => from <= to && to < addMonths(from, MAX_CASHFLOW_MONTHS),
+    ({ from, to }) => from <= to && monthsBetween(from, to) < MAX_CASHFLOW_MONTHS,
     `to must be on or after from and at most ${MAX_CASHFLOW_MONTHS} months from it`,
   ),
 );

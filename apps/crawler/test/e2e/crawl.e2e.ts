@@ -276,8 +276,7 @@ function decemberSummary(categoryMajor: string) {
     income: 0,
     expense: 2_000,
     net: -2_000,
-    byCategory: [{ categoryMajor, amount: -2_000 }],
-    incomeByCategory: [],
+    byCategory: [{ categoryMajor, categoryMinor: null, amount: -2_000 }],
   };
 }
 
@@ -379,13 +378,12 @@ describe("the crawler against the fake MoneyForward", () => {
       expense: 107_000,
       net: 194_000,
       byCategory: [
-        { categoryMajor: "自動車", amount: -70_000 },
-        { categoryMajor: "趣味・娯楽", amount: -25_000 },
-        { categoryMajor: "日用品", amount: -7_000 },
-        { categoryMajor: "食費", amount: -4_000 },
-        { categoryMajor: "収入", amount: 300_000 },
+        { categoryMajor: "自動車", categoryMinor: null, amount: -70_000 },
+        { categoryMajor: "趣味・娯楽", categoryMinor: null, amount: -25_000 },
+        { categoryMajor: "日用品", categoryMinor: null, amount: -7_000 },
+        { categoryMajor: "食費", categoryMinor: null, amount: -4_000 },
+        { categoryMajor: "収入", categoryMinor: "給与", amount: 300_000 },
       ],
-      incomeByCategory: [{ category: "給与", amount: 300_000 }],
     });
     expect(await api(NOW.day1, "/api/summary?month=2026-12")).toEqual(decemberSummary("交通費"));
   });

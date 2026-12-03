@@ -30,6 +30,14 @@ export function trendSpan(selected: YearMonth, current: YearMonth, months: numbe
   return { from: january < first ? january : first, first, to };
 }
 
+// The month an arrow key moves the selection to: the one before or after,
+// past the edge of the chart, which then follows it, but never past the
+// current month.
+export function adjacentMonth(selected: YearMonth, delta: -1 | 1, current: YearMonth): YearMonth {
+  const next = shiftMonth(selected, delta);
+  return next > current ? selected : next;
+}
+
 function januaryOf(month: YearMonth): YearMonth {
   return v.parse(yearMonthSchema, `${month.slice(0, 4)}-01`);
 }
@@ -88,7 +96,7 @@ export type TrendLayout = {
   barWidth: number;
   showDots: boolean;
   yTicks: { y: number; label: string }[];
-  xLabels: { x: number; label: string }[];
+  xLabels: { month: YearMonth; x: number; label: string }[];
   columns: TrendColumn[];
 };
 
@@ -152,7 +160,11 @@ function monthLabels(columns: TrendColumn[], columnWidth: number, width: number)
     .map((column) => {
       const label = labelOf(column.month);
       const half = widthOf(label, TICK_FONT) / 2;
-      return { x: Math.min(Math.max(column.center, half), width - half), label };
+      return {
+        month: column.month,
+        x: Math.min(Math.max(column.center, half), width - half),
+        label,
+      };
     });
 }
 

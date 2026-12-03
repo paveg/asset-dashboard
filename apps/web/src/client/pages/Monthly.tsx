@@ -9,6 +9,7 @@ import {
   type TrendRange,
   type TrendSpan,
 } from "../cashflow-trend.ts";
+import { breakdown, type CategoryRow } from "../category-breakdown.ts";
 import { CashflowChart } from "../charts/CashflowChart.tsx";
 import { currentMonth, formatMonth, shiftMonth } from "../dates.ts";
 import { formatPercent, savingsRate, toneClass, toneOf } from "../money.ts";
@@ -235,19 +236,6 @@ function YearFigure({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-type Row = { name: string; amount: number };
-
-function spent(summary: MonthlySummary): Row[] {
-  return summary.byCategory
-    .filter((row) => row.amount < 0)
-    .map((row) => ({ name: row.categoryMajor, amount: -row.amount }))
-    .toSorted((a, b) => b.amount - a.amount);
-}
-
-function earned(summary: MonthlySummary): Row[] {
-  return summary.incomeByCategory.map((row) => ({ name: row.category, amount: row.amount }));
-}
-
 function Breakdowns({
   summary,
   prior,
@@ -271,16 +259,16 @@ function Breakdowns({
         info="収入は中分類ごとです。返金などで入金が出金を上回った大分類も載ります。口座間の振替は含みません"
         empty="この月の収入はありません"
         bar="bg-series-2"
-        rows={earned(summary.data)}
-        prior={prior === null ? null : earned(prior)}
+        rows={breakdown(summary.data, "income")}
+        prior={prior === null ? null : breakdown(prior, "income")}
       />
       <Breakdown
         title="カテゴリ別支出"
-        info="口座間の振替は含みません"
+        info="出金が入金を上回った収入の中分類も載ります。口座間の振替は含みません"
         empty="この月の支出はありません"
         bar="bg-debt-2"
-        rows={spent(summary.data)}
-        prior={prior === null ? null : spent(prior)}
+        rows={breakdown(summary.data, "expense")}
+        prior={prior === null ? null : breakdown(prior, "expense")}
       />
     </div>
   );
@@ -299,10 +287,10 @@ function Breakdown({
   info: string;
   empty: string;
   bar: string;
-  rows: Row[];
-  prior: Row[] | null;
+  rows: CategoryRow[];
+  prior: CategoryRow[] | null;
 }) {
-  const before = new Map(prior?.map((row) => [row.name, row.amount]));
+  const before = new Map(prior?.map((row) => [row.key, row.amount]));
   const largest = Math.max(...rows.map((row) => row.amount));
 
   return (
@@ -316,10 +304,10 @@ function Breakdown({
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0 text-[13px]">
           {rows.map((row) => {
-            const change = prior === null ? null : row.amount - (before.get(row.name) ?? 0);
+            const change = prior === null ? null : row.amount - (before.get(row.key) ?? 0);
             return (
               <li
-                key={row.name}
+                key={row.key}
                 className="grid grid-cols-[minmax(0,1fr)_auto_minmax(76px,auto)] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[96px_minmax(0,1fr)_minmax(88px,auto)_minmax(72px,auto)]"
               >
                 <span className="col-start-1 row-start-1 truncate">{row.name}</span>

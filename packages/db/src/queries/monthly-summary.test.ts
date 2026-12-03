@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import * as v from "valibot";
+import { resetDatabase } from "../../test/reset-database.ts";
 import { scrapeResult } from "../../test/scrape-result.ts";
 import { createDb } from "../index.ts";
 import { saveScrapeResult } from "../repositories/save-scrape-result.ts";
@@ -31,11 +32,10 @@ it("sums income, expense, and net by category for one month", async () => {
     expense: 98_000,
     net: 202_000,
     byCategory: [
-      { categoryMajor: "住宅", amount: -90_000 },
-      { categoryMajor: "食費", amount: -8_000 },
-      { categoryMajor: "収入", amount: 300_000 },
+      { categoryMajor: "住宅", categoryMinor: null, amount: -90_000 },
+      { categoryMajor: "食費", categoryMinor: null, amount: -8_000 },
+      { categoryMajor: "収入", categoryMinor: null, amount: 300_000 },
     ],
-    incomeByCategory: [{ category: "収入", amount: 300_000 }],
   });
 });
 
@@ -71,12 +71,11 @@ it("excludes transfers between accounts", async () => {
     income: 300_000,
     expense: 0,
     net: 300_000,
-    byCategory: [{ categoryMajor: "収入", amount: 300_000 }],
-    incomeByCategory: [{ category: "収入", amount: 300_000 }],
+    byCategory: [{ categoryMajor: "収入", categoryMinor: null, amount: 300_000 }],
   });
 });
 
-it("splits income by minor category and lists other categories that netted above zero", async () => {
+it("splits income by minor category and nets every other major", async () => {
   await saveScrapeResult(
     db,
     scrapeResult({
@@ -125,12 +124,111 @@ it("splits income by minor category and lists other categories that netted above
 
   const summary = await getMonthlySummary(db, november);
   expect(summary.income).toBe(364_000);
-  expect(summary.incomeByCategory).toEqual([
-    { category: "給与", amount: 300_000 },
-    { category: "賞与", amount: 50_000 },
-    { category: "日用品", amount: 8_000 },
-    { category: "配当所得", amount: 4_000 },
+  expect(summary.byCategory).toEqual([
+    { categoryMajor: "食費", categoryMinor: null, amount: -2_000 },
+    { categoryMajor: "収入", categoryMinor: "配当所得", amount: 4_000 },
+    { categoryMajor: "日用品", categoryMinor: null, amount: 8_000 },
+    { categoryMajor: "収入", categoryMinor: "賞与", amount: 50_000 },
+    { categoryMajor: "収入", categoryMinor: "給与", amount: 300_000 },
   ]);
+});
+
+it("keeps an income minor that netted below zero, so the categories add up to net", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        {
+          externalId: "salary",
+          date: "2026-11-25",
+          amount: 500_000,
+          categoryMajor: "収入",
+          categoryMinor: "給与",
+        },
+        {
+          externalId: "side-refund",
+          date: "2026-11-26",
+          amount: -200_000,
+          categoryMajor: "収入",
+          categoryMinor: "事業・副業",
+        },
+        { externalId: "rent", date: "2026-11-27", amount: -90_000, categoryMajor: "住宅" },
+      ],
+    }),
+  );
+
+  const summary = await getMonthlySummary(db, november);
+  expect(summary.net).toBe(210_000);
+  expect(summary.byCategory).toEqual([
+    { categoryMajor: "収入", categoryMinor: "事業・副業", amount: -200_000 },
+    { categoryMajor: "住宅", categoryMinor: null, amount: -90_000 },
+    { categoryMajor: "収入", categoryMinor: "給与", amount: 500_000 },
+  ]);
+});
+
+it("tells apart an income minor and a major that share a name", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        {
+          externalId: "misc-income",
+          date: "2026-11-25",
+          amount: 500,
+          categoryMajor: "収入",
+          categoryMinor: "その他",
+        },
+        { externalId: "misc-refund", date: "2026-11-26", amount: 300, categoryMajor: "その他" },
+      ],
+    }),
+  );
+
+  expect((await getMonthlySummary(db, november)).byCategory).toEqual([
+    { categoryMajor: "その他", categoryMinor: null, amount: 300 },
+    { categoryMajor: "収入", categoryMinor: "その他", amount: 500 },
+  ]);
+});
+
+// A small linear congruential generator, so a failure reruns the same way.
+function random(seed: number) {
+  let state = seed;
+  return (below: number) => {
+    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
+    return state % below;
+  };
+}
+
+it("adds the categories up to net, and income less expense, on random months", async () => {
+  const majors = ["収入", "食費", "その他", "住宅"];
+  const minors = [null, "給与", "その他", "事業・副業"];
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const next = random(seed);
+    await saveScrapeResult(
+      db,
+      scrapeResult({
+        transactions: Array.from({ length: 1 + next(12) }, (_, index) => ({
+          externalId: `${seed}-${index}`,
+          date: `2026-11-${String(1 + next(30)).padStart(2, "0")}`,
+          amount: next(200_001) - 100_000,
+          categoryMajor: majors[next(majors.length)] ?? "食費",
+          categoryMinor: minors[next(minors.length)] ?? null,
+          isTransfer: next(8) === 0,
+          counterpartAccountExternalId: null,
+        })),
+      }),
+    );
+
+    const summary = await getMonthlySummary(db, november);
+    const amounts = summary.byCategory.map((row) => row.amount);
+    expect(amounts.reduce((total, amount) => total + amount, 0)).toBe(summary.net);
+    expect(summary.net).toBe(summary.income - summary.expense);
+    expect(amounts).toEqual(amounts.toSorted((a, b) => a - b));
+    const keys = summary.byCategory.map((row) => `${row.categoryMajor}/${row.categoryMinor}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const split = summary.byCategory.filter((row) => row.categoryMinor !== null);
+    expect(split.every((row) => row.categoryMajor === "収入")).toBe(true);
+    await resetDatabase(env.DB);
+  }
 });
 
 it("lists every month in a range with its income, expense, and net, transfers left out", async () => {
@@ -179,5 +277,25 @@ it("crosses a year end", async () => {
   ).toEqual([
     { month: "2025-12", income: 0, expense: 1_000, net: -1_000 },
     { month: "2026-01", income: 2_000, expense: 0, net: 2_000 },
+  ]);
+});
+
+it("lists every month of a year below 100 with its own transactions", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        { externalId: "old", date: "0050-02-10", amount: -1_000, categoryMajor: "食費" },
+        { externalId: "new", date: "1950-02-10", amount: -9_000, categoryMajor: "食費" },
+      ],
+    }),
+  );
+
+  expect(
+    await getCashflow(db, v.parse(yearMonthSchema, "0050-01"), v.parse(yearMonthSchema, "0050-03")),
+  ).toEqual([
+    { month: "0050-01", income: 0, expense: 0, net: 0 },
+    { month: "0050-02", income: 0, expense: 1_000, net: -1_000 },
+    { month: "0050-03", income: 0, expense: 0, net: 0 },
   ]);
 });

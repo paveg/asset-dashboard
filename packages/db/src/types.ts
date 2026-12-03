@@ -258,13 +258,13 @@ export type CashflowMonth = {
   net: Yen;
 };
 
-// byCategory nets each major category, so a refund lowers its category's
-// spending. incomeByCategory lists what netted above zero, largest first:
-// MoneyForward's income category by its minor categories, and any other
-// major category whose inflows outweighed its outflows.
+// byCategory nets each category, so a refund lowers its category's
+// spending, and its amounts add up to net. A category is a major category,
+// except MoneyForward's income category, which splits by its minor
+// categories: categoryMinor is null for every other major, and for income
+// without a minor. Rows run from the largest outflow to the largest inflow.
 export type MonthlySummary = CashflowMonth & {
-  byCategory: { categoryMajor: string; amount: Yen }[];
-  incomeByCategory: { category: string; amount: Yen }[];
+  byCategory: { categoryMajor: string; categoryMinor: string | null; amount: Yen }[];
 };
 
 // date is the newest snapshot date summed and oldestDate the oldest.

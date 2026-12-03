@@ -55,11 +55,14 @@ export function normalizeLocation() {
   if (path !== pathname) window.history.replaceState(null, "", `${path}${search}${hash}`);
 }
 
+// Another page opens at its top. A new query on the same page, such as
+// another month, keeps the reader's place.
 export function navigate(href: Href) {
-  if (`${window.location.pathname}${window.location.search}` === href) return;
+  const { pathname, search } = window.location;
+  if (`${pathname}${search}` === href) return;
   window.history.pushState(null, "", href);
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
-  window.scrollTo(0, 0);
+  if (routeOf(href.split("?")[0] ?? href) !== routeOf(pathname)) window.scrollTo(0, 0);
 }
 
 // Rewrites the current history entry, for a URL that should have carried

@@ -1,7 +1,7 @@
-import { and, eq, gte, like, lt, sql } from "drizzle-orm";
+import { and, eq, gte, like, lte, sql } from "drizzle-orm";
 import * as v from "valibot";
 import type { Db } from "../index.ts";
-import { addMonths, dayInMonth } from "../domain/calendar.ts";
+import { addMonths, dayInMonth, monthsBetween } from "../domain/calendar.ts";
 import { INCOME_MAJOR } from "../domain/income.ts";
 import { transactions } from "../schema.ts";
 import { yenSchema, type CashflowMonth, type MonthlySummary, type YearMonth } from "../types.ts";
@@ -14,48 +14,46 @@ const incomeSum = sql<number>`sum(max(${transactions.amount}, 0))`;
 const expenseSum = sql<number>`sum(max(-${transactions.amount}, 0))`;
 const amountSum = sql<number>`sum(${transactions.amount})`;
 
+// A category is a major, except that 収入 splits into its minors, so the
+// rows partition the month's transactions and their amounts add up to net.
+const categoryMinor = sql<
+  string | null
+>`case when ${transactions.categoryMajor} = ${INCOME_MAJOR} then ${transactions.categoryMinor} end`;
+
 export async function getMonthlySummary(db: Db, month: YearMonth): Promise<MonthlySummary> {
-  const inMonth = like(transactions.date, `${month}-%`);
-  const [rows, incomeRows] = await Promise.all([
-    db
-      .select({
-        categoryMajor: transactions.categoryMajor,
-        income: incomeSum,
-        expense: expenseSum,
-        amount: amountSum,
-      })
-      .from(transactions)
-      .where(and(counted, inMonth))
-      .groupBy(transactions.categoryMajor)
-      .orderBy(amountSum),
-    db
-      .select({ categoryMinor: transactions.categoryMinor, amount: amountSum })
-      .from(transactions)
-      .where(and(counted, inMonth, eq(transactions.categoryMajor, INCOME_MAJOR)))
-      .groupBy(transactions.categoryMinor),
-  ]);
+  const rows = await db
+    .select({
+      categoryMajor: transactions.categoryMajor,
+      categoryMinor,
+      income: incomeSum,
+      expense: expenseSum,
+      amount: amountSum,
+    })
+    .from(transactions)
+    .where(and(counted, like(transactions.date, `${month}-%`)))
+    .groupBy(transactions.categoryMajor, categoryMinor);
 
   const income = rows.reduce((total, row) => total + row.income, 0);
   const expense = rows.reduce((total, row) => total + row.expense, 0);
   return {
     ...cashflowOf(month, income, expense),
-    byCategory: rows.map((row) => ({
-      categoryMajor: row.categoryMajor,
-      amount: v.parse(yenSchema, row.amount),
-    })),
-    incomeByCategory: [
-      ...incomeRows.map((row) => ({
-        category: row.categoryMinor ?? INCOME_MAJOR,
-        amount: row.amount,
-      })),
-      ...rows
-        .filter((row) => row.categoryMajor !== INCOME_MAJOR)
-        .map((row) => ({ category: row.categoryMajor, amount: row.amount })),
-    ]
-      .filter((row) => row.amount > 0)
-      .toSorted((a, b) => b.amount - a.amount || (a.category < b.category ? -1 : 1))
-      .map((row) => ({ category: row.category, amount: v.parse(yenSchema, row.amount) })),
+    byCategory: rows
+      .map((row) => ({
+        categoryMajor: row.categoryMajor,
+        categoryMinor: row.categoryMinor,
+        amount: v.parse(yenSchema, row.amount),
+      }))
+      .toSorted(
+        (a, b) =>
+          a.amount - b.amount ||
+          compare(a.categoryMajor, b.categoryMajor) ||
+          compare(a.categoryMinor ?? "", b.categoryMinor ?? ""),
+      ),
   };
+}
+
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // Every month from `from` through `to`, oldest first. A month without a
@@ -73,17 +71,16 @@ export async function getCashflow(
       and(
         counted,
         gte(transactions.date, dayInMonth(from, 1)),
-        lt(transactions.date, dayInMonth(addMonths(to, 1), 1)),
+        lte(transactions.date, dayInMonth(to, 31)),
       ),
     )
     .groupBy(month);
   const byMonth = new Map(rows.map((row) => [row.month, row]));
-  const months: CashflowMonth[] = [];
-  for (let at = from; at <= to; at = addMonths(at, 1)) {
+  return Array.from({ length: monthsBetween(from, to) + 1 }, (_, index) => {
+    const at = addMonths(from, index);
     const row = byMonth.get(at);
-    months.push(cashflowOf(at, row?.income ?? 0, row?.expense ?? 0));
-  }
-  return months;
+    return cashflowOf(at, row?.income ?? 0, row?.expense ?? 0);
+  });
 }
 
 function cashflowOf(month: YearMonth, income: number, expense: number): CashflowMonth {

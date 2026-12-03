@@ -117,6 +117,34 @@ describe("reads", () => {
     expect(await response.json()).toHaveLength(120);
   });
 
+  it.each([
+    ["0000-01", "0000-02", 2],
+    ["0050-01", "0051-01", 13],
+    ["0099-12", "0100-01", 2],
+    ["9990-01", "9990-03", 3],
+    ["9990-01", "9999-12", 120],
+    ["9999-12", "9999-12", 1],
+  ])("serves every month from %s to %s, at either end of the calendar", async (from, to, n) => {
+    const response = await send(`/api/cashflow?from=${from}&to=${to}`, {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(200);
+    const months: { month: string }[] = await response.json();
+    expect(months.map((point) => point.month)).toEqual(
+      Array.from({ length: n }, (_, i) => {
+        const index = Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7)) - 1 + i;
+        return `${String(Math.floor(index / 12)).padStart(4, "0")}-${String((index % 12) + 1).padStart(2, "0")}`;
+      }),
+    );
+  });
+
+  it("rejects 121 months that end at the calendar's last month with 400", async () => {
+    const response = await send("/api/cashflow?from=9989-12&to=9999-12", {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it("serves the SPA to a user", async () => {
     const response = await send("/", { token: await sign(userClaims) });
     expect(response.status).toBe(200);

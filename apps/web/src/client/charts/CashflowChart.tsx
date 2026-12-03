@@ -1,8 +1,9 @@
 import type { CashflowMonth, YearMonth } from "@asset-dashboard/db/types";
 import { useElementSize } from "@mantine/hooks";
 import { CalendarDays, Inbox } from "lucide-react";
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import {
+  adjacentMonth,
   barPath,
   columnAt,
   layoutTrend,
@@ -69,6 +70,7 @@ export function CashflowChart({
             const point = points[index];
             if (point) onSelect(point.month);
           }}
+          onStep={(delta) => onSelect(adjacentMonth(selected, delta, current))}
         />
       )}
       <Legend inProgress={points.some((point) => point.month === current)} />
@@ -155,6 +157,7 @@ function Plot({
   current,
   onHover,
   onSelect,
+  onStep,
 }: {
   points: CashflowMonth[];
   selectedIndex: number;
@@ -162,10 +165,12 @@ function Plot({
   current: YearMonth;
   onHover: (index: number | null) => void;
   onSelect: (index: number) => void;
+  onStep: (delta: -1 | 1) => void;
 }) {
   const { ref, width } = useElementSize<HTMLDivElement>();
   const height = width < 640 ? 200 : 240;
   const layout = width > 0 ? layoutTrend(points, width, height) : null;
+  const pressed = useRef(false);
   const indexAt = (event: PointerEvent<HTMLDivElement>) =>
     layout === null
       ? null
@@ -174,18 +179,32 @@ function Plot({
   const focusedPoint = points[focused];
 
   // The hidden range input carries the keyboard and screen readers: the
-  // arrow keys select the month before or after.
+  // arrow keys select the month before or after, past the chart's edge too.
+  // A press of the primary button or a tap, from start to end on the plot,
+  // selects the month under it. A right click, or a drag from outside the
+  // plot, does not.
   return (
     <div
       ref={ref}
+      onPointerDown={(event) => {
+        pressed.current = event.isPrimary && event.button === 0;
+      }}
       onPointerUp={(event) => {
+        if (!pressed.current) return;
+        pressed.current = false;
         const index = indexAt(event);
         if (index !== null) onSelect(index);
+      }}
+      onPointerCancel={() => {
+        pressed.current = false;
       }}
       onPointerMove={(event) => {
         if (event.pointerType === "mouse") onHover(indexAt(event));
       }}
-      onPointerLeave={() => onHover(null)}
+      onPointerLeave={() => {
+        pressed.current = false;
+        onHover(null);
+      }}
       className="relative cursor-pointer touch-pan-y rounded-md outline-offset-4 outline-accent select-none has-[input:focus-visible]:outline-2"
       style={{ height }}
     >
@@ -200,6 +219,13 @@ function Plot({
           onChange={(event) => {
             onHover(null);
             onSelect(Number(event.target.value));
+          }}
+          onKeyDown={(event) => {
+            const delta = STEP_KEYS[event.key];
+            if (delta === undefined) return;
+            event.preventDefault();
+            onHover(null);
+            onStep(delta);
           }}
           className="sr-only"
         />
@@ -251,7 +277,7 @@ function Plot({
           <NetLine layout={layout} current={current} selectedIndex={selectedIndex} />
           {layout.xLabels.map((label) => (
             <text
-              key={label.label}
+              key={label.month}
               x={label.x}
               y={height - 6}
               textAnchor="middle"
@@ -266,6 +292,13 @@ function Plot({
     </div>
   );
 }
+
+const STEP_KEYS: Partial<Record<string, -1 | 1>> = {
+  ArrowLeft: -1,
+  ArrowDown: -1,
+  ArrowRight: 1,
+  ArrowUp: 1,
+};
 
 function Band({
   layout,

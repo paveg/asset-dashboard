@@ -1,7 +1,14 @@
 import { yearMonthSchema, yenSchema, type CashflowMonth } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { barPath, columnAt, layoutTrend, trendSpan, yearToDate } from "./cashflow-trend.ts";
+import {
+  adjacentMonth,
+  barPath,
+  columnAt,
+  layoutTrend,
+  trendSpan,
+  yearToDate,
+} from "./cashflow-trend.ts";
 import { shiftMonth } from "./dates.ts";
 
 const ym = (month: string) => v.parse(yearMonthSchema, month);
@@ -53,6 +60,33 @@ describe("trendSpan", () => {
       first: ym("2024-01"),
       to: ym("2026-12"),
     });
+  });
+});
+
+describe("adjacentMonth", () => {
+  it("steps past the window's first month, and the window follows", () => {
+    const current = ym("2026-12");
+    const { first } = trendSpan(ym("2026-01"), current, 12);
+    expect(first).toBe("2026-01");
+    const before = adjacentMonth(first, -1, current);
+    expect(before).toBe("2025-12");
+    const span = trendSpan(before, current, 12);
+    expect(span.first <= before && before <= span.to).toBe(true);
+  });
+
+  it("steps forward from a window that ends at the selected month", () => {
+    const current = ym("2026-12");
+    const selected = ym("2024-05");
+    expect(trendSpan(selected, current, 12).to).toBe(selected);
+    const after = adjacentMonth(selected, 1, current);
+    expect(after).toBe("2024-06");
+    const span = trendSpan(after, current, 12);
+    expect(span.first <= after && after <= span.to).toBe(true);
+  });
+
+  it("stops at the current month", () => {
+    expect(adjacentMonth(ym("2026-12"), 1, ym("2026-12"))).toBe("2026-12");
+    expect(adjacentMonth(ym("2026-12"), -1, ym("2026-12"))).toBe("2026-11");
   });
 });
 
@@ -133,6 +167,18 @@ describe("layoutTrend", () => {
     ]);
     const narrow = layoutTrend(months("2024-01", 36), 320, 200);
     expect(narrow.xLabels.map((label) => label.label)).toEqual(["2024/1", "2025/1", "2026/1"]);
+  });
+
+  it("names the month of each label, which differ where the texts repeat", () => {
+    const layout = layoutTrend(months("2024-01", 36), 700, 220);
+    const texts = layout.xLabels.map((label) => label.label);
+    expect(new Set(texts).size).toBeLessThan(texts.length);
+    const labelled = layout.xLabels.map((label) => label.month);
+    expect(new Set(labelled).size).toBe(labelled.length);
+    for (const label of layout.xLabels) {
+      const column = layout.columns.find((candidate) => candidate.month === label.month);
+      expect(column).toBeDefined();
+    }
   });
 
   it("keeps labels apart and inside the chart", () => {
