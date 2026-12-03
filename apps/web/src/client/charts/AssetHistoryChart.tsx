@@ -8,7 +8,7 @@ import {
   defaultRange,
   formatAxisYen,
   historyIn,
-  nearest,
+  pointAt,
   RANGES,
   rangesFor,
   timeTicks,
@@ -75,11 +75,13 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
       />
       <ul className="m-0 grid list-none grid-cols-1 gap-x-8 p-0 text-[13px] sm:grid-cols-2">
         {history.layers.map((layer) => {
-          const amount = layer.values[index] ?? 0;
+          const plus = layer.plus[index] ?? 0;
+          const minus = layer.minus[index] ?? 0;
+          const amount = plus + minus;
           return (
             <li
               key={layer.label}
-              className="flex items-center gap-2.5 border-b border-border py-2.5 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+              className="flex flex-wrap items-center gap-x-2.5 border-b border-border py-2.5 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
             >
               <span
                 aria-hidden
@@ -87,6 +89,11 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
               />
               <span className="min-w-0 grow truncate">{layer.label}</span>
               <Amount value={amount} tone={amount === 0 ? "muted" : undefined} />
+              {plus !== 0 && minus !== 0 && (
+                <span className="basis-full text-right text-xs text-muted">
+                  内訳 <Amount value={plus} sign="always" /> / <Amount value={minus} />
+                </span>
+              )}
             </li>
           );
         })}
@@ -163,7 +170,7 @@ function Plot({
   const dates = timeTicks(first.date, last.date, Math.floor(plotWidth / TICK_SPACING));
 
   const indexAt = (event: PointerEvent<HTMLDivElement>) =>
-    nearest(xs, event.clientX - event.currentTarget.getBoundingClientRect().left);
+    pointAt(xs, event.clientX - event.currentTarget.getBoundingClientRect().left);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -177,7 +184,9 @@ function Plot({
   const shownIndex = active ?? points.length - 1;
   const shown = points[shownIndex] ?? last;
   // The hidden range input carries the keyboard and screen readers. A
-  // pointer drives the chart itself.
+  // pointer drives the chart itself. The point picked stays until a mouse
+  // leaves the chart or Escape clears it. Leaving focus keeps it, since a
+  // press on the chart moves focus away from the input too.
   return (
     <div
       ref={ref}
@@ -200,7 +209,9 @@ function Plot({
         aria-valuetext={`${formatDate(shown.date)} 合計 ${formatYen(shown.total)}`}
         onChange={(event) => onActive(Number(event.target.value))}
         onFocus={() => onActive((at) => at ?? points.length - 1)}
-        onBlur={() => onActive(null)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onActive(null);
+        }}
         className="sr-only"
       />
       {width > 0 && (
@@ -262,16 +273,14 @@ function Plot({
               x={xs[active] ?? left}
               top={TOP}
               bottom={plotBottom}
-              marks={layers
-                .filter((layer) => (layer.values[active] ?? 0) !== 0)
-                .map((layer) => ({
-                  layer,
-                  y: yOf(
-                    (layer.values[active] ?? 0) < 0
-                      ? (layer.below.low[active] ?? 0)
-                      : (layer.above.high[active] ?? 0),
-                  ),
-                }))}
+              marks={layers.flatMap((layer) => [
+                ...((layer.plus[active] ?? 0) > 0
+                  ? [{ key: `${layer.label} above`, layer, y: yOf(layer.above.high[active] ?? 0) }]
+                  : []),
+                ...((layer.minus[active] ?? 0) < 0
+                  ? [{ key: `${layer.label} below`, layer, y: yOf(layer.below.low[active] ?? 0) }]
+                  : []),
+              ])}
             />
           )}
         </svg>
@@ -289,14 +298,14 @@ function Scrubber({
   x: number;
   top: number;
   bottom: number;
-  marks: { layer: Layer; y: number }[];
+  marks: { key: string; layer: Layer; y: number }[];
 }) {
   return (
     <g className="pointer-events-none">
       <line x1={x} x2={x} y1={top} y2={bottom} strokeWidth={1} className="stroke-ink" />
-      {marks.map(({ layer, y }) => (
+      {marks.map(({ key, layer, y }) => (
         <circle
-          key={layer.label}
+          key={key}
           cx={x}
           cy={y}
           r={4}

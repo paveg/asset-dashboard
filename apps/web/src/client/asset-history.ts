@@ -5,7 +5,7 @@ import {
   type NetWorthHistoryPoint,
 } from "@asset-dashboard/db/types";
 import * as v from "valibot";
-import { toSlices, type Series } from "./allocation.ts";
+import { OTHER, positiveSlices, type Series } from "./allocation.ts";
 import { formatAxisMonth, shiftMonth } from "./dates.ts";
 
 export const RANGES = [
@@ -40,58 +40,65 @@ export function defaultRange(ranges: RangeKey[]): RangeKey {
   return ranges.includes("5y") ? "5y" : "all";
 }
 
-// One band of the stack: a category, or several folded into その他, with its
-// amount at each point.
-export type Band = { label: string; series: Series; values: number[] };
+// One band of the stack: a category, or several folded into その他. At each
+// point, plus sums its members above zero and minus those below, so a
+// member below zero never cancels out one above. The band's amount is
+// plus + minus.
+export type Band = { label: string; series: Series; plus: number[]; minus: number[] };
 
 // Where a band sits on the stack at each point, from low to high.
 export type Span = { low: number[]; high: number[] };
 
-// A band placed on the stack. The part above zero rests on the bands before
-// it, and the part below zero hangs under them, so a negative amount never
-// cancels out part of another band. A band whose amount changes sign
-// shrinks to nothing on one side and grows on the other.
+// A band placed on the stack. Its plus rests on the bands before it, and its
+// minus hangs under them, so nothing below zero cancels out part of another
+// band.
 export type Layer = Band & { above: Span; below: Span };
 
 export type History = { points: NetWorthHistoryPoint[]; layers: Layer[] };
 
-// The stack for one range, largest category first, from the bottom up.
-// Colors and folding come from toSlices on the latest point, as on the
-// balance sheet, so a category keeps its color whatever the range. A
-// category missing from the latest point ranks as 0 there. A band that is 0
+// その他 when the balance sheet has none, for what the history holds beyond
+// it, in a color no named band has.
+const HISTORY_ONLY: Series = { fill: "fill-muted/40", swatch: "bg-muted/40", ink: "fill-ink" };
+
+// The stack for one range, from the bottom up. The named bands and their
+// colors are the balance sheet's for the latest point, so a category reads
+// the same on both and keeps its color whatever the range. Every other
+// category, below zero or gone today, goes into その他. A band that is 0
 // throughout the range drops out.
 export function historyIn(points: NetWorthHistoryPoint[], key: RangeKey): History {
-  const shown = points.slice(startOf(points, key));
+  const start = startOf(points, key);
   const layers = stack(
     toBands(points)
-      .map((band) => ({ ...band, values: band.values.slice(points.length - shown.length) }))
-      .filter((band) => band.values.some((value) => value !== 0)),
+      .map((band) => ({ ...band, plus: band.plus.slice(start), minus: band.minus.slice(start) }))
+      .filter((band) => [...band.plus, ...band.minus].some((amount) => amount !== 0)),
   );
-  return { points: shown, layers };
+  return { points: points.slice(start), layers };
 }
 
 function toBands(points: NetWorthHistoryPoint[]): Band[] {
-  const latest = new Map(points.at(-1)?.byCategory.map((row) => [row.category, row.amount]));
-  const categories = [
-    ...new Set(points.flatMap((point) => point.byCategory.map((r) => r.category))),
-  ]
-    .map((category) => ({ category, amount: latest.get(category) ?? 0 }))
-    .toSorted((a, b) => b.amount - a.amount || (a.category < b.category ? -1 : 1));
-  const slices = toSlices(categories);
-  const labels = new Set(slices.map((slice) => slice.label));
-  const bandOf = (category: string) => (labels.has(category) ? category : OTHER);
-  return slices.map((slice) => ({
-    label: slice.label,
-    series: slice.series,
-    values: points.map((point) =>
+  const slices = positiveSlices(points.at(-1)?.byCategory ?? []);
+  const named = new Set(slices.map((slice) => slice.label).filter((label) => label !== OTHER));
+  const bands = slices.some((slice) => slice.label === OTHER)
+    ? slices
+    : [...slices, { label: OTHER, series: HISTORY_ONLY }];
+  return bands.map(({ label, series }) => {
+    const members = points.map((point) =>
       point.byCategory
-        .filter((row) => bandOf(row.category) === slice.label)
-        .reduce((sum, row) => sum + row.amount, 0),
-    ),
-  }));
+        .filter((row) => (named.has(row.category) ? row.category : OTHER) === label)
+        .map((row) => row.amount),
+    );
+    return {
+      label,
+      series,
+      plus: members.map((amounts) => sumOf(amounts.filter((amount) => amount > 0))),
+      minus: members.map((amounts) => sumOf(amounts.filter((amount) => amount < 0))),
+    };
+  });
 }
 
-const OTHER = "その他";
+function sumOf(amounts: number[]) {
+  return amounts.reduce((sum, amount) => sum + amount, 0);
+}
 
 function stack(bands: Band[]): Layer[] {
   const tops: number[] = [];
@@ -99,11 +106,11 @@ function stack(bands: Band[]): Layer[] {
   return bands.map((band) => {
     const above: Span = { low: [], high: [] };
     const below: Span = { low: [], high: [] };
-    band.values.forEach((value, index) => {
+    band.plus.forEach((plus, index) => {
       const top = tops[index] ?? 0;
       const bottom = bottoms[index] ?? 0;
-      tops[index] = top + Math.max(value, 0);
-      bottoms[index] = bottom + Math.min(value, 0);
+      tops[index] = top + plus;
+      bottoms[index] = bottom + (band.minus[index] ?? 0);
       above.low.push(top);
       above.high.push(tops[index]);
       below.low.push(bottoms[index]);
@@ -177,11 +184,24 @@ export function dayOf(date: IsoDate): number {
   return Date.parse(`${date}T00:00:00Z`) / 86_400_000;
 }
 
-// The index of the x closest to `x`. xs runs left to right.
-export function nearest(xs: number[], x: number): number {
+// The least room each point gets under a pointer, in pixels.
+const POINTER_STEP = 1;
+
+// The index of the point a pointer at `x` is on, from where the points are
+// drawn, left to right. Points drawn closer than a pixel apart, such as
+// today's next to the last month end, would leave one out of reach, so
+// each gap counts as at least a pixel and the whole scales back to the
+// drawn span.
+export function pointAt(xs: number[], x: number): number {
+  const first = xs[0] ?? 0;
+  const gaps = xs.slice(1).map((next, index) => Math.max(next - (xs[index] ?? 0), POINTER_STEP));
+  const room = gaps.reduce((sum, gap) => sum + gap, 0);
+  const scale = ((xs.at(-1) ?? first) - first) / room;
+  let at = first;
+  const spread = [first, ...gaps.map((gap) => (at += gap * scale))];
   let best = 0;
-  xs.forEach((candidate, index) => {
-    if (Math.abs(candidate - x) < Math.abs((xs[best] ?? 0) - x)) best = index;
+  spread.forEach((candidate, index) => {
+    if (Math.abs(candidate - x) < Math.abs((spread[best] ?? 0) - x)) best = index;
   });
   return best;
 }

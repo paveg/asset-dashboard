@@ -12,7 +12,7 @@ export const SERIES: Colors = [
 
 export type Slice = { label: string; amount: number; series: Series };
 
-const OTHER = "その他";
+export const OTHER = "その他";
 
 // The rows come largest first, one per category. As many as there are
 // colors show as they are. Past that, all but the last color stay and the
@@ -41,4 +41,16 @@ export function toSlices(
     })),
     { label: OTHER, amount: rest.reduce((sum, row) => sum + row.amount, 0), series: colorAt(last) },
   ];
+}
+
+// The slices the balance sheet draws for one date's categories, largest
+// first: those above zero. The rows below zero show elsewhere.
+export function positiveSlices(
+  rows: { category: string; amount: number }[],
+  series: Colors = SERIES,
+): Slice[] {
+  return toSlices(
+    rows.filter((row) => row.amount > 0),
+    series,
+  );
 }

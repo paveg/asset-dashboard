@@ -1,5 +1,5 @@
 import type { BalanceSheet } from "@asset-dashboard/db/types";
-import { toSlices, type Colors, type Series, type Slice } from "./allocation.ts";
+import { positiveSlices, type Colors, type Series, type Slice } from "./allocation.ts";
 
 // Liabilities are gray, so the colored column is the one the user owns.
 const DEBT: Colors = [
@@ -31,8 +31,8 @@ export function toColumns(sheet: BalanceSheet): Columns | null {
     category: group.category,
     amount: group.total,
   }));
-  const left = [...toSlices(positive(assetRows)), ...reversed(debtRows)];
-  const right = [...toSlices(positive(debtRows), DEBT), ...reversed(assetRows)];
+  const left = [...positiveSlices(assetRows), ...reversed(debtRows)];
+  const right = [...positiveSlices(debtRows, DEBT), ...reversed(assetRows)];
   const net = sumOf(amounts(left)) - sumOf(amounts(right));
   if (net < 0) left.push({ label: "債務超過", amount: -net, series: DEFICIT });
   if (net > 0) right.push({ label: "純資産", amount: net, series: NET_WORTH });
@@ -42,13 +42,7 @@ export function toColumns(sheet: BalanceSheet): Columns | null {
   return { assets: left.map(withShare), claims: right.map(withShare) };
 }
 
-type Row = { category: string; amount: number };
-
-function positive(rows: Row[]) {
-  return rows.filter((row) => row.amount > 0);
-}
-
-function reversed(rows: Row[]): Slice[] {
+function reversed(rows: { category: string; amount: number }[]): Slice[] {
   return rows
     .filter((row) => row.amount < 0)
     .map((row) => ({

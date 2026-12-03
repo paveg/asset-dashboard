@@ -5,7 +5,7 @@ import type {
 } from "@asset-dashboard/db/types";
 import { CalendarDays, Inbox } from "lucide-react";
 import { useApi } from "../api.ts";
-import { toSlices } from "../allocation.ts";
+import { positiveSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
 import { AssetHistoryChart } from "../charts/AssetHistoryChart.tsx";
 import { BalanceChart } from "../charts/BalanceChart.tsx";
@@ -141,8 +141,8 @@ function SideHeading({ title, date, source }: { title: string; date: IsoDate; so
 }
 
 function AssetsCard({ assets }: { assets: Sheet["assets"] }) {
-  const positive = assets.byCategory.filter((row) => row.amount > 0);
-  if (assets.date === null || positive.length === 0) {
+  const slices = positiveSlices(assets.byCategory);
+  if (assets.date === null || slices.length === 0) {
     return (
       <Card label="資産" className="gap-3">
         <CardTitle>資産</CardTitle>
@@ -150,7 +150,6 @@ function AssetsCard({ assets }: { assets: Sheet["assets"] }) {
       </Card>
     );
   }
-  const slices = toSlices(positive);
   const total = slices.reduce((sum, slice) => sum + slice.amount, 0);
   return (
     <Card label="資産" className="gap-4">
