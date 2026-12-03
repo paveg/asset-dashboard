@@ -13,6 +13,7 @@ import {
   scopeKey,
   TOTAL_SCOPE,
   viewOf,
+  withdrawalTag,
   type BankLabels,
   type CashForecast,
   type CashScope,
@@ -272,7 +273,7 @@ function Events({ view: { projection } }: { view: ScopeView }) {
 function eventKey(event: CashEvent): string {
   switch (event.kind) {
     case "card_withdrawal":
-      return `card-${event.card.externalId}-${event.statementMonth}`;
+      return `card-${event.card.externalId}-${event.statementMonth}-${event.date}`;
     case "recurring":
       return `recurring-${event.recurringFlowId}-${event.date}`;
     case "manual":
@@ -282,18 +283,19 @@ function eventKey(event: CashEvent): string {
 
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tone = balanceTone(event.balanceAfter, floor);
+  const tag = event.kind === "card_withdrawal" ? withdrawalTag(event.basis) : null;
   return (
     <tr className="border-b border-border">
       <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
       <td className={`${td} ${fill}`}>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate">{event.description}</span>
-          {event.kind === "card_withdrawal" && !event.confirmed && (
+          {tag && (
             <Tip
-              content="請求額の確定前"
+              content={tag.tip}
               className="shrink-0 border border-border px-1.5 text-[11px] text-muted"
             >
-              見込み
+              {tag.label}
             </Tip>
           )}
         </span>
@@ -360,13 +362,26 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         <Amount value={withdrawals} className="text-sm text-ink" />
       </div>
       {forecast.unmappedCards.length > 0 && (
-        <p className="m-0 pt-2 text-xs text-loss">
+        <a
+          href="/settings"
+          onClick={openSettings}
+          className="flex items-center gap-0.5 pt-2 text-xs text-loss underline-offset-2 hover:underline"
+        >
           {forecast.unmappedCards.map((card) => card.card.name).join("、")}
           の引き落とし口座が未設定です
-        </p>
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
+        </a>
       )}
     </div>
   );
+}
+
+function openSettings(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  event.preventDefault();
+  navigate("/settings");
 }
 
 function DepositRow({

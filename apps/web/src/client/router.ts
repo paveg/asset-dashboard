@@ -1,12 +1,13 @@
-import { ChartLine, House, ReceiptJapaneseYen } from "lucide-react";
+import { ChartLine, House, ReceiptJapaneseYen, Settings } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
-// The Worker answers every path outside /api with the SPA, so these three
-// paths load directly as well as through navigate().
+// The Worker answers every path outside /api with the SPA, so these paths
+// load directly as well as through navigate().
 export const ROUTES = [
   { page: "home", path: "/", label: "ホーム", icon: House },
   { page: "monthly", path: "/monthly", label: "収支", icon: ReceiptJapaneseYen },
   { page: "investments", path: "/investments", label: "投資", icon: ChartLine },
+  { page: "settings", path: "/settings", label: "設定", icon: Settings },
 ] as const;
 
 export type Route = (typeof ROUTES)[number];
