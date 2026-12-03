@@ -47,6 +47,7 @@ function bank(
       amount: yen(flow.amount),
       description: `manual-${flow.id}`,
     })),
+    loanRepayments: [],
   };
 }
 

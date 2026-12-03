@@ -7,6 +7,7 @@ import {
   type Yen,
 } from "../types.ts";
 import { addDays, monthlyOccurrences } from "./calendar.ts";
+import type { LoanRepayment } from "./loan-repayment.ts";
 
 export type RecurringFlow = {
   id: number;
@@ -25,6 +26,7 @@ export type BankInput = {
   floor: Yen;
   recurringFlows: RecurringFlow[];
   manualFlows: ManualFlow[];
+  loanRepayments: LoanRepayment[];
 };
 
 // Where a withdrawal amount comes from. A scraped statement is confirmed
@@ -71,6 +73,12 @@ type ScheduledFlow = {
     }
   | { kind: "recurring"; accountExternalId: string; recurringFlowId: number }
   | { kind: "manual"; accountExternalId: string; manualFlowId: number }
+  | {
+      kind: "loan_repayment";
+      accountExternalId: string;
+      categoryMinor: string;
+      lastPaymentDate: IsoDate;
+    }
 );
 
 export type CashEvent = ScheduledFlow & { balanceAfter: Yen };
@@ -116,7 +124,9 @@ export type TransferSuggestion = {
 
 // Projects each bank and the total of all banks over [from, to]. A bank's
 // balance is its snapshot at the end of balanceDate, so the flows dated on or
-// before balanceDate are already in it. Later flows dated before the window
+// before balanceDate are already in it. An expected loan repayment has not
+// posted, so one dated on or before balanceDate lands on the day after
+// instead. Later flows dated before the window
 // start fold into startBalance, and the rest are the window's events. The
 // window starts at effectiveFrom: `from`, or balanceDate when `from` is
 // earlier. A bank without a snapshot starts at 0 on `from`. The total starts
@@ -296,6 +306,17 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
         amount: flow.amount,
         description: flow.description,
       })),
+    ...bank.loanRepayments
+      .filter((repayment) => repayment.date <= to)
+      .map((repayment): ScheduledFlow => ({
+        kind: "loan_repayment",
+        categoryMinor: repayment.categoryMinor,
+        lastPaymentDate: repayment.lastPaymentDate,
+        date: latest(from, repayment.date),
+        accountExternalId,
+        amount: v.parse(yenSchema, -repayment.amount),
+        description: repayment.description,
+      })),
   ];
 }
 
@@ -353,6 +374,8 @@ function sourceKey(flow: ScheduledFlow): string {
       return `recurring:${flow.recurringFlowId}`;
     case "manual":
       return `manual:${flow.manualFlowId}`;
+    case "loan_repayment":
+      return `loan:${flow.accountExternalId}:${flow.categoryMinor}:${flow.description}:${flow.date}`;
   }
 }
 

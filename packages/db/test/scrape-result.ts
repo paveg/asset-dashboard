@@ -6,6 +6,8 @@ type TransactionInput = {
   date: string;
   amount: number;
   categoryMajor: string;
+  categoryMinor?: string | null;
+  description?: string;
   accountExternalId?: string;
   isTransfer?: boolean;
   counterpartAccountExternalId?: string | null;

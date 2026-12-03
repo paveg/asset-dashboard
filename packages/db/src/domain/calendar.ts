@@ -12,6 +12,11 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return isoDateOf(new Date(Date.UTC(year, month, day + days)));
 }
 
+// The number of days from `from` to `to`, negative when `to` is earlier.
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+}
+
 export function endOfMonth(date: IsoDate): IsoDate {
   const { year, month } = partsOf(date);
   return isoDateOf(new Date(Date.UTC(year, month + 1, 0)));

@@ -363,3 +363,191 @@ it("uses the scraped statement in place of the estimate for the same month", asy
   ).toEqual([{ date: "2026-12-28", amount: -45_000, kind: "card_withdrawal" }]);
   expect(forecast.banks[0]?.events[0]).toMatchObject({ basis: { kind: "unconfirmed" } });
 });
+
+function repayment(externalId: string, date: string) {
+  return {
+    externalId,
+    date,
+    amount: -38_500,
+    categoryMajor: "自動車",
+    categoryMinor: "自動車ローン",
+    description: "ローン",
+  };
+}
+
+it("charges a loan's monthly repayment to its bank until this month's is paid", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [repayment("october", "2026-10-23"), repayment("november", "2026-11-24")],
+    }),
+  );
+
+  const unpaid = await getCashForecast(db, december);
+  await saveScrapeResult(db, scrapeResult({ transactions: [repayment("december", "2026-12-23")] }));
+  const paid = await getCashForecast(db, {
+    ...december,
+    today: v.parse(isoDateSchema, "2026-12-24"),
+  });
+
+  expect(unpaid.banks[0]?.events).toEqual([
+    {
+      kind: "loan_repayment",
+      accountExternalId: "bank",
+      categoryMinor: "自動車ローン",
+      lastPaymentDate: "2026-11-24",
+      date: "2026-12-23",
+      amount: -38_500,
+      description: "ローン",
+      balanceAfter: 450_100,
+    },
+  ]);
+  expect(paid.banks[0]?.events).toEqual([]);
+});
+
+it("still charges a past-due repayment missing from today's snapshot", async () => {
+  // Today's scrape came before December's repayment posted.
+  const christmasEve = v.parse(isoDateSchema, "2026-12-24");
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-12-24", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [repayment("october", "2026-10-23"), repayment("november", "2026-11-24")],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, {
+    from: christmasEve,
+    to: december.to,
+    today: christmasEve,
+  });
+
+  expect(
+    forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
+  ).toEqual([{ kind: "loan_repayment", date: "2026-12-25", amount: -38_500 }]);
+});
+
+function housingRepayment(externalId: string, date: string, amount = -50_000) {
+  return {
+    externalId,
+    date,
+    amount,
+    categoryMajor: "住宅",
+    categoryMinor: "住宅ローン",
+    description: "住宅ローン",
+  };
+}
+
+function loanEventsOf(forecast: Awaited<ReturnType<typeof getCashForecast>>) {
+  return forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount }));
+}
+
+it("charges a month-end repayment once a month when a weekend moved one into the next", async () => {
+  // Due on the last day. 2026-10-31 is a Saturday, so October's posted 11/02.
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-02", category: "預金・現金", amount: 500_000 },
+      ],
+      transactions: [
+        housingRepayment("august", "2026-08-31"),
+        housingRepayment("september", "2026-09-30"),
+        housingRepayment("october", "2026-11-02"),
+      ],
+    }),
+  );
+  const novemberThird = v.parse(isoDateSchema, "2026-11-03");
+  const inNovember = await getCashForecast(db, {
+    from: novemberThird,
+    to: december.to,
+    today: novemberThird,
+  });
+
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-12-03", category: "預金・現金", amount: 450_000 },
+      ],
+      transactions: [housingRepayment("november", "2026-11-30")],
+    }),
+  );
+  const decemberThird = v.parse(isoDateSchema, "2026-12-03");
+  const inDecember = await getCashForecast(db, {
+    from: decemberThird,
+    to: v.parse(isoDateSchema, "2027-01-31"),
+    today: decemberThird,
+  });
+
+  expect(loanEventsOf(inNovember)).toEqual([
+    { kind: "loan_repayment", date: "2026-11-30", amount: -50_000 },
+    { kind: "loan_repayment", date: "2026-12-31", amount: -50_000 },
+  ]);
+  // 2027-01-31 is a Sunday, so January's repayment falls after the window.
+  expect(loanEventsOf(inDecember)).toEqual([
+    { kind: "loan_repayment", date: "2026-12-31", amount: -50_000 },
+  ]);
+});
+
+it("keeps charging last month's unposted repayment after the month turns", async () => {
+  // Due on the 30th. The 11/30 scrape came before November's repayment posted.
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 500_000 },
+      ],
+      transactions: [
+        housingRepayment("september", "2026-09-30"),
+        housingRepayment("october", "2026-10-30"),
+      ],
+    }),
+  );
+  const novemberThirtieth = v.parse(isoDateSchema, "2026-11-30");
+
+  const onNovemberThirtieth = await getCashForecast(db, {
+    from: novemberThirtieth,
+    to: december.to,
+    today: novemberThirtieth,
+  });
+  const onDecemberFirst = await getCashForecast(db, december);
+
+  expect(onNovemberThirtieth.banks[0]?.endBalance).toBe(400_000);
+  expect(loanEventsOf(onDecemberFirst)).toEqual([
+    { kind: "loan_repayment", date: "2026-12-01", amount: -50_000 },
+    { kind: "loan_repayment", date: "2026-12-30", amount: -50_000 },
+  ]);
+  expect(onDecemberFirst.banks[0]?.endBalance).toBe(400_000);
+});
+
+it("charges each of two loans that share a bank, description and category", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 500_000 },
+      ],
+      transactions: [
+        housingRepayment("large-october", "2026-10-27", -80_000),
+        housingRepayment("small-october", "2026-10-27", -30_000),
+        housingRepayment("large-november", "2026-11-27", -80_000),
+        housingRepayment("small-november", "2026-11-27", -30_000),
+      ],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, december);
+
+  // 2026-12-27 is a Sunday.
+  expect(loanEventsOf(forecast)).toEqual([
+    { kind: "loan_repayment", date: "2026-12-28", amount: -80_000 },
+    { kind: "loan_repayment", date: "2026-12-28", amount: -30_000 },
+  ]);
+  expect(forecast.banks[0]?.endBalance).toBe(390_000);
+});

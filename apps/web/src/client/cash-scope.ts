@@ -116,6 +116,23 @@ export function floorStatus(projection: ScopeProjection): FloorStatus {
   return event ? { kind: "breach", event } : { kind: "below-now" };
 }
 
+// The tag on an event whose amount may still change: a card withdrawal not
+// yet confirmed, or a loan repayment expected from the last one.
+export function eventTag(event: CashEvent): { label: string; tip: string } | null {
+  switch (event.kind) {
+    case "card_withdrawal":
+      return withdrawalTag(event.basis);
+    case "loan_repayment":
+      return {
+        label: "見込み",
+        tip: `${event.categoryMinor}。${formatDay(event.lastPaymentDate)}の返済額から計算`,
+      };
+    case "recurring":
+    case "manual":
+      return null;
+  }
+}
+
 // The tag on a card withdrawal whose amount may still change. A confirmed
 // statement has none.
 export function withdrawalTag(basis: WithdrawalBasis): { label: string; tip: string } | null {

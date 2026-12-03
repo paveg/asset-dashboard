@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
 import {
   bankLabels,
+  eventTag,
   floorSentence,
   lowDay,
   parseStoredScope,
@@ -239,6 +240,26 @@ describe("withdrawalTag", () => {
     expect(withdrawalTag({ kind: "estimated", ...period, open: true })).toEqual({
       label: "利用中",
       tip: "11/16〜12/15の利用。締め日まで増えます",
+    });
+  });
+});
+
+describe("eventTag", () => {
+  it("tags an expected loan repayment as an estimate from the last payment", () => {
+    const event: CashEvent = {
+      kind: "loan_repayment",
+      accountExternalId: "bank",
+      categoryMinor: "自動車ローン",
+      lastPaymentDate: date("2026-11-24"),
+      date: date("2026-12-23"),
+      amount: yen(-38_500),
+      description: "ローン",
+      balanceAfter: yen(450_100),
+    };
+
+    expect(eventTag(event)).toEqual({
+      label: "見込み",
+      tip: "自動車ローン。11/24の返済額から計算",
     });
   });
 });

@@ -6,6 +6,7 @@ import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import {
+  eventTag,
   floorSentence,
   lowDay,
   parseStoredScope,
@@ -13,7 +14,6 @@ import {
   scopeKey,
   TOTAL_SCOPE,
   viewOf,
-  withdrawalTag,
   type BankLabels,
   type CashForecast,
   type CashScope,
@@ -271,12 +271,14 @@ function eventKey(event: CashEvent): string {
       return `recurring-${event.recurringFlowId}-${event.date}`;
     case "manual":
       return `manual-${event.manualFlowId}`;
+    case "loan_repayment":
+      return `loan-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}`;
   }
 }
 
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tone = balanceTone(event.balanceAfter, floor);
-  const tag = event.kind === "card_withdrawal" ? withdrawalTag(event.basis) : null;
+  const tag = eventTag(event);
   return (
     <tr className="border-b border-border">
       <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
@@ -309,7 +311,7 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
 
 function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: BankLabels }) {
   const withdrawals = forecast.total.events
-    .filter((event) => event.kind === "card_withdrawal")
+    .filter((event) => event.kind === "card_withdrawal" || event.kind === "loan_repayment")
     .reduce((sum, event) => sum - event.amount, 0);
   return (
     <div className="flex flex-col">

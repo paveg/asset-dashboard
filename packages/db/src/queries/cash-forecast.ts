@@ -10,6 +10,7 @@ import {
   type CashFlowProjection,
   type TransferSuggestion,
 } from "../domain/cash-flow.ts";
+import { expectedLoanRepayments, loanHistoryStart } from "../domain/loan-repayment.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
 import {
@@ -32,8 +33,8 @@ export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestio
 // `from` and the day after each snapshot. `today` decides which billing
 // periods are still open. A scraped withdrawal lands on the card's configured
 // bank, else its derived one. Only a configured card has a billing rule, so
-// only it gets estimates. A scope without a configured floor has a floor of
-// 0.
+// only it gets estimates. Loan repayments are expected from each bank's own
+// recent transactions. A scope without a configured floor has a floor of 0.
 export async function getCashForecast(
   db: Db,
   { from, to, today }: { from: IsoDate; to: IsoDate; today: IsoDate },
@@ -51,55 +52,75 @@ export async function getCashForecast(
 
   // Not db.batch: D1 batch results map columns by name, so the two
   // external_id columns of the card joins would collide.
-  const [banks, floors, recurring, manual, scrapedRows, settlementBanks, billingRows] =
-    await Promise.all([
-      db
-        .select({
-          id: accounts.id,
-          externalId: accounts.externalId,
-          name: accounts.name,
-          institution: accounts.institution,
-          balanceDate: latest.date,
-          balance: sql<number | null>`sum(${assetSnapshots.amount})`,
-        })
-        .from(accounts)
-        .leftJoin(latest, eq(latest.accountId, accounts.id))
-        .leftJoin(
-          assetSnapshots,
-          and(eq(assetSnapshots.accountId, accounts.id), eq(assetSnapshots.date, latest.date)),
-        )
-        .where(eq(accounts.type, "bank"))
-        .groupBy(accounts.id)
-        .orderBy(accounts.id),
-      db.select().from(balanceFloors),
-      db.select().from(recurringFlows).orderBy(recurringFlows.id),
-      db.select().from(manualFlows).where(lte(manualFlows.date, to)),
-      db
-        .select({
-          card: { externalId: card.externalId, name: card.name, institution: card.institution },
-          statementMonth: cardWithdrawals.statementMonth,
-          date: cardWithdrawals.date,
-          amount: cardWithdrawals.amount,
-          confirmed: cardWithdrawals.confirmed,
-        })
-        .from(cardWithdrawals)
-        .innerJoin(card, eq(card.id, cardWithdrawals.cardAccountId))
-        .where(lte(cardWithdrawals.date, to)),
-      getSettlementBanks(db),
-      db
-        .select({
-          cardAccountId: card.id,
-          card: { externalId: card.externalId, name: card.name, institution: card.institution },
-          settlementBankExternalId: settlementBank.externalId,
-          closingDay: cardSettlementAccounts.closingDay,
-          withdrawalDay: cardSettlementAccounts.withdrawalDay,
-          withdrawalMonthOffset: cardSettlementAccounts.withdrawalMonthOffset,
-        })
-        .from(cardSettlementAccounts)
-        .innerJoin(card, eq(card.id, cardSettlementAccounts.cardAccountId))
-        .innerJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
-        .where(isNotNull(cardSettlementAccounts.closingDay)),
-    ]);
+  const [
+    banks,
+    floors,
+    recurring,
+    manual,
+    scrapedRows,
+    settlementBanks,
+    billingRows,
+    bankTransactions,
+  ] = await Promise.all([
+    db
+      .select({
+        id: accounts.id,
+        externalId: accounts.externalId,
+        name: accounts.name,
+        institution: accounts.institution,
+        balanceDate: latest.date,
+        balance: sql<number | null>`sum(${assetSnapshots.amount})`,
+      })
+      .from(accounts)
+      .leftJoin(latest, eq(latest.accountId, accounts.id))
+      .leftJoin(
+        assetSnapshots,
+        and(eq(assetSnapshots.accountId, accounts.id), eq(assetSnapshots.date, latest.date)),
+      )
+      .where(eq(accounts.type, "bank"))
+      .groupBy(accounts.id)
+      .orderBy(accounts.id),
+    db.select().from(balanceFloors),
+    db.select().from(recurringFlows).orderBy(recurringFlows.id),
+    db.select().from(manualFlows).where(lte(manualFlows.date, to)),
+    db
+      .select({
+        card: { externalId: card.externalId, name: card.name, institution: card.institution },
+        statementMonth: cardWithdrawals.statementMonth,
+        date: cardWithdrawals.date,
+        amount: cardWithdrawals.amount,
+        confirmed: cardWithdrawals.confirmed,
+      })
+      .from(cardWithdrawals)
+      .innerJoin(card, eq(card.id, cardWithdrawals.cardAccountId))
+      .where(lte(cardWithdrawals.date, to)),
+    getSettlementBanks(db),
+    db
+      .select({
+        cardAccountId: card.id,
+        card: { externalId: card.externalId, name: card.name, institution: card.institution },
+        settlementBankExternalId: settlementBank.externalId,
+        closingDay: cardSettlementAccounts.closingDay,
+        withdrawalDay: cardSettlementAccounts.withdrawalDay,
+        withdrawalMonthOffset: cardSettlementAccounts.withdrawalMonthOffset,
+      })
+      .from(cardSettlementAccounts)
+      .innerJoin(card, eq(card.id, cardSettlementAccounts.cardAccountId))
+      .innerJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
+      .where(isNotNull(cardSettlementAccounts.closingDay)),
+    db
+      .select({
+        accountExternalId: accounts.externalId,
+        date: transactions.date,
+        amount: transactions.amount,
+        categoryMinor: transactions.categoryMinor,
+        description: transactions.description,
+        isTransfer: transactions.isTransfer,
+      })
+      .from(transactions)
+      .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+      .where(and(eq(accounts.type, "bank"), gte(transactions.date, loanHistoryStart(today)))),
+  ]);
 
   const scraped = scrapedRows.map(({ confirmed, ...row }): CardWithdrawal => ({
     ...row,
@@ -119,6 +140,7 @@ export async function getCashForecast(
     from,
   );
   const spending = await cardSpending(db, billings, estimatesFrom, to);
+  const loanRepayments = expectedLoanRepayments({ today, to, transactions: bankTransactions });
 
   const floorOf = (accountId: number | null) =>
     floors.find((floor) => floor.accountId === accountId)?.floor ?? v.parse(yenSchema, 0);
@@ -133,6 +155,9 @@ export async function getCashForecast(
       floor: floorOf(bank.id),
       recurringFlows: recurring.filter((flow) => flow.accountId === bank.id),
       manualFlows: manual.filter((flow) => flow.accountId === bank.id),
+      loanRepayments: loanRepayments.filter(
+        (repayment) => repayment.accountExternalId === bank.externalId,
+      ),
     })),
     cardWithdrawals: withCardEstimates({
       from: estimatesFrom,
