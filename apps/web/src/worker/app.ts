@@ -15,6 +15,7 @@ import {
   getInvestmentHistory,
   getNetWorthHistory,
 } from "@asset-dashboard/db/queries/monthly-history";
+import { listTransactions } from "@asset-dashboard/db/queries/transactions";
 import {
   createManualFlow,
   createRecurringFlow,
@@ -33,6 +34,7 @@ import {
   manualFlowInputSchema,
   recurringFlowInputSchema,
   scrapeResultSchema,
+  TRANSACTION_KINDS,
   yearMonthSchema,
 } from "@asset-dashboard/db/types";
 import { Hono, type Context } from "hono";
@@ -71,6 +73,20 @@ const cashflowRangeSchema = v.pipe(
     `to must be on or after from and at most ${MAX_CASHFLOW_MONTHS} months from it`,
   ),
 );
+
+const nonEmpty = v.pipe(v.string(), v.minLength(1));
+
+const transactionFilterSchema = v.object({
+  month: yearMonthSchema,
+  account: v.optional(nonEmpty),
+  category: v.optional(nonEmpty),
+  kind: v.optional(v.picklist(TRANSACTION_KINDS)),
+  q: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100))),
+  includeExcluded: v.pipe(
+    v.optional(v.picklist(["true", "false"]), "false"),
+    v.transform((value) => value === "true"),
+  ),
+});
 
 const monthsSchema = v.pipe(
   v.optional(v.string(), "12"),
@@ -160,6 +176,19 @@ export function createApp(
         );
       }
       return c.json(await getCashflow(createDb(c.env.DB), range.output.from, range.output.to));
+    })
+    .get("/api/transactions", requireUser, async (c) => {
+      const filter = v.safeParse(transactionFilterSchema, c.req.query());
+      if (!filter.success) {
+        return c.json(
+          {
+            error:
+              "month must be YYYY-MM, kind income, expense or transfer, q at most 100 characters, includeExcluded true or false",
+          },
+          400,
+        );
+      }
+      return c.json(await listTransactions(createDb(c.env.DB), filter.output));
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
     .get("/api/balance-sheet", requireUser, async (c) =>

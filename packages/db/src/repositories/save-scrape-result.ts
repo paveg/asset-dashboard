@@ -1,4 +1,4 @@
-import { and, gte, inArray, sql } from "drizzle-orm";
+import { and, between, gte, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { jstDateOf } from "../domain/calendar.ts";
@@ -23,7 +23,9 @@ const D1_MAX_BOUND_PARAMETERS = 100;
 // in accounts, a stored statement dated on or after fetchedAt's date in JST
 // that the result leaves out is deleted. Each asset history date the result
 // lists replaces that date's stored categories whole. A liability list
-// replaces the stored list of its date, even when it is empty.
+// replaces the stored list of its date, even when it is empty. Within each
+// period of cashFlowCoverage, a stored transaction of a covered account that
+// the result leaves out is deleted; no other transaction is.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
   const transactionRows = result.transactions.map(
     ({ accountExternalId, counterpartAccountExternalId, ...row }) => ({
@@ -56,6 +58,11 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
 
   const historyDates = [...new Set(result.assetHistory.map((row) => row.date))];
 
+  // Each bound as one JSON parameter, so a month of any length stays under
+  // D1's limit on bound parameters.
+  const listedTransactions = JSON.stringify(result.transactions.map((row) => row.externalId));
+  const coveredAccounts = JSON.stringify(result.cashFlowCoverage.accountExternalIds);
+
   const statements: BatchItem<"sqlite">[] = [
     ...chunkByBoundParameters(result.accounts).map((rows) =>
       db
@@ -69,6 +76,17 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
             type: excluded(accounts.type),
           },
         }),
+    ),
+    ...result.cashFlowCoverage.periods.map(({ start, end }) =>
+      db
+        .delete(transactions)
+        .where(
+          and(
+            between(transactions.date, start, end),
+            sql`${transactions.accountId} in (select ${accounts.id} from ${accounts} where ${accounts.externalId} in (select value from json_each(${coveredAccounts})))`,
+            sql`${transactions.externalId} not in (select value from json_each(${listedTransactions}))`,
+          ),
+        ),
     ),
     ...chunkByBoundParameters(transactionRows).map((rows) =>
       db
@@ -84,6 +102,7 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
             categoryMinor: excluded(transactions.categoryMinor),
             description: excluded(transactions.description),
             isTransfer: excluded(transactions.isTransfer),
+            excluded: excluded(transactions.excluded),
             counterpartAccountId: excluded(transactions.counterpartAccountId),
           },
         }),

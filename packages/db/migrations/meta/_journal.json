@@ -50,6 +50,13 @@
       "when": 1796294335759,
       "tag": "0006_liability_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796314986065,
+      "tag": "0007_transaction_excluded",
+      "breakpoints": true
     }
   ]
 }

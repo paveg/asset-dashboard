@@ -1,18 +1,34 @@
-import type { ScrapeResult } from "@asset-dashboard/db/types";
+import { addMonths, dayInMonth, endOfMonth, monthOf } from "@asset-dashboard/db/domain/calendar";
+import type { IsoDate, ScrapeResult, YearMonth } from "@asset-dashboard/db/types";
 
-// One ingest request per transaction month, newest first, so each POST stays
-// small. Every part carries all accounts and card withdrawals: ingest deletes
-// a card's upcoming withdrawals that a result naming the card leaves out. The
-// newest part also carries the snapshots, holdings, asset history, and
-// liabilities, so each lands once per run.
+type Period = ScrapeResult["cashFlowCoverage"]["periods"][number];
+
+// One ingest request per calendar month that has a transaction or that a /cf
+// period read covers, newest first, so each POST stays small. Each part
+// carries the month's transactions and the read periods cut to the month, so
+// the transactions it deletes are of that month alone, and a month whose rows
+// are all gone still gets a part. Every part carries all accounts and card
+// withdrawals: ingest deletes a card's upcoming withdrawals that a result
+// naming the card leaves out. The newest part also carries the snapshots,
+// holdings, asset history, and liabilities, so each lands once per run.
 export function splitByMonth(result: ScrapeResult): ScrapeResult[] {
-  const months = [...new Set(result.transactions.map((row) => row.date.slice(0, 7)))]
+  const { periods } = result.cashFlowCoverage;
+  const months = [
+    ...new Set([
+      ...result.transactions.map((row) => monthOf(row.date)),
+      ...periods.flatMap(monthsOf),
+    ]),
+  ]
     .toSorted()
     .toReversed();
   if (months.length === 0) return [result];
   return months.map((month, index) => ({
     ...result,
     transactions: result.transactions.filter((row) => row.date.startsWith(month)),
+    cashFlowCoverage: {
+      ...result.cashFlowCoverage,
+      periods: periods.flatMap((period) => cutTo(period, month)),
+    },
     ...(index === 0
       ? {}
       : {
@@ -23,6 +39,21 @@ export function splitByMonth(result: ScrapeResult): ScrapeResult[] {
           liabilities: null,
         }),
   }));
+}
+
+function monthsOf({ start, end }: Period): YearMonth[] {
+  const months: YearMonth[] = [];
+  for (let month = monthOf(start); month <= monthOf(end); month = addMonths(month, 1)) {
+    months.push(month);
+  }
+  return months;
+}
+
+function cutTo({ start, end }: Period, month: YearMonth): Period[] {
+  const first: IsoDate = dayInMonth(month, 1);
+  const last = endOfMonth(first);
+  const cut = { start: start > first ? start : first, end: end < last ? end : last };
+  return cut.start <= cut.end ? [cut] : [];
 }
 
 // What a dry run prints: counts and date ranges, never a name or an amount.
@@ -37,11 +68,16 @@ export function summarize(result: ScrapeResult, requests: number) {
     transactions: {
       count: result.transactions.length,
       transfers: result.transactions.filter((row) => row.isTransfer).length,
+      excluded: result.transactions.filter((row) => row.excluded).length,
       transfersWithCounterpart: result.transactions.filter(
         (row) => row.counterpartAccountExternalId !== null,
       ).length,
       byMonth: countBy(result.transactions, (row) => row.date.slice(0, 7)),
       dates: range(result.transactions.map((row) => row.date)),
+    },
+    cashFlowCoverage: {
+      accounts: result.cashFlowCoverage.accountExternalIds.length,
+      periods: result.cashFlowCoverage.periods,
     },
     snapshots: {
       count: result.snapshots.length,

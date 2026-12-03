@@ -4,7 +4,7 @@
 // MoneyForward would show it.
 
 // category is the heading MoneyForward lists the account under on its top
-// page: 銀行, カード, 証券, or one the crawler skips, such as ポイント.
+// page: 銀行, カード, 証券, ポイント, 電子マネー・プリペイド, ...
 export type Account = { id: string; name: string; category: string };
 
 export type Transaction = {

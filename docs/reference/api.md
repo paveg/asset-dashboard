@@ -27,6 +27,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 | ルート                                                 | 返す内容                                                                                                                     |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、分類ごとの金額 (`byCategory`)。振替 (`isTransfer`) は含めません。`month` は必須です。            |
+| `GET /api/transactions?month=YYYY-MM`                  | その月の明細。全種類の口座の取引を新しい順に返します。中身は下に書きます。                                                   |
 | `GET /api/cashflow?from=YYYY-MM&to=YYYY-MM`            | `from` から `to` までの月ごとの収入、支出、差額。中身は下に書きます。                                                        |
 | `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
 | `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
@@ -37,6 +38,8 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 `GET /api/summary` と `GET /api/cashflow` の金額は次のとおりです。
 
+- 数えるのは、種類が `bank`、`card`、`securities` の口座の取引だけです。電子マネーやポイントなど、ほかの種類の口座の取引は数えません。
+- 計算対象外 (`excluded`) の取引は数えません。
 - 収入 (`income`) は入金の合計、支出 (`expense`) は出金の合計、差額 (`net`) は収入から支出を引いた額です。返金のような支出の大分類への入金も収入に数えます。
 - `byCategory` は分類ごとの入金と出金を相殺した額 (`amount`) です。マイナスが支出、プラスが収入で、合計は差額になります。分類は大分類 (`categoryMajor`) ですが、MoneyForward の大分類「収入」だけは中分類 (`categoryMinor`) ごとに分けます。ほかの大分類と中分類のない収入の `categoryMinor` は `null` です。額の小さい順に並べます。
 
@@ -51,6 +54,46 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
   { "month": "2026-11", "income": 0, "expense": 0, "net": 0 }
 ]
 ```
+
+`GET /api/transactions` は、MoneyForward の明細の写しを読むルートです。
+クエリは次のとおりです。形式が合わないと 400 です。
+
+| クエリ            | 意味                                                                                                            |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `month`           | 必須。`YYYY-MM` の暦月です。                                                                                    |
+| `account`         | その口座 (`externalId`) の取引だけにします。                                                                    |
+| `category`        | その大分類 (`categoryMajor`) の取引だけにします。                                                               |
+| `kind`            | `income` は振替でない入金、`expense` は振替でない出金、`transfer` は振替だけにします。                          |
+| `q`               | 内容 (`description`) にこの文字列を含む取引だけにします。英字の大文字と小文字は区別しません。100 文字までです。 |
+| `includeExcluded` | `true` にすると、計算対象外の取引も含めます。既定は `false` です。                                              |
+
+- 既定では、計算対象外の取引のうち振替でないものを除きます。振替は計算対象外でも返します。MoneyForward では振替のほとんどが計算対象外で、除くと振替が見えなくなるためです。
+- 口座の種類は問いません。電子マネーやポイントの取引も返します。
+- 日付の新しい順に並べます。
+
+```json
+{
+  "month": "2026-11",
+  "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+  "transactions": [
+    {
+      "externalId": "mf-...",
+      "date": "2026-11-27",
+      "amount": -30000,
+      "description": "口座振替 カード",
+      "categoryMajor": "振替",
+      "categoryMinor": null,
+      "isTransfer": true,
+      "excluded": true,
+      "account": { "externalId": "mf-...", "name": "A銀行", "type": "bank" },
+      "counterpart": { "externalId": "mf-...", "name": "Aカード", "type": "card" }
+    }
+  ]
+}
+```
+
+- `account` は取引の口座で、`counterpart` は振替の相手の口座です。相手が分からなければ `null` です。`type` の値は[データモデル](data-model.md#accounts)にあります。
+- `moneyforwardUrl` は MoneyForward の `/cf` でその月を開く URL です。形は `/cf` の CSV ダウンロードのリンクにならっています。実際の MoneyForward で開けるかはまだ確かめていません。
 
 `GET /api/cash-forecast` の期間は次のとおりです。
 
@@ -144,6 +187,8 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
 取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` にします。省くと 400 です。省いた取引を `null` として上書きすると、保存済みの相手の口座が消え、推定した引き落とし口座も消えるためです。
+取引の `excluded` は MoneyForward の計算対象外です。省くと `false` です。
+`cashFlowCoverage` は、結果が `/cf` の行をすべて載せている期間 (`periods`) と口座 (`accountExternalIds`) です。この期間とこの口座の保存済みの取引のうち、結果にないものを消します。省くと、取引は何も消しません。
 `liabilities` はその日の負債の一覧 (`date` と `items`) で、一覧が空でも送ります。一覧を送らないリクエストでは `null` にし、保存済みの一覧はそのまま残ります。
 成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落とし、資産推移、負債の件数を返します。負債の件数は一覧の行数で、`null` のときは 0 です。
 保存の決まりは[データモデル](data-model.md)にあります。

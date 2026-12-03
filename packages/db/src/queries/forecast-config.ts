@@ -16,6 +16,7 @@ import type {
   RecurringFlowRow,
   SettlementBank,
 } from "../types.ts";
+import { countedTransaction } from "./counted.ts";
 
 export async function listBanks(db: Db): Promise<AccountSummary[]> {
   return db
@@ -79,7 +80,7 @@ export async function getSettlementBanks(db: Db): Promise<Map<string, Settlement
       .from(transactions)
       .innerJoin(bank, and(eq(bank.id, transactions.accountId), eq(bank.type, "bank")))
       .innerJoin(card, and(eq(card.id, transactions.counterpartAccountId), eq(card.type, "card")))
-      .where(sql`${transactions.amount} < 0`)
+      .where(and(countedTransaction, sql`${transactions.amount} < 0`))
       .orderBy(desc(transactions.date), desc(transactions.id)),
   ]);
   return settlementBanks(configured, payments);

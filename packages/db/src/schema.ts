@@ -39,6 +39,8 @@ export const transactions = sqliteTable("transactions", {
   categoryMinor: text("category_minor"),
   description: text("description").notNull(),
   isTransfer: integer("is_transfer", { mode: "boolean" }).notNull(),
+  // MoneyForward's 計算対象外.
+  excluded: integer("excluded", { mode: "boolean" }).notNull().default(false),
   // The other side of a transfer, when the source names a known account.
   counterpartAccountId: integer("counterpart_account_id").references(() => accounts.id),
 });

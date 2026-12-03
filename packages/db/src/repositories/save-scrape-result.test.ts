@@ -295,6 +295,100 @@ it("keeps the withdrawals of a card the result does not include", async () => {
   ]);
 });
 
+async function storedTransactions() {
+  const rows = await db
+    .select({ externalId: transactions.externalId, excluded: transactions.excluded })
+    .from(transactions)
+    .orderBy(transactions.externalId);
+  return rows;
+}
+
+const NOVEMBER = { start: "2026-11-01", end: "2026-11-30" };
+
+it("deletes a covered account's transaction the result leaves out, in the covered period only", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        { externalId: "bank-nov-kept", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+        { externalId: "bank-nov-gone", date: "2026-11-30", amount: -200, categoryMajor: "食費" },
+        { externalId: "bank-oct", date: "2026-10-31", amount: -300, categoryMajor: "食費" },
+        {
+          externalId: "card-nov-gone",
+          accountExternalId: "card",
+          date: "2026-11-01",
+          amount: -400,
+          categoryMajor: "食費",
+        },
+        {
+          externalId: "savings-nov",
+          accountExternalId: "savings",
+          date: "2026-11-10",
+          amount: -500,
+          categoryMajor: "食費",
+        },
+      ],
+    }),
+  );
+  const next = scrapeResult({
+    transactions: [
+      { externalId: "bank-nov-kept", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+    ],
+    cashFlowCoverage: { accountExternalIds: ["bank", "card"], periods: [NOVEMBER] },
+  });
+  await saveScrapeResult(db, next);
+  const afterOnce = await storedTransactions();
+  await saveScrapeResult(db, next);
+
+  expect(afterOnce.map((row) => row.externalId)).toEqual([
+    "bank-nov-kept",
+    "bank-oct",
+    "savings-nov",
+  ]);
+  expect(await storedTransactions()).toEqual(afterOnce);
+});
+
+it("deletes nothing without coverage", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        { externalId: "nov", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+      ],
+    }),
+  );
+  await saveScrapeResult(db, scrapeResult({}));
+
+  expect(await storedTransactions()).toEqual([{ externalId: "nov", excluded: false }]);
+});
+
+it("keeps a month's rows past D1's limit on bound parameters and deletes the one gone", async () => {
+  const rows = Array.from({ length: 150 }, (_, index) => ({
+    externalId: `tx-${String(index).padStart(3, "0")}`,
+    date: `2026-11-${String((index % 30) + 1).padStart(2, "0")}`,
+    amount: -100,
+    categoryMajor: "食費",
+  }));
+  const coverage = { accountExternalIds: ["bank"], periods: [NOVEMBER] };
+  await saveScrapeResult(db, scrapeResult({ transactions: rows, cashFlowCoverage: coverage }));
+  await saveScrapeResult(
+    db,
+    scrapeResult({ transactions: rows.slice(1), cashFlowCoverage: coverage }),
+  );
+
+  const stored = await storedTransactions();
+  expect(stored).toHaveLength(149);
+  expect(stored.map((row) => row.externalId)).not.toContain("tx-000");
+});
+
+it("marks a stored row 計算対象外 once MoneyForward does", async () => {
+  const row = { externalId: "dinner", date: "2026-11-05", amount: -5_000, categoryMajor: "食費" };
+  await saveScrapeResult(db, scrapeResult({ transactions: [row] }));
+  await saveScrapeResult(db, scrapeResult({ transactions: [{ ...row, excluded: true }] }));
+
+  expect(await storedTransactions()).toEqual([{ externalId: "dinner", excluded: true }]);
+});
+
 it("saves nothing when one statement in the batch fails", async () => {
   const orphaned = {
     ...result,

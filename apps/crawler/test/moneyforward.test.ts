@@ -29,7 +29,7 @@ const FETCHED_AT = "2026-12-01T21:30:00.000Z";
 describe("buildScrapeResult", () => {
   const { result, skipped } = buildScrapeResult(pages, FETCHED_AT);
 
-  it("keeps bank, card and securities accounts and skips other categories", () => {
+  it("keeps every account, typed by its category", () => {
     expect(result.accounts).toEqual([
       { externalId: "mf-bankAAA111", name: "テスト銀行", institution: "テスト銀行", type: "bank" },
       {
@@ -50,11 +50,17 @@ describe("buildScrapeResult", () => {
         institution: "テスト証券",
         type: "securities",
       },
+      {
+        externalId: "mf-pointEEE555",
+        name: "テストポイント",
+        institution: "テストポイント",
+        type: "point",
+      },
     ]);
-    expect(skipped.accountsByCategory).toEqual({ ポイント: 1 });
+    expect(skipped.otherAccountsByCategory).toEqual({});
   });
 
-  it("signs amounts, links transfers to their other side and skips excluded rows and unknown accounts", () => {
+  it("signs amounts, links transfers to their other side, flags excluded rows and skips unknown accounts", () => {
     expect(result.transactions).toEqual([
       {
         externalId: "mf-tx1001",
@@ -65,6 +71,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "給与",
         description: "給与 テスト株式会社",
         isTransfer: false,
+        excluded: false,
         counterpartAccountExternalId: null,
       },
       {
@@ -76,6 +83,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "カフェ",
         description: "テストカフェ",
         isTransfer: false,
+        excluded: false,
         counterpartAccountExternalId: null,
       },
       {
@@ -87,7 +95,20 @@ describe("buildScrapeResult", () => {
         categoryMinor: null,
         description: "テスト証券へ振替",
         isTransfer: true,
+        excluded: false,
         counterpartAccountExternalId: "mf-secDDD444",
+      },
+      {
+        externalId: "mf-tx1004",
+        accountExternalId: "mf-cardCCC333",
+        date: "2026-11-12",
+        amount: -3_000,
+        categoryMajor: "日用品",
+        categoryMinor: "ドラッグストア",
+        description: "テスト通販の注文",
+        isTransfer: false,
+        excluded: true,
+        counterpartAccountExternalId: null,
       },
       {
         externalId: "mf-tx1006",
@@ -98,6 +119,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: null,
         description: "口座振替 テストカード",
         isTransfer: true,
+        excluded: true,
         counterpartAccountExternalId: "mf-cardCCC333",
       },
       {
@@ -109,6 +131,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: null,
         description: "振込",
         isTransfer: true,
+        excluded: false,
         counterpartAccountExternalId: null,
       },
       {
@@ -120,6 +143,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "日用品",
         description: "年末の買い物",
         isTransfer: false,
+        excluded: false,
         counterpartAccountExternalId: null,
       },
       {
@@ -131,11 +155,38 @@ describe("buildScrapeResult", () => {
         categoryMinor: "食料品",
         description: "年始の買い物",
         isTransfer: false,
+        excluded: false,
         counterpartAccountExternalId: null,
       },
     ]);
-    expect(skipped.excludedTransactions).toBe(1);
     expect(skipped.transactionsOfUnknownAccounts).toBe(1);
+  });
+
+  it("covers each /cf period read, for the accounts its rows can be told apart by", () => {
+    expect(result.cashFlowCoverage).toEqual({
+      accountExternalIds: [
+        "mf-bankAAA111",
+        "mf-bankBBB222",
+        "mf-cardCCC333",
+        "mf-secDDD444",
+        "mf-pointEEE555",
+      ],
+      periods: [
+        { start: "2026-11-01", end: "2026-11-30" },
+        { start: "2025-12-25", end: "2026-01-24" },
+      ],
+    });
+  });
+
+  it("leaves an account whose name another shares out of the coverage", () => {
+    const twinName = pages.home.replace("テストポイント", "テスト銀行");
+    const { result: shared } = buildScrapeResult({ ...pages, home: twinName }, FETCHED_AT);
+    expect(shared.cashFlowCoverage.accountExternalIds).toEqual([
+      "mf-bankBBB222",
+      "mf-cardCCC333",
+      "mf-secDDD444",
+    ]);
+    expect(shared.transactions.map((row) => row.accountExternalId)).not.toContain("mf-bankAAA111");
   });
 
   it("sums each account's portfolio rows by category on the JST date of the scrape", () => {
@@ -398,6 +449,29 @@ describe("parseCashFlowPage", () => {
       { mfId: "tx1006", accountName: "テスト銀行", counterpartName: "テストカード" },
       { mfId: "tx1007", accountName: "ネットテスト銀行", counterpartName: null },
     ]);
+  });
+
+  // The markup of the one such row seen on a live page, as the committed
+  // twin page (test/fixtures/twin/cf.html) keeps it, with names filled in.
+  it("files an incoming transfer whose other side is 未設定 in transfer_account_box_02 under its own account", () => {
+    const html = fixture("cash-flow-2026-11.html").replace(
+      /<td class="note calc">\s*ネットテスト銀行\s*<div class="transfer_account_box">未設定<\/div>\s*<\/td>/,
+      `<td class="calc">
+        <div class="noform transfer_account_box_02">
+          <a class="disable-link-color" href="#x" role="button">未設定</a>
+          <i class="icon-pencil pull-right"></i>
+        </div>
+        <div class="transfer_account_box">ネットテスト銀行</div>
+      </td>`,
+    );
+    expect(html).toContain("transfer_account_box_02");
+    const row = parseCashFlowPage(html).transactions.find(({ mfId }) => mfId === "tx1007");
+    expect(row).toMatchObject({
+      accountName: "ネットテスト銀行",
+      counterpartName: null,
+      amount: 10_000,
+      isTransfer: true,
+    });
   });
 
   it("rejects a row whose amount it cannot read", () => {

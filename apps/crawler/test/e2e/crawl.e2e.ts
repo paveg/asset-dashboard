@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as v from "valibot";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startTwin, type Twin } from "../twin/server.ts";
 import { day1, day2, day3, LOGIN } from "../twin/scenarios.ts";
@@ -139,9 +140,17 @@ async function startWorker(persistTo: string) {
   throw new Error(`wrangler dev did not start:\n${dev.output()}`);
 }
 
-async function crawl(now: string) {
+async function crawl(now: string, months = 4) {
   const { exited } = run(
-    ["--import", "./test/e2e/clock.ts", "src/run.ts", "--source", "moneyforward", "--months", "4"],
+    [
+      "--import",
+      "./test/e2e/clock.ts",
+      "src/run.ts",
+      "--source",
+      "moneyforward",
+      "--months",
+      String(months),
+    ],
     {
       env: {
         ...BASE_ENV,
@@ -169,6 +178,16 @@ async function api(now: string, route: string, put?: unknown): Promise<unknown> 
   });
   if (!response.ok) throw new Error(`${route}: ${response.status} ${await response.text()}`);
   return response.json();
+}
+
+const transactionListSchema = v.object({
+  transactions: v.array(v.object({ externalId: v.string() })),
+});
+
+// The ids of a month's 明細, newest first.
+async function transactionIds(now: string, query: string) {
+  const list = v.parse(transactionListSchema, await api(now, `/api/transactions?${query}`));
+  return list.transactions.map((row) => row.externalId);
 }
 
 function eventsSince(start: number) {
@@ -404,6 +423,40 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day1, "/api/summary?month=2026-12")).toEqual(decemberSummary("交通費"));
   });
 
+  it("day 1: the 明細 of every account, the 計算対象外 rows flagged", async () => {
+    expect(await transactionIds(NOW.day1, "month=2026-12&account=mf-emoney-1")).toEqual([
+      "mf-em-1202",
+    ]);
+    expect(await api(NOW.day1, "/api/transactions?month=2026-11&account=mf-bank-1")).toMatchObject({
+      moneyforwardUrl: "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+      transactions: expect.arrayContaining([
+        // An incoming transfer whose other side is 未設定, filed under its
+        // own account.
+        expect.objectContaining({
+          externalId: "mf-in-11",
+          amount: 5_000,
+          isTransfer: true,
+          account: { externalId: "mf-bank-1", name: "ツイン銀行", type: "bank" },
+          counterpart: null,
+        }),
+        expect.objectContaining({
+          externalId: "mf-charge-11",
+          counterpart: { externalId: "mf-emoney-1", name: "ツイン電子マネー", type: "emoney" },
+        }),
+      ]),
+    });
+    expect(await transactionIds(NOW.day1, "month=2026-11&account=mf-bank-1")).not.toContain(
+      "mf-bank-ex-11",
+    );
+    expect(
+      await api(NOW.day1, "/api/transactions?month=2026-11&account=mf-bank-1&includeExcluded=true"),
+    ).toMatchObject({
+      transactions: expect.arrayContaining([
+        expect.objectContaining({ externalId: "mf-bank-ex-11", excluded: true }),
+      ]),
+    });
+  });
+
   it("day 1: the balance sheet sets the latest assets against the liabilities", async () => {
     expect(await api(NOW.day1, "/api/balance-sheet")).toEqual({
       assets: {
@@ -515,11 +568,21 @@ describe("the crawler against the fake MoneyForward", () => {
     expect(await api(NOW.day2, "/api/summary?month=2026-12")).toEqual(decemberSummary("食費"));
   });
 
+  it("day 2: a transaction gone from MoneyForward is gone from the copy", async () => {
+    expect(await transactionIds(NOW.day2, "month=2026-12&account=mf-emoney-1")).toEqual([]);
+    expect(await transactionIds(NOW.day2, "month=2026-11&account=mf-emoney-1")).toEqual([
+      "mf-em-1119",
+      "mf-charged-11",
+    ]);
+  });
+
   it("day 3: an expired ME session signs in again through the live ID session", async () => {
     twin.setScenario(day3);
     twin.expireMeSessions();
     const start = twin.events.length;
-    await crawl(NOW.day3);
+    // December and November only, so September's water bill, gone from
+    // MoneyForward, is in a month this run does not read.
+    await crawl(NOW.day3, 2);
 
     expect(eventsSince(start).filter((event) => /^(id|me):(?!cf|group)/.test(event))).toEqual([
       // The session check: /accounts without an ME session leads, through
@@ -553,6 +616,7 @@ describe("the crawler against the fake MoneyForward", () => {
     });
   });
 
+  // The forecast's water bill still reads September's 2,233 as the least.
   it("day 3: a withdrawal gone from its card's page leaves the forecast", async () => {
     expect(await api(NOW.day3, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-07", [
@@ -563,9 +627,23 @@ describe("the crawler against the fake MoneyForward", () => {
         { ...waterBillOn("2027-01-15"), balanceAfter: 442_400 },
       ]),
     );
+  });
+
+  it("day 3: a transaction marked 計算対象外 leaves the totals and stays in the copy", async () => {
+    // November less カードB's 25,000 of travel.
     expect(await api(NOW.day3, "/api/summary?month=2026-11")).toMatchObject({
       income: 301_000,
-      expense: 109_810,
+      expense: 84_810,
+    });
+    expect(await transactionIds(NOW.day3, "month=2026-11&account=mf-card-b")).not.toContain(
+      "mf-b-1112",
+    );
+    expect(
+      await api(NOW.day3, "/api/transactions?month=2026-11&account=mf-card-b&includeExcluded=true"),
+    ).toMatchObject({
+      transactions: expect.arrayContaining([
+        expect.objectContaining({ externalId: "mf-b-1112", amount: -25_000, excluded: true }),
+      ]),
     });
   });
 

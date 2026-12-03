@@ -17,6 +17,10 @@ import type { Scenario, Transaction } from "./scenario.ts";
 // - The 家計 group, selected at the start, shows only the bank.
 // - ツイン証券 holds cash, a fund and a stock.
 // - The salary, over 100,000, is the one income.
+// - ツイン銀行 has one 計算対象外 expense, and one incoming transfer whose
+//   other side is 未設定.
+// - ツイン電子マネー, charged from the bank, has its own spending. Neither
+//   counts in any total or forecast.
 
 export const LOGIN = { email: "twin@example.com", password: "twin-password", totp: "123456" };
 
@@ -26,6 +30,7 @@ const accounts = [
   { id: "card-b", name: "ツインカードB", category: "カード" },
   { id: "sec-1", name: "ツイン証券", category: "証券" },
   { id: "point-1", name: "ツインポイント", category: "ポイント" },
+  { id: "emoney-1", name: "ツイン電子マネー", category: "電子マネー・プリペイド" },
 ];
 
 const loan = (id: string, date: string): Transaction => ({
@@ -134,6 +139,65 @@ const transactions: Transaction[] = [
     major: "趣味・娯楽",
     minor: "旅行",
   },
+  {
+    id: "bank-ex-11",
+    accountId: "bank-1",
+    date: "2026-11-10",
+    amount: -20_000,
+    description: "立替",
+    kind: "spending",
+    major: "交際費",
+    minor: "飲み会",
+    excluded: true,
+  },
+  {
+    id: "in-11",
+    accountId: "bank-1",
+    date: "2026-11-20",
+    amount: 5_000,
+    description: "振込 ツイン",
+    kind: "transfer",
+    counterpartId: null,
+  },
+  {
+    id: "charge-11",
+    accountId: "bank-1",
+    date: "2026-11-18",
+    amount: -3_000,
+    description: "チャージ",
+    kind: "transfer",
+    counterpartId: "emoney-1",
+  },
+  {
+    id: "charged-11",
+    accountId: "emoney-1",
+    date: "2026-11-18",
+    amount: 3_000,
+    description: "チャージ",
+    kind: "transfer",
+    counterpartId: "bank-1",
+  },
+  {
+    id: "em-1119",
+    accountId: "emoney-1",
+    date: "2026-11-19",
+    amount: -480,
+    description: "コンビニ",
+    kind: "spending",
+    major: "食費",
+    minor: "食料品",
+  },
+  // Gone on day 2.
+  {
+    id: "em-1202",
+    accountId: "emoney-1",
+    date: "2026-12-02",
+    amount: -300,
+    description: "自販機",
+    kind: "spending",
+    major: "食費",
+    minor: "食料品",
+  },
 ];
 
 const CATEGORIES = ["預金・現金", "投資信託"];
@@ -203,13 +267,17 @@ export const day1: Scenario = {
   },
 };
 
-// Friday: everything owed is paid off, and the user files the train fare
-// under 食費 instead.
+// Friday: everything owed is paid off, the user files the train fare under
+// 食費 instead, and the e-money's 自販機 is gone from MoneyForward.
 export const day2: Scenario = {
   ...day1,
   today: "2026-12-04",
-  transactions: day1.transactions.map((row) =>
-    row.id === "a-1201" && row.kind === "spending" ? { ...row, major: "食費", minor: "外食" } : row,
+  transactions: day1.transactions.flatMap((row) =>
+    row.id === "em-1202"
+      ? []
+      : row.id === "a-1201" && row.kind === "spending"
+        ? [{ ...row, major: "食費", minor: "外食" }]
+        : [row],
   ),
   liabilities: [],
   history: {
@@ -223,10 +291,19 @@ export const day2: Scenario = {
 };
 
 // Monday: the ME session has expired; the ID session has not. ツインカードB's
-// withdrawal is gone from its page, as when the issuer takes it back.
+// withdrawal is gone from its page, as when the issuer takes it back. The
+// user marks カードB's travel 計算対象外. September's water bill is gone too,
+// in a month the day's run does not read.
 export const day3: Scenario = {
   ...day2,
   today: "2026-12-07",
+  transactions: day2.transactions.flatMap((row) =>
+    row.id === "water-09"
+      ? []
+      : row.id === "b-1112" && row.kind === "spending"
+        ? [{ ...row, excluded: true }]
+        : [row],
+  ),
   cards: { "card-a": "未定" },
   liabilities: [
     {
