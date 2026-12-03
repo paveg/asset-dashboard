@@ -27,7 +27,10 @@ import { load, type CheerioAPI } from "cheerio";
 // --report prints each output's surviving text nodes and attribute values
 // with counts, for checking by eye that no data is left.
 
-type LabelGroup = { why: string; labels: string[] };
+// A group marked category names categories that differ from user to user.
+// minimize.ts hides them, so a published page does not show which ones the
+// user has.
+type LabelGroup = { why: string; category?: true; labels: string[] };
 
 export const LABELS: LabelGroup[] = [
   {
@@ -44,9 +47,6 @@ export const LABELS: LabelGroup[] = [
       "名称",
       "残高",
       "保有金融機関",
-      "預金・現金",
-      "株式(現物)",
-      "投資信託",
       "引き落とし予定額",
       "引き落とし予定額合計",
       "未確定",
@@ -54,10 +54,12 @@ export const LABELS: LabelGroup[] = [
       "利用分",
       "分",
       "月末",
-      "銀行",
-      "カード",
-      "証券",
     ],
+  },
+  {
+    why: "parse.ts or build.ts matches it, as an account or asset category",
+    category: true,
+    labels: ["銀行", "カード", "証券", "預金・現金", "株式(現物)", "投資信託"],
   },
   {
     why: "fixed MoneyForward headings, column headers and controls",
@@ -119,6 +121,7 @@ export const LABELS: LabelGroup[] = [
   },
   {
     why: "MoneyForward's asset, liability and account categories",
+    category: true,
     labels: [
       "預金・現金・暗号資産",
       "株式(信用)",
@@ -157,6 +160,7 @@ export const LABELS: LabelGroup[] = [
   },
   {
     why: "MoneyForward's standard transaction categories (大項目, 中項目)",
+    category: true,
     labels: [
       "未分類",
       "収入",
