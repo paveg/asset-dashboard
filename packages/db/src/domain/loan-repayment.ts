@@ -6,16 +6,26 @@ import {
   matchPayments,
   monthlySeries,
   regularPayments,
+  seriesHistory,
   type BankTransaction,
   type MonthlySeries,
+  type SeriesHistory,
   type SeriesKind,
 } from "./monthly-series.ts";
 
 // A repayment is debited on its due date moved past a weekend, never before.
-export const LOAN_SERIES: SeriesKind = { shifts: ["later"], advanceDays: 0 };
+export const LOAN_SERIES: SeriesKind = {
+  shifts: ["later"],
+  advanceDays: 0,
+  lateDays: 0,
+  period: 1,
+  paidMonths: 2,
+  onTimeMonths: 0,
+};
 
 // A repayment expected to leave accountExternalId on `date`, repeating the
-// payment of lastPaymentDate. amount is what leaves the bank.
+// payment of lastPaymentDate. amount is what leaves the bank, and history
+// the payments of its series.
 export type LoanRepayment = {
   accountExternalId: string;
   description: string;
@@ -23,12 +33,18 @@ export type LoanRepayment = {
   date: IsoDate;
   amount: Yen;
   lastPaymentDate: IsoDate;
+  history: SeriesHistory;
 };
 
-// The repayments expected from last month through `to`, by date. A loan
-// payment is a non-transfer outflow whose categoryMinor names a loan (ローン).
-// A series of them (see monthlySeries) is due on a date moved past a weekend,
-// and may hold several loans due on the same day.
+// A loan payment is a non-transfer outflow whose categoryMinor names a loan
+// (ローン).
+export function isLoanPayment(row: BankTransaction): boolean {
+  return !row.isTransfer && row.amount < 0 && row.categoryMinor?.includes("ローン") === true;
+}
+
+// The repayments expected from last month through `to`, by date. A series
+// of loan payments (see monthlySeries) is due on a date moved past a
+// weekend, and may hold several loans due on the same day.
 //
 // The series' loans are the payments of the latest month with the most
 // payments, and each later month owes the loans its payments did not match
@@ -43,10 +59,7 @@ export function expectedLoanRepayments({
   to: IsoDate;
   transactions: BankTransaction[];
 }): LoanRepayment[] {
-  const payments = transactions.filter(
-    (row) => !row.isTransfer && row.amount < 0 && row.categoryMinor?.includes("ローン") === true,
-  );
-  return monthlySeries({ payments, today, kind: LOAN_SERIES })
+  return monthlySeries({ payments: transactions.filter(isLoanPayment), today, kind: LOAN_SERIES })
     .flatMap((series) => seriesRepayments(series, today, to))
     .toSorted((a, b) => compare(a.date, b.date) || a.amount - b.amount);
 }
@@ -57,6 +70,7 @@ function seriesRepayments(series: MonthlySeries, today: IsoDate, to: IsoDate): L
   const regular = regularPayments(series, loanCount);
   if (!regular) return [];
   const { month: loanMonth, payments: loans } = regular;
+  const history = seriesHistory(series);
 
   const repayments: LoanRepayment[] = [];
   const lastMonth = addMonths(monthOf(today), -1);
@@ -74,6 +88,7 @@ function seriesRepayments(series: MonthlySeries, today: IsoDate, to: IsoDate): L
         date,
         amount: v.parse(yenSchema, -loan.amount),
         lastPaymentDate: loan.date,
+        history,
       });
     }
   }

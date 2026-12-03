@@ -4,6 +4,8 @@ import type { Scenario, Transaction } from "./scenario.ts";
 //
 // - ツイン銀行 pays オートローン (自動車ローン) on 末日: 9/30, then 10/31, a
 //   Saturday, which posts on Monday 11/2, then 11/30.
+// - ツイン銀行 pays 水道料金 (水道代) on the 15th: 9/15, 10/15, then 11/15, a
+//   Sunday, which posts on Monday 11/16. The amount varies each month.
 // - ツインカードA reads 未定 and is billed by rule (closing on the 15th,
 //   withdrawn on the 10th of the next month), from its own spending. One
 //   expense and one refund on it are 計算対象外 and must not count.
@@ -37,10 +39,24 @@ const loan = (id: string, date: string): Transaction => ({
   minor: "自動車ローン",
 });
 
+const waterBill = (id: string, date: string, amount: number): Transaction => ({
+  id,
+  accountId: "bank-1",
+  date,
+  amount,
+  description: "水道料金",
+  kind: "spending",
+  major: "水道・光熱費",
+  minor: "水道代",
+});
+
 const transactions: Transaction[] = [
   loan("loan-09", "2026-09-30"),
   loan("loan-10", "2026-11-02"),
   loan("loan-11", "2026-11-30"),
+  waterBill("water-09", "2026-09-15", -2_233),
+  waterBill("water-10", "2026-10-15", -3_300),
+  waterBill("water-11", "2026-11-16", -2_810),
   {
     id: "salary-11",
     accountId: "bank-1",

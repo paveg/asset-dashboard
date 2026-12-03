@@ -5,6 +5,7 @@ import type {
   TransferSuggestion,
   WithdrawalBasis,
 } from "@asset-dashboard/db/domain/cash-flow";
+import type { SeriesHistory } from "@asset-dashboard/db/domain/monthly-series";
 import type { AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { formatDay } from "./dates.ts";
@@ -117,22 +118,45 @@ export function floorStatus(projection: ScopeProjection): FloorStatus {
 }
 
 // The tag on an event whose amount may still change: a card withdrawal not
-// yet confirmed, a loan repayment expected from the last one, or an income
-// expected from the least of the latest three.
+// yet confirmed, or a loan repayment, income or periodic flow expected from
+// the payments of its series.
 export function eventTag(event: CashEvent): { label: string; tip: string } | null {
   switch (event.kind) {
     case "card_withdrawal":
       return withdrawalTag(event.basis);
     case "loan_repayment":
+    case "income":
+    case "periodic":
       return {
         label: "見込み",
-        tip: `${event.categoryMinor}。${formatDay(event.lastPaymentDate)}の返済額から計算`,
+        tip: `${event.categoryMinor}。${historyPhrase(event.history)}から推定`,
       };
-    case "income":
-      return { label: "見込み", tip: `${event.categoryMinor}。直近3か月の最少額から計算` };
     case "recurring":
     case "manual":
       return null;
+  }
+}
+
+// "3か月分（9/15〜11/16、¥2,233〜¥3,300）".
+function historyPhrase({ months, first, last, least, most }: SeriesHistory): string {
+  const amounts = least === most ? formatYen(least) : `${formatYen(least)}〜${formatYen(most)}`;
+  return `${months}か月分（${formatDay(first)}〜${formatDay(last)}、${amounts}）`;
+}
+
+// Whether an event takes money out of the deposits: a card withdrawal, a
+// loan repayment, or a periodic outflow other than a transfer to another
+// bank.
+export function isWithdrawal(event: CashEvent): boolean {
+  switch (event.kind) {
+    case "card_withdrawal":
+    case "loan_repayment":
+      return true;
+    case "periodic":
+      return event.amount < 0 && event.transferAccountExternalId === null;
+    case "income":
+    case "recurring":
+    case "manual":
+      return false;
   }
 }
 

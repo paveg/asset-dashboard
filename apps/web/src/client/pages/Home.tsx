@@ -8,6 +8,7 @@ import { useApi, type ApiState } from "../api.ts";
 import {
   eventTag,
   floorSentence,
+  isWithdrawal,
   lowDay,
   parseStoredScope,
   scopeFromKey,
@@ -253,14 +254,26 @@ function Events({ view: { projection } }: { view: ScopeView }) {
             </tr>
           </thead>
           <tbody>
-            {projection.events.map((event) => (
-              <EventRow key={eventKey(event)} event={event} floor={projection.floor} />
+            {eventKeys(projection.events).map(([key, event]) => (
+              <EventRow key={key} event={event} floor={projection.floor} />
             ))}
           </tbody>
         </table>
       )}
     </div>
   );
+}
+
+// Two events can share every field, as two equal payments of one series on
+// one day, so a repeated key takes a count.
+function eventKeys(events: CashEvent[]): [string, CashEvent][] {
+  const seen = new Map<string, number>();
+  return events.map((event) => {
+    const key = eventKey(event);
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
+    return [count === 0 ? key : `${key}-${count}`, event];
+  });
 }
 
 function eventKey(event: CashEvent): string {
@@ -275,6 +288,8 @@ function eventKey(event: CashEvent): string {
       return `loan-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}`;
     case "income":
       return `income-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
+    case "periodic":
+      return `periodic-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
   }
 }
 
@@ -313,7 +328,7 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
 
 function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: BankLabels }) {
   const withdrawals = forecast.total.events
-    .filter((event) => event.kind === "card_withdrawal" || event.kind === "loan_repayment")
+    .filter(isWithdrawal)
     .reduce((sum, event) => sum - event.amount, 0);
   return (
     <div className="flex flex-col">

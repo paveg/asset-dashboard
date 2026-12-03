@@ -36,6 +36,7 @@ export const yearMonthSchema = v.pipe(
 export type YearMonth = v.InferOutput<typeof yearMonthSchema>;
 
 export const ACCOUNT_TYPES = ["bank", "card", "securities"] as const;
+export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1));
 
