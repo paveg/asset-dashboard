@@ -22,11 +22,13 @@ function bank(
     floor = 0,
     recurring = [],
     manual = [],
+    incomes = [],
   }: {
     balanceDate?: string | null;
     floor?: number;
     recurring?: { id: number; dayOfMonth: number; amount: number; active?: boolean }[];
     manual?: { id: number; date: string; amount: number }[];
+    incomes?: { date: string; amount: number }[];
   } = {},
 ): BankInput {
   return {
@@ -48,6 +50,13 @@ function bank(
       description: `manual-${flow.id}`,
     })),
     loanRepayments: [],
+    incomes: incomes.map((income) => ({
+      accountExternalId: externalId,
+      description: "給与",
+      categoryMinor: "給与",
+      date: day(income.date),
+      amount: yen(income.amount),
+    })),
   };
 }
 
@@ -409,6 +418,67 @@ describe("projectCashFlow from the snapshot date", () => {
       endBalance: 220_000,
     });
     expect(total.events.map((event) => event.date)).toEqual(["2026-12-06", "2026-12-20"]);
+  });
+
+  it("drops an expected income dated on or before the snapshot date", () => {
+    // The 12-25 snapshot came without that day's salary, so it is not assumed.
+    const { banks } = projectCashFlow({
+      ...december([
+        bank("a", 100_000, {
+          balanceDate: "2026-12-25",
+          incomes: [
+            { date: "2026-12-25", amount: 300_000 },
+            { date: "2026-12-26", amount: 20_000 },
+          ],
+        }),
+      ]),
+      from: day("2026-12-25"),
+    });
+
+    expect(banks[0]?.events).toEqual([
+      {
+        kind: "income",
+        accountExternalId: "a",
+        categoryMinor: "給与",
+        date: "2026-12-26",
+        amount: 20_000,
+        description: "給与",
+        balanceAfter: 120_000,
+      },
+    ]);
+  });
+});
+
+describe("projectCashFlow with an expected income", () => {
+  const salary = { date: "2026-12-25", amount: 300_000 };
+
+  it("keeps a bank above its floor when the salary arrives before the withdrawal", () => {
+    const projection = projectCashFlow(
+      december([bank("a", 150_000, { floor: 100_000, incomes: [salary] })], {
+        cardWithdrawals: [withdrawal("card", "a", "2026-12-28", 200_000)],
+      }),
+    );
+
+    expect(projection.banks[0]).toMatchObject({
+      minBalance: 150_000,
+      floorBreachDate: null,
+      endBalance: 250_000,
+    });
+    expect(suggestTransfers(projection)).toEqual([]);
+  });
+
+  it("charges a withdrawal on payday before the salary", () => {
+    const projection = projectCashFlow(
+      december([bank("a", 150_000, { floor: 100_000, incomes: [salary] })], {
+        cardWithdrawals: [withdrawal("card", "a", "2026-12-25", 200_000)],
+      }),
+    );
+
+    expect(projection.banks[0]).toMatchObject({
+      minBalance: -50_000,
+      floorBreachDate: "2026-12-25",
+      endBalance: 250_000,
+    });
   });
 });
 

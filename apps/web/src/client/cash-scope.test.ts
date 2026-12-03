@@ -262,4 +262,18 @@ describe("eventTag", () => {
       tip: "自動車ローン。11/24の返済額から計算",
     });
   });
+
+  it("tags an expected income as an estimate from the least of the latest months", () => {
+    const event: CashEvent = {
+      kind: "income",
+      accountExternalId: "bank",
+      categoryMinor: "給与",
+      date: date("2026-12-25"),
+      amount: yen(300_000),
+      description: "給与 テスト商事",
+      balanceAfter: yen(450_000),
+    };
+
+    expect(eventTag(event)).toEqual({ label: "見込み", tip: "給与。直近3か月の最少額から計算" });
+  });
 });

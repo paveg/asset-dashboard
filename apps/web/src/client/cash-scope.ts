@@ -117,7 +117,8 @@ export function floorStatus(projection: ScopeProjection): FloorStatus {
 }
 
 // The tag on an event whose amount may still change: a card withdrawal not
-// yet confirmed, or a loan repayment expected from the last one.
+// yet confirmed, a loan repayment expected from the last one, or an income
+// expected from the least of the latest three.
 export function eventTag(event: CashEvent): { label: string; tip: string } | null {
   switch (event.kind) {
     case "card_withdrawal":
@@ -127,6 +128,8 @@ export function eventTag(event: CashEvent): { label: string; tip: string } | nul
         label: "見込み",
         tip: `${event.categoryMinor}。${formatDay(event.lastPaymentDate)}の返済額から計算`,
       };
+    case "income":
+      return { label: "見込み", tip: `${event.categoryMinor}。直近3か月の最少額から計算` };
     case "recurring":
     case "manual":
       return null;

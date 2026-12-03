@@ -273,6 +273,8 @@ function eventKey(event: CashEvent): string {
       return `manual-${event.manualFlowId}`;
     case "loan_repayment":
       return `loan-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}`;
+    case "income":
+      return `income-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
   }
 }
 

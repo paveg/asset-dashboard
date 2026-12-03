@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import * as v from "valibot";
 import { isoDateSchema, yenSchema } from "../types.ts";
-import { expectedLoanRepayments, type BankTransaction } from "./loan-repayment.ts";
+import { expectedLoanRepayments } from "./loan-repayment.ts";
+import type { BankTransaction } from "./monthly-series.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
 
@@ -10,6 +11,7 @@ function payment(date: string, overrides: Partial<BankTransaction> = {}): BankTr
     accountExternalId: "bank",
     date: day(date),
     amount: v.parse(yenSchema, -38_500),
+    categoryMajor: "自動車",
     categoryMinor: "自動車ローン",
     description: "ローン",
     isTransfer: false,

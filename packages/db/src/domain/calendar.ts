@@ -45,6 +45,12 @@ export function nextWeekday(date: IsoDate): IsoDate {
   return weekday === 6 ? addDays(date, 2) : weekday === 0 ? addDays(date, 1) : date;
 }
 
+// Saturday and Sunday move to the Friday before. Holidays stay put.
+export function previousWeekday(date: IsoDate): IsoDate {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 6 ? addDays(date, -1) : weekday === 0 ? addDays(date, -2) : date;
+}
+
 // The dates in [from, to] that fall on dayOfMonth, moved to the last day of
 // any month shorter than dayOfMonth.
 export function monthlyOccurrences(dayOfMonth: number, from: IsoDate, to: IsoDate): IsoDate[] {
