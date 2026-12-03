@@ -224,18 +224,25 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
     }
   }
 
-  // /sign_in redirects at once, which Chromium reports as an aborted
-  // navigation; the redirect target is what matters.
+  // The ID sign-in ends on id.moneyforward.com/me. Starting the ME sign-in
+  // before that redirect lands aborts it, so wait for it first.
+  await page.waitForURL((url) => url.origin === ID && !url.pathname.startsWith("/sign_in"), {
+    timeout: 30_000,
+  });
   await page.goto(URLS.meSignIn, { waitUntil: "commit" }).catch((error: unknown) => {
     if (!String(error).includes("ERR_ABORTED")) throw error;
   });
-  await page.waitForURL(
-    (url) =>
-      url.href.includes("account_selector") ||
-      url.href.startsWith(URLS.idPassword) ||
-      (url.origin === ME && !url.href.startsWith(URLS.meSignIn)),
-    { timeout: 30_000 },
-  );
+  await page
+    .waitForURL(
+      (url) =>
+        url.href.includes("account_selector") ||
+        url.href.startsWith(URLS.idPassword) ||
+        (url.origin === ME && !url.href.startsWith(URLS.meSignIn)),
+      { timeout: 30_000 },
+    )
+    .catch((error: unknown) => {
+      throw new Error(`ME sign-in stopped at ${pathOf(page.url())}`, { cause: error });
+    });
 
   if (page.url().includes("account_selector")) {
     const buttons = page.locator("button");
@@ -275,6 +282,12 @@ async function saveState(context: BrowserContext, file: string): Promise<void> {
   await writeFile(temporary, JSON.stringify(await context.storageState()), { mode: 0o600 });
   await chmod(temporary, 0o600);
   await rename(temporary, file);
+}
+
+// Origin and path only: query strings can carry tokens.
+function pathOf(href: string): string {
+  const url = new URL(href);
+  return `${url.origin}${url.pathname}`;
 }
 
 function log(event: string, fields: Record<string, unknown>): void {
