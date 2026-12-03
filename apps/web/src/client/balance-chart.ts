@@ -95,7 +95,7 @@ export function labelFits(name: string, amount: string, width: number, height: n
   return textWidth + LABEL.padX * 2 <= width && LABEL.line * 2 + LABEL.padY * 2 <= height;
 }
 
-function widthOf(text: string, size: number) {
+export function widthOf(text: string, size: number) {
   const wide = text.replace(/[ -~]/g, "").length;
   return (wide + (text.length - wide) * 0.6) * size;
 }

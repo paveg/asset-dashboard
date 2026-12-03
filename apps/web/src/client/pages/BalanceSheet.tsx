@@ -1,8 +1,13 @@
-import type { BalanceSheet as Sheet, IsoDate } from "@asset-dashboard/db/types";
+import type {
+  BalanceSheet as Sheet,
+  IsoDate,
+  NetWorthHistoryPoint,
+} from "@asset-dashboard/db/types";
 import { CalendarDays, Inbox } from "lucide-react";
 import { useApi } from "../api.ts";
 import { toSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
+import { AssetHistoryChart } from "../charts/AssetHistoryChart.tsx";
 import { BalanceChart } from "../charts/BalanceChart.tsx";
 import { toColumns } from "../balance-chart.ts";
 import { formatDay } from "../dates.ts";
@@ -41,6 +46,7 @@ export function BalanceSheet() {
         <>
           <Totals sheet={sheet.data} />
           <ChartCard sheet={sheet.data} />
+          <HistoryCard />
           <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
             <AssetsCard assets={sheet.data.assets} />
             <LiabilitiesCard liabilities={sheet.data.liabilities} />
@@ -80,6 +86,34 @@ function ChartCard({ sheet }: { sheet: Sheet }) {
       <BalanceChart columns={columns} />
     </Card>
   );
+}
+
+function HistoryCard() {
+  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history");
+  switch (history.status) {
+    case "loading":
+      return <Skeleton className="h-[480px] rounded-2xl" />;
+    case "error":
+      return (
+        <Card label="資産推移" className="gap-3">
+          <CardTitle>資産推移</CardTitle>
+          <LoadError retry={history.retry} />
+        </Card>
+      );
+    case "ready":
+      return (
+        <Card label="資産推移">
+          {history.data.length < 2 ? (
+            <div className="flex flex-col gap-3">
+              <CardTitle>資産推移</CardTitle>
+              <Notice icon={Inbox}>まだ推移がありません</Notice>
+            </div>
+          ) : (
+            <AssetHistoryChart points={history.data} />
+          )}
+        </Card>
+      );
+  }
 }
 
 function Figure({ label, value }: { label: string; value: number }) {
