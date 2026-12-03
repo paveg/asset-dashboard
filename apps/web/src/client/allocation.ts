@@ -1,35 +1,44 @@
-// The four series colors, darkest first, as fills for the bar and
-// backgrounds for the legend swatches.
-export const SERIES = [
-  { fill: "fill-series-1", swatch: "bg-series-1" },
-  { fill: "fill-series-2", swatch: "bg-series-2" },
-  { fill: "fill-series-3", swatch: "bg-series-3" },
-  { fill: "fill-series-4", swatch: "bg-series-4" },
-] as const;
+export type Series = { fill: string; swatch: string; ink: string };
+export type Colors = readonly [Series, ...Series[]];
 
-export type Slice = { label: string; amount: number; series: (typeof SERIES)[number] };
+// The four asset colors, darkest first, as fills for the bars, backgrounds
+// for the legend swatches, and the text color for a label set on the fill.
+export const SERIES: Colors = [
+  { fill: "fill-series-1", swatch: "bg-series-1", ink: "fill-surface" },
+  { fill: "fill-series-2", swatch: "bg-series-2", ink: "fill-surface" },
+  { fill: "fill-series-3", swatch: "bg-series-3", ink: "fill-ink" },
+  { fill: "fill-series-4", swatch: "bg-series-4", ink: "fill-ink" },
+];
+
+export type Slice = { label: string; amount: number; series: Series };
 
 const OTHER = "その他";
 
-// The rows come largest first, one per category. Up to four show as they
-// are. Past four, the three largest stay and the rest merge into その他,
-// together with a category of that name, so no two slices share a label.
-export function toSlices(rows: { category: string; amount: number }[]): Slice[] {
-  if (rows.length <= SERIES.length) {
+// The rows come largest first, one per category. As many as there are
+// colors show as they are. Past that, all but the last color stay and the
+// rest merge into その他, together with a category of that name, so no two
+// slices share a label.
+export function toSlices(
+  rows: { category: string; amount: number }[],
+  series: Colors = SERIES,
+): Slice[] {
+  const last = series.length - 1;
+  const colorAt = (index: number) => series[Math.min(index, last)] ?? series[0];
+  if (rows.length <= series.length) {
     return rows.map((row, index) => ({
       label: row.category,
       amount: row.amount,
-      series: SERIES[index] ?? SERIES[3],
+      series: colorAt(index),
     }));
   }
-  const head = rows.filter((row) => row.category !== OTHER).slice(0, SERIES.length - 1);
+  const head = rows.filter((row) => row.category !== OTHER).slice(0, last);
   const rest = rows.filter((row) => !head.includes(row));
   return [
     ...head.map((row, index) => ({
       label: row.category,
       amount: row.amount,
-      series: SERIES[index] ?? SERIES[3],
+      series: colorAt(index),
     })),
-    { label: OTHER, amount: rest.reduce((sum, row) => sum + row.amount, 0), series: SERIES[3] },
+    { label: OTHER, amount: rest.reduce((sum, row) => sum + row.amount, 0), series: colorAt(last) },
   ];
 }

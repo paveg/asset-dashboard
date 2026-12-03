@@ -3,6 +3,8 @@ import { CalendarDays, Inbox } from "lucide-react";
 import { useApi } from "../api.ts";
 import { toSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
+import { BalanceChart } from "../charts/BalanceChart.tsx";
+import { toColumns } from "../balance-chart.ts";
 import { formatDay } from "../dates.ts";
 import { formatPercent, toneOf } from "../money.ts";
 import { Amount, Card, CardTitle, LoadError, Notice, Skeleton, SubTitle, Tip } from "../ui.tsx";
@@ -14,6 +16,7 @@ export function BalanceSheet() {
       return (
         <>
           <Skeleton className="h-20 w-full max-w-xl" />
+          <Skeleton className="h-[420px] rounded-2xl" />
           <div className="grid gap-4 md:grid-cols-2 md:gap-5">
             <Skeleton className="h-64 rounded-2xl" />
             <Skeleton className="h-64 rounded-2xl" />
@@ -37,6 +40,7 @@ export function BalanceSheet() {
       return (
         <>
           <Totals sheet={sheet.data} />
+          <ChartCard sheet={sheet.data} />
           <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
             <AssetsCard assets={sheet.data.assets} />
             <LiabilitiesCard liabilities={sheet.data.liabilities} />
@@ -65,6 +69,16 @@ function Totals({ sheet }: { sheet: Sheet }) {
       <Figure label="資産" value={sheet.assets.total} />
       <Figure label="負債" value={sheet.liabilities.total} />
     </section>
+  );
+}
+
+function ChartCard({ sheet }: { sheet: Sheet }) {
+  const columns = toColumns(sheet);
+  if (columns === null) return null;
+  return (
+    <Card label="バランスシートの図">
+      <BalanceChart columns={columns} />
+    </Card>
   );
 }
 
