@@ -12,13 +12,19 @@ export type Draft = {
   withdrawalMonthOffset: WithdrawalMonthOffset | null;
 };
 
-export function draftOf({ bankExternalId, billing }: CardSettlementRow): Draft {
+// What is saved. A derived bank is only a suggestion, so it is not saved.
+export function savedOf({ bank, billing }: CardSettlementRow): Draft {
   return {
-    bankExternalId,
+    bankExternalId: bank?.source === "configured" ? bank.externalId : null,
     closingDay: billing?.closingDay ?? null,
     withdrawalDay: billing?.withdrawalDay ?? null,
     withdrawalMonthOffset: billing?.withdrawalMonthOffset ?? null,
   };
+}
+
+// Where the form starts: what is saved, with a derived bank preselected.
+export function draftOf(row: CardSettlementRow): Draft {
+  return { ...savedOf(row), bankExternalId: row.bank?.externalId ?? null };
 }
 
 // The PUT body for a draft, or null while it cannot be saved: no bank yet,

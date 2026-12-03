@@ -5,7 +5,7 @@ import {
   type CardSettlementRow,
 } from "@asset-dashboard/db/types";
 import { Check, ChevronsUpDown, CircleAlert, Inbox } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { putJson, useApi } from "../api.ts";
 import {
   bodyOf,
@@ -13,10 +13,11 @@ import {
   draftOf,
   OFFSET_LABELS,
   sameDraft,
+  savedOf,
   type Draft,
 } from "../card-settings.ts";
 import { bankLabels, type BankLabels } from "../cash-scope.ts";
-import { Card, CardTitle, InfoButton, LoadError, Notice, Skeleton } from "../ui.tsx";
+import { Card, CardTitle, InfoButton, LoadError, Notice, Skeleton, Tip } from "../ui.tsx";
 
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 const DAY_OPTIONS = DAYS.map((day) => ({ value: day, label: dayLabel(day) }));
@@ -76,8 +77,8 @@ function CardRow({
   banks: AccountSummary[];
   labelOf: BankLabels;
 }) {
-  const [saved, setSaved] = useState(() => draftOf(row));
-  const [draft, setDraft] = useState(saved);
+  const [saved, setSaved] = useState(() => savedOf(row));
+  const [draft, setDraft] = useState(() => draftOf(row));
   const [state, setState] = useState<SaveState>("idle");
   const body = bodyOf(draft);
   const set = (change: Partial<Draft>) => {
@@ -95,6 +96,10 @@ function CardRow({
     setState(ok ? "idle" : "failed");
   };
   const name = `${row.card.institution} ${row.card.name}`;
+  const suggested =
+    saved.bankExternalId === null &&
+    row.bank?.source === "derived" &&
+    draft.bankExternalId === row.bank.externalId;
 
   return (
     <li className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0 lg:flex-row lg:items-end lg:gap-4">
@@ -110,6 +115,16 @@ function CardRow({
           value={draft.bankExternalId}
           options={banks.map((bank) => ({ value: bank.externalId, label: labelOf(bank) }))}
           onChange={(bankExternalId) => set({ bankExternalId })}
+          tag={
+            suggested && (
+              <Tip
+                content="口座振替の履歴から推定。保存すると確定します"
+                className="border border-border px-1 text-[10px] text-muted"
+              >
+                推定
+              </Tip>
+            )
+          }
         />
         <Picker
           label="締め日"
@@ -161,6 +176,7 @@ function Picker<T extends string | number>({
   value,
   options,
   onChange,
+  tag,
   className = "",
 }: {
   label: string;
@@ -168,6 +184,7 @@ function Picker<T extends string | number>({
   value: T | null;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  tag?: ReactNode;
   className?: string;
 }) {
   return (
@@ -179,7 +196,10 @@ function Picker<T extends string | number>({
           if (next !== null) onChange(next);
         }}
       >
-        <Select.Label className="text-[11px] text-muted">{label}</Select.Label>
+        <div className="flex items-center gap-1.5">
+          <Select.Label className="text-[11px] text-muted">{label}</Select.Label>
+          {tag}
+        </div>
         <Select.Trigger
           aria-description={cardName}
           className="flex h-10 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-[13px] hover:border-muted data-[popup-open]:border-muted"

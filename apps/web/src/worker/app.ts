@@ -138,7 +138,8 @@ export function createApp(
       if (!range.success) return c.json({ error: "from and to must be YYYY-MM-DD" }, 400);
       const today = jstDateOf(now());
       const from = range.output.from ?? today;
-      const to = range.output.to ?? endOfMonth(from);
+      // Through next month, so an open billing period withdrawn next month shows.
+      const to = range.output.to ?? endOfMonth(addDays(endOfMonth(from), 1));
       if (to < from || addDays(from, MAX_FORECAST_DAYS) < to) {
         return c.json(
           { error: `to must be on or after from and within ${MAX_FORECAST_DAYS} days of it` },

@@ -475,10 +475,10 @@ describe("cash forecast", () => {
     expect(forecast.suggestions).toHaveLength(1);
   });
 
-  it("defaults to today in JST through the end of the month", async () => {
+  it("defaults to today in JST through the end of next month", async () => {
     const response = await asUser("/api/cash-forecast");
 
-    expect(await response.json()).toMatchObject({ from: "2026-12-10", to: "2026-12-31" });
+    expect(await response.json()).toMatchObject({ from: "2026-12-10", to: "2027-01-31" });
   });
 
   it.each([
@@ -538,16 +538,59 @@ describe("forecast config", () => {
     expect(listed).toEqual([
       {
         card: { externalId: "card-main", name: "メインカード", institution: "Aカード" },
-        bankExternalId: "bank-b",
+        bank: { externalId: "bank-b", source: "configured" },
         billing,
       },
       {
         card: { externalId: "card-sub", name: "サブカード", institution: "Bカード" },
-        bankExternalId: null,
+        bank: null,
         billing: null,
       },
     ]);
-    expect(cleared).toMatchObject([{ bankExternalId: "bank-b", billing: null }, {}]);
+    expect(cleared).toMatchObject([
+      { bank: { externalId: "bank-b", source: "configured" }, billing: null },
+      {},
+    ]);
+  });
+
+  it("suggests the bank that last paid a card and charges it until a bank is saved", async () => {
+    await ingest({
+      ...householdScrape,
+      transactions: [
+        {
+          externalId: "sub-payment",
+          accountExternalId: "bank-b",
+          date: "2026-11-27",
+          amount: -30_000,
+          categoryMajor: "振替",
+          categoryMinor: null,
+          description: "口座振替 サブカード",
+          isTransfer: true,
+          counterpartAccountExternalId: "card-sub",
+        },
+      ],
+    });
+    const forecast = async () =>
+      (await asUser("/api/cash-forecast?from=2026-12-01&to=2026-12-31")).json<{
+        banks: { account: { externalId: string }; events: { kind: string }[] }[];
+        unmappedCards: { card: { externalId: string } }[];
+      }>();
+    const subCard = async () =>
+      (await (await asUser("/api/card-settlements")).json<{ bank: unknown }[]>())[1];
+
+    const suggested = await subCard();
+    const derivedForecast = await forecast();
+    await asUser("/api/card-settlements/card-sub", {
+      method: "PUT",
+      body: { bankExternalId: "bank-b" },
+    });
+
+    expect(suggested).toMatchObject({ bank: { externalId: "bank-b", source: "derived" } });
+    expect(derivedForecast.unmappedCards.map((row) => row.card.externalId)).toEqual(["card-main"]);
+    expect(
+      derivedForecast.banks.find((bank) => bank.account.externalId === "bank-b")?.events,
+    ).toMatchObject([{ kind: "card_withdrawal" }]);
+    expect(await subCard()).toMatchObject({ bank: { externalId: "bank-b", source: "configured" } });
   });
 
   it("estimates the withdrawal of a card with a billing rule from its spending", async () => {

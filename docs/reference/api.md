@@ -36,7 +36,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `GET /api/cash-forecast` の期間は次のとおりです。
 
 - `from` を省くと JST の今日です。
-- `to` を省くと `from` の月末です。
+- `to` を省くと `from` の翌月の末日です。今の利用期間の見込みは翌月に引き落とされることが多いので、それも予測に入るようにしています。
 - `to` は `from` 以降で、`from` から 366 日以内にします。外れると 400 です。
 
 履歴の 2 ルート (`investment-history` と `net-worth-history`) は次のとおりです。
@@ -87,6 +87,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - `withdrawalMonthOffset` は 1 (翌月) か 2 (翌々月) です。
 - `billing` を省くか `null` にすると、ルールを消して引き落とし口座だけを設定します。
 - `GET /api/card-settlements` は、設定していないカードも含めて全カードを返します。未設定の項目は `null` です。
+- 各カードの `bank` は引き落とし口座で、`{ "externalId": "...", "source": "configured" }` の形です。`source` は、設定した口座なら `configured`、口座振替の履歴から推定した口座なら `derived` です。設定も推定もできなければ `bank` は `null` です。推定の決まりは[残高予測の決まり](cash-forecast.md#引き落とし口座の推定)にあります。
 
 `GET /api/cash-forecast` のカードの引き落としには `basis` が付き、取り込んだ請求か利用明細からの見込みかが分かります。中身は[残高予測の決まり](cash-forecast.md#カードの引き落とし)にあります。
 
@@ -94,6 +95,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
+取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` で、省いても `null` になります。
 成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落としの件数を返します。
 保存の決まりは[データモデル](data-model.md)にあります。
 

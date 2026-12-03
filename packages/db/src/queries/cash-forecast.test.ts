@@ -165,6 +165,48 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
   ]);
 });
 
+function cardPayment(externalId: string, accountExternalId: string, date: string) {
+  return {
+    externalId,
+    accountExternalId,
+    date,
+    amount: -30_000,
+    categoryMajor: "振替",
+    isTransfer: true,
+    counterpartAccountExternalId: "card",
+  };
+}
+
+it("charges a card without a setting to the bank that last paid it, until one is set", async () => {
+  await seed();
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        cardPayment("october-payment", "bank", "2026-10-27"),
+        cardPayment("november-payment", "savings", "2026-11-10"),
+        // A later inflow from the card is not a payment.
+        { ...cardPayment("refund", "bank", "2026-11-20"), amount: 30_000 },
+      ],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400 }],
+    }),
+  );
+  const chargedBanks = async () =>
+    (await getCashForecast(db, december)).banks.flatMap((bank) =>
+      bank.events
+        .filter((event) => event.kind === "card_withdrawal")
+        .map(() => bank.account.externalId),
+    );
+
+  const derived = await getCashForecast(db, december);
+  const derivedBanks = await chargedBanks();
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
+
+  expect(derived.unmappedCards).toEqual([]);
+  expect(derivedBanks).toEqual(["savings"]);
+  expect(await chargedBanks()).toEqual(["bank"]);
+});
+
 it("applies the flows between the snapshot and the range start to the starting balance", async () => {
   await seed();
   await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });

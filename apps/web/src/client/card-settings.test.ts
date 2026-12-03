@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { bodyOf, dayLabel, draftOf, type Draft } from "./card-settings.ts";
+import { bodyOf, dayLabel, draftOf, sameDraft, savedOf, type Draft } from "./card-settings.ts";
+
+const card = { externalId: "c", name: "カード", institution: "Aカード" };
 
 const empty: Draft = {
   bankExternalId: null,
@@ -34,14 +36,22 @@ describe("bodyOf", () => {
 
   it("round-trips a saved setting through the form", () => {
     const row = {
-      card: { externalId: "c", name: "カード", institution: "Aカード" },
-      bankExternalId: "a",
+      card,
+      bank: { externalId: "a", source: "configured" as const },
       billing: { closingDay: 31, withdrawalDay: 27, withdrawalMonthOffset: 2 as const },
     };
-    expect(bodyOf(draftOf(row))).toEqual({
-      bankExternalId: row.bankExternalId,
-      billing: row.billing,
-    });
+    expect(sameDraft(draftOf(row), savedOf(row))).toBe(true);
+    expect(bodyOf(draftOf(row))).toEqual({ bankExternalId: "a", billing: row.billing });
+  });
+});
+
+describe("draftOf", () => {
+  it("preselects a derived bank that is not saved yet, so saving makes it explicit", () => {
+    const row = { card, bank: { externalId: "a", source: "derived" as const }, billing: null };
+
+    expect(savedOf(row).bankExternalId).toBeNull();
+    expect(sameDraft(draftOf(row), savedOf(row))).toBe(false);
+    expect(bodyOf(draftOf(row))).toEqual({ bankExternalId: "a", billing: null });
   });
 });
 

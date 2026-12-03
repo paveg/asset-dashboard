@@ -23,14 +23,7 @@ import { toSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
 import { Sparkline } from "../charts/Sparkline.tsx";
 import { StepLine } from "../charts/StepLine.tsx";
-import {
-  currentMonth,
-  formatAxisMonth,
-  formatDay,
-  formatMonth,
-  monthOf,
-  shiftMonth,
-} from "../dates.ts";
+import { currentMonth, formatAxisMonth, formatDay, formatMonth, shiftMonth } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
 import { monthlyHref } from "../report-month.ts";
 import { navigate } from "../router.ts";
@@ -358,7 +351,7 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         </tbody>
       </table>
       <div className="flex items-baseline justify-between border-t border-border pt-2.5 text-xs text-muted">
-        <span>{formatMonth(monthOf(forecast.from))}の引き落とし</span>
+        <span>{formatDay(forecast.to)}までの引き落とし</span>
         <Amount value={withdrawals} className="text-sm text-ink" />
       </div>
       {forecast.unmappedCards.length > 0 && (
