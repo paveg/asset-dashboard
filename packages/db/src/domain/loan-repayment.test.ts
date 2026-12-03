@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import * as v from "valibot";
-import { isoDateSchema, yenSchema } from "../types.ts";
+import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
+import { addDays, dayInMonth, nextWeekday } from "./calendar.ts";
+import { expectedLoanRepayments as mainExpectedLoanRepayments } from "./fixtures/loan-repayment-main.ts";
 import { expectedLoanRepayments } from "./loan-repayment.ts";
 import type { BankTransaction } from "./monthly-series.ts";
 
@@ -178,3 +180,68 @@ it("expects each of several loans that share an account, description and categor
     { date: "2026-12-28", amount: 80_000 },
   ]);
 });
+
+it("does not let a payment before the history start bring back a finished loan", () => {
+  // Two month-end loans paid on Monday 08-31, the smaller one for the last
+  // time. 2026-10-31 is a Saturday, so October's posted on 11-02.
+  const large = { amount: v.parse(yenSchema, -50_000) };
+  const small = { amount: v.parse(yenSchema, -30_000) };
+
+  expect(
+    expected([
+      payment("2026-08-31", large),
+      payment("2026-08-31", small),
+      payment("2026-09-30", large),
+      payment("2026-11-02", large),
+      payment("2026-11-30", large),
+    ]).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([{ date: "2026-12-31", amount: 50_000 }]);
+});
+
+it("pays the larger loan with a payment as close to either loan", () => {
+  const history = [-10_000, -20_000].flatMap((amount) =>
+    ["2026-09-28", "2026-10-28"].map((date) =>
+      payment(date, { amount: v.parse(yenSchema, amount) }),
+    ),
+  );
+  const halfway = payment("2026-11-30", { amount: v.parse(yenSchema, -15_000) });
+
+  expect(
+    expected([...history, halfway], "2026-12-03").map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([{ date: "2026-12-03", amount: 10_000 }]);
+});
+
+// A linear congruential generator, so every run draws the same histories.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+it("expects what main expected before the loans moved onto monthly-series.ts", () => {
+  const random = seeded(7);
+  const differing: string[] = [];
+  for (let run = 0; run < 3000; run++) {
+    const today = addDays(day("2026-12-01"), Math.floor(random() * 31));
+    const dueDay = 1 + Math.floor(random() * 31);
+    const loans = [-38_500, -52_000, -91_000].slice(0, 1 + Math.floor(random() * 3));
+    const transactions: BankTransaction[] = [];
+    for (const month of ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]) {
+      for (const amount of loans) {
+        if (random() < 0.25) continue;
+        const due = nextWeekday(dayInMonth(v.parse(yearMonthSchema, month), dueDay));
+        const date = addDays(due, random() < 0.2 ? Math.floor(random() * 5) : 0);
+        if (date > today) continue;
+        const drift = random() < 0.2 ? Math.floor(random() * 20_000) - 10_000 : 0;
+        transactions.push(payment(date, { amount: v.parse(yenSchema, amount + drift) }));
+      }
+    }
+    const args = { today, to: day("2027-01-31"), transactions };
+    const main = JSON.stringify(mainExpectedLoanRepayments(args));
+    if (JSON.stringify(expectedLoanRepayments(args)) !== main) differing.push(today);
+  }
+
+  expect(differing).toEqual([]);
+}, 60_000);

@@ -10,8 +10,8 @@ import {
   type CashFlowProjection,
   type TransferSuggestion,
 } from "../domain/cash-flow.ts";
-import { expectedIncomes } from "../domain/income.ts";
-import { expectedLoanRepayments } from "../domain/loan-repayment.ts";
+import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
+import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
 import { seriesHistoryStart } from "../domain/monthly-series.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
@@ -52,6 +52,9 @@ export async function getCashForecast(
     .as("latest");
   const card = alias(accounts, "card");
   const settlementBank = alias(accounts, "settlement_bank");
+  const historyStart = [LOAN_SERIES, INCOME_SERIES]
+    .map((kind) => seriesHistoryStart(today, kind))
+    .reduce((a, b) => (a < b ? a : b));
 
   // Not db.batch: D1 batch results map columns by name, so the two
   // external_id columns of the card joins would collide.
@@ -123,7 +126,7 @@ export async function getCashForecast(
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-      .where(and(eq(accounts.type, "bank"), gte(transactions.date, seriesHistoryStart(today)))),
+      .where(and(eq(accounts.type, "bank"), gte(transactions.date, historyStart))),
   ]);
 
   const scraped = scrapedRows.map(({ confirmed, ...row }): CardWithdrawal => ({

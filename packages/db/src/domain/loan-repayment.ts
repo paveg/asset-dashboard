@@ -8,7 +8,11 @@ import {
   regularPayments,
   type BankTransaction,
   type MonthlySeries,
+  type SeriesKind,
 } from "./monthly-series.ts";
+
+// A repayment is debited on its due date moved past a weekend, never before.
+export const LOAN_SERIES: SeriesKind = { shifts: ["later"], advanceDays: 0 };
 
 // A repayment expected to leave accountExternalId on `date`, repeating the
 // payment of lastPaymentDate. amount is what leaves the bank.
@@ -42,7 +46,7 @@ export function expectedLoanRepayments({
   const payments = transactions.filter(
     (row) => !row.isTransfer && row.amount < 0 && row.categoryMinor?.includes("ローン") === true,
   );
-  return monthlySeries({ payments, today, shifts: ["later"] })
+  return monthlySeries({ payments, today, kind: LOAN_SERIES })
     .flatMap((series) => seriesRepayments(series, today, to))
     .toSorted((a, b) => compare(a.date, b.date) || a.amount - b.amount);
 }

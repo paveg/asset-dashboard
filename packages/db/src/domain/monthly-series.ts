@@ -28,17 +28,23 @@ export type Shift = "later" | "earlier";
 // toward `shift`.
 export type DueRule = { day: number; shift: Shift };
 
+// How a kind of payment falls due: the shifts its due dates may take, and
+// how many days before a due date a payment may post in advance of it, as a
+// salary paid before the year-end or Golden Week holidays.
+export type SeriesKind = { shifts: readonly Shift[]; advanceDays: number };
+
 // Payments with the same account, description and categoryMinor that pay
 // monthly. paidByMonth holds the payments of each due month they pay, which
-// need not be the month they posted in. regularCount is how many payments a
-// month holds in at least MIN_PAID_MONTHS of the HISTORY_MONTHS months before
-// today's month, and is at least 1.
+// need not be the month they posted in, and unexplained the payments that pay
+// no due month. regularCount is how many payments a month holds in at least
+// MIN_PAID_MONTHS of the historyMonths, and is at least 1.
 export type MonthlySeries = {
   accountExternalId: string;
   description: string;
   categoryMinor: string;
   rule: DueRule;
   paidByMonth: Map<YearMonth, BankTransaction[]>;
+  unexplained: BankTransaction[];
   regularCount: number;
 };
 
@@ -52,61 +58,89 @@ const LAST_DAY = 31;
 // holidays (12/31 to 1/3), which move a Thursday 12/31 debit to Monday 1/4.
 const POSTING_TOLERANCE_DAYS = 4;
 
-// The earliest transaction monthlySeries reads: the first day of the third
-// month before today's, less the tolerance, since a payment due early in that
-// month may post in the month before.
-export function seriesHistoryStart(today: IsoDate): IsoDate {
-  return addDays(
-    dayInMonth(addMonths(monthOf(today), -HISTORY_MONTHS), 1),
-    -POSTING_TOLERANCE_DAYS,
+// The months before today's that decide whether a series pays monthly.
+export function historyMonths(today: IsoDate): YearMonth[] {
+  return Array.from({ length: HISTORY_MONTHS }, (_, i) => addMonths(monthOf(today), -(i + 1)));
+}
+
+// The earliest transaction monthlySeries reads for `kind`: the first day of
+// the earliest history month, less the days a payment due then may post
+// before it.
+export function seriesHistoryStart(today: IsoDate, kind: SeriesKind): IsoDate {
+  const early = Math.max(
+    kind.advanceDays,
+    kind.shifts.includes("earlier") ? POSTING_TOLERANCE_DAYS : 0,
   );
+  return addDays(dayInMonth(addMonths(monthOf(today), -HISTORY_MONTHS), 1), -early);
 }
 
 // The series among `payments` that pay monthly. Each series is due on the
-// rule, among the days of the month and the given shifts, whose due dates
+// rule, among the days of the month and the kind's shifts, whose due dates
 // explain the most payments. A payment is explained when it posts on a due
 // date or up to POSTING_TOLERANCE_DAYS past it in the direction of the shift,
 // and it pays the month of the due date it explains. Ties go to the rule
 // whose payments came least far from their due dates, then to the shift
 // listed first, then to the later day, so payments on the 30th of 30-day
 // months make a 末日 series.
+//
+// A payment no due date explains, posted up to advanceDays before a due date,
+// pays that due date's month when no payment came on time for it: it came in
+// advance instead. A payment explained on time is never taken as an advance.
 export function monthlySeries({
   payments,
   today,
-  shifts,
+  kind,
 }: {
   payments: BankTransaction[];
   today: IsoDate;
-  shifts: readonly Shift[];
+  kind: SeriesKind;
 }): MonthlySeries[] {
-  const historyStart = seriesHistoryStart(today);
+  const historyStart = seriesHistoryStart(today, kind);
   const recent = payments
     .filter((row) => historyStart <= row.date)
     .toSorted((a, b) => compare(a.date, b.date) || a.amount - b.amount);
   const groups = Map.groupBy(recent, (row) =>
     JSON.stringify([row.accountExternalId, row.description, row.categoryMinor]),
   );
-  const thisMonth = monthOf(today);
-  const historyMonths = Array.from({ length: HISTORY_MONTHS }, (_, i) =>
-    addMonths(thisMonth, -(i + 1)),
-  );
 
   return [...groups.values()].flatMap((rows): MonthlySeries[] => {
     const [first] = rows;
     if (!first?.categoryMinor) return [];
-    const rule = dueRuleOf(rows, shifts);
+    const rule = dueRuleOf(rows, kind.shifts);
     const paidByMonth = new Map<YearMonth, BankTransaction[]>();
+    const offSchedule: BankTransaction[] = [];
     for (const row of rows) {
       const month = dueOf(row.date, rule)?.month;
       if (month) paidByMonth.set(month, [...(paidByMonth.get(month) ?? []), row]);
+      else offSchedule.push(row);
+    }
+    const paidOnTime = new Set(paidByMonth.keys());
+    const unexplained: BankTransaction[] = [];
+    for (const row of offSchedule) {
+      const month = advanceOf(row.date, rule, kind.advanceDays);
+      if (month && !paidOnTime.has(month)) {
+        paidByMonth.set(month, [...(paidByMonth.get(month) ?? []), row]);
+      } else {
+        unexplained.push(row);
+      }
     }
     const regularCount =
-      historyMonths.map((month) => paidByMonth.get(month)?.length ?? 0).toSorted((a, b) => b - a)[
-        MIN_PAID_MONTHS - 1
-      ] ?? 0;
+      historyMonths(today)
+        .map((month) => paidByMonth.get(month)?.length ?? 0)
+        .toSorted((a, b) => b - a)[MIN_PAID_MONTHS - 1] ?? 0;
     if (regularCount === 0) return [];
     const { accountExternalId, description, categoryMinor } = first;
-    return [{ accountExternalId, description, categoryMinor, rule, paidByMonth, regularCount }];
+    return [
+      {
+        accountExternalId,
+        description,
+        categoryMinor,
+        rule,
+        paidByMonth,
+        unexplained,
+        regularCount,
+      },
+    ];
   });
 }
 
@@ -116,7 +150,8 @@ export function dueDate(month: YearMonth, rule: DueRule): IsoDate {
 }
 
 // The latest month that holds at least `count` payments, and its `count`
-// payments smallest in size: one per loan or income the series pays.
+// payments smallest in size, in the order they posted: one per loan or
+// income the series pays.
 export function regularPayments(
   series: MonthlySeries,
   count: number,
@@ -127,10 +162,10 @@ export function regularPayments(
     .at(-1);
   if (!latest) return undefined;
   const [month, paid] = latest;
-  return {
-    month,
-    payments: paid.toSorted((a, b) => Math.abs(a.amount) - Math.abs(b.amount)).slice(0, count),
-  };
+  const smallest = new Set(
+    paid.toSorted((a, b) => Math.abs(a.amount) - Math.abs(b.amount)).slice(0, count),
+  );
+  return { month, payments: paid.filter((row) => smallest.has(row)) };
 }
 
 // Which of `expected` each payment in `paid` pays: the one whose amount is
@@ -180,6 +215,16 @@ function dueOf(date: IsoDate, rule: DueRule): { month: YearMonth; delay: number 
     if (0 <= delay && delay <= POSTING_TOLERANCE_DAYS) return { month, delay };
   }
   return undefined;
+}
+
+// The month whose due date comes 1 to advanceDays days after `date`.
+function advanceOf(date: IsoDate, rule: DueRule, advanceDays: number): YearMonth | undefined {
+  return [0, 1]
+    .map((offset) => addMonths(monthOf(date), offset))
+    .find((month) => {
+      const days = daysBetween(date, dueDate(month, rule));
+      return 0 < days && days <= advanceDays;
+    });
 }
 
 function compare(a: string, b: string): number {
