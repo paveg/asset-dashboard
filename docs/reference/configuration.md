@@ -53,7 +53,7 @@ Cloudflare では、`apps/web/scripts/deploy.sh` が最初の 3 つを設定し�
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | LaunchAgent のラベル         | `com.asset-dashboard.crawler`                                                                                                         |
 | plist                        | `~/Library/LaunchAgents/com.asset-dashboard.crawler.plist` (`LAUNCH_AGENTS_DIR` で変更可)                                             |
-| 実行する時刻                 | 毎日 06:30 と 15:30                                                                                                                   |
+| 実行する時刻                 | 毎日 00:30、07:00、12:30、18:30 (Mac の時刻)。1:00 から 6:00 (日本時間) に始まった実行は取得せずに終わります。                        |
 | ログ                         | `~/Library/Logs/asset-dashboard/crawler.log` (`LOG_DIR` で変更可)                                                                     |
 | サービスアカウントのトークン | ログインキーチェーンのサービス名 `asset-dashboard-op-service-account`。環境変数 `OP_SERVICE_ACCOUNT_TOKEN` があればそちらを使います。 |
 

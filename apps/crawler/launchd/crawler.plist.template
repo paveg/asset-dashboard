@@ -15,17 +15,30 @@
     <key>PATH</key>
     <string>@PATH@</string>
   </dict>
+  <!-- Local time on the Mac, which is in JST. -->
   <key>StartCalendarInterval</key>
   <array>
     <dict>
       <key>Hour</key>
-      <integer>6</integer>
+      <integer>0</integer>
       <key>Minute</key>
       <integer>30</integer>
     </dict>
     <dict>
       <key>Hour</key>
-      <integer>15</integer>
+      <integer>7</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>12</integer>
+      <key>Minute</key>
+      <integer>30</integer>
+    </dict>
+    <dict>
+      <key>Hour</key>
+      <integer>18</integer>
       <key>Minute</key>
       <integer>30</integer>
     </dict>
