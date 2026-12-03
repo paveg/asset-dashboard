@@ -131,6 +131,8 @@ describe("skeleton keeps no data", () => {
     pageTitle: "pageTitleSecret",
     elementId: "user-SecretId",
     classId: "row-55667788",
+    classHash: "XqCOMyQkZOTParS-qwAbCd",
+    attrNameId: "data-gtm-vis-first-on-screen77665544_75",
     external: "https://bank.example.jp/login?u=hanako",
   };
 
@@ -155,7 +157,7 @@ describe("skeleton keeps no data", () => {
           <textarea name="memo">${secrets.memo}</textarea>
           <select name="account"><option value="${secrets.hrefId}">${secrets.name}</option></select>
         </form>
-        <p id="${secrets.elementId}" class="${secrets.classId}" title="${secrets.title}"
+        <p id="${secrets.elementId}" class="date ${secrets.classId} ${secrets.classHash}" ${secrets.attrNameId}="1" title="${secrets.title}"
           data-user="${secrets.data}" style="color: red; --x: '${secrets.style}'"
           onclick="alert('${secrets.email}')">口座番号 ${secrets.accountNumber}</p>
         <p>${secrets.accountNumber}</p>

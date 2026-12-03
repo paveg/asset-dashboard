@@ -422,11 +422,24 @@ function safeDecode(segment: string): string {
 
 const LONG_DIGITS = /\d{4,}/g;
 const WORD = /^[A-Za-z][\w-]*$/;
+// MoneyForward puts account hashes in class lists, so only lowercase CSS-style
+// class names survive, plus the few camelCase ones its scripts use.
+const CSS_CLASS = /^[a-z][a-z0-9_:-]*$/;
+const CAMEL_CLASSES = new Set(["monthController"]);
+
+function keepClass(token: string): string {
+  if (/\d{4,}/.test(token)) return token.replace(LONG_DIGITS, "{{id}}");
+  return CSS_CLASS.test(token) || CAMEL_CLASSES.has(token) ? token : "{{id}}";
+}
 
 // Attribute values that are kept, as the parsers, the browser or the page's
 // layout read them. Every other value becomes {{attr}}.
 const ATTRIBUTES: Record<string, (value: string) => string> = {
-  class: (value) => value.replace(LONG_DIGITS, "{{id}}"),
+  class: (value) =>
+    value
+      .split(/(\s+)/)
+      .map((part) => (/^\s*$/.test(part) ? part : keepClass(part)))
+      .join(""),
   name: (value) => value.replace(LONG_DIGITS, "{{id}}"),
   type: (value) => (WORD.test(value) ? value : "{{attr}}"),
   role: (value) => (WORD.test(value) ? value : "{{attr}}"),
@@ -477,7 +490,9 @@ function walk($: CheerioAPI, node: Root | Child): void {
     return;
   }
   for (const [name, value] of Object.entries(node.attribs)) {
-    node.attribs[name] = skeletonAttribute(name, value);
+    // Tag managers write ids into attribute names, so those attributes go whole.
+    if (/\d{4,}/.test(name)) delete node.attribs[name];
+    else node.attribs[name] = skeletonAttribute(name, value);
   }
   if (EMPTIED.has(tag)) {
     $(node).empty();
