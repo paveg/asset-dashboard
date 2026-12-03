@@ -11,6 +11,7 @@ const transaction = {
   categoryMinor: null,
   description: "lunch",
   isTransfer: false,
+  counterpartAccountExternalId: null as string | null,
 };
 
 const wellFormed = {
@@ -69,6 +70,10 @@ describe("scrapeResultSchema", () => {
     ["an impossible date", withTransaction({ date: "2026-02-30" })],
     ["a month that does not exist", withTransaction({ date: "2026-13-01" })],
     ["an account missing from the result", withTransaction({ accountExternalId: "missing" })],
+    [
+      "a transfer to an account missing from the result",
+      withTransaction({ counterpartAccountExternalId: "missing" }),
+    ],
     [
       "a holding snapshot of a holding missing from the result",
       {

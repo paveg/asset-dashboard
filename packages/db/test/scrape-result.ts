@@ -8,6 +8,7 @@ type TransactionInput = {
   categoryMajor: string;
   accountExternalId?: string;
   isTransfer?: boolean;
+  counterpartAccountExternalId?: string | null;
 };
 
 type SnapshotInput = {

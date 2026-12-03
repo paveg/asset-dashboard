@@ -60,6 +60,9 @@ export const scrapeResultSchema = v.pipe(
         categoryMinor: v.nullable(nonEmpty),
         description: v.string(),
         isTransfer: v.boolean(),
+        // The other side of a transfer, when it is a known account. Optional
+        // so a crawler that predates it still ingests.
+        counterpartAccountExternalId: v.optional(v.nullable(nonEmpty), null),
       }),
     ),
     snapshots: v.array(
@@ -109,9 +112,14 @@ export const scrapeResultSchema = v.pipe(
     const accountTypes = new Map(
       result.accounts.map((account) => [account.externalId, account.type]),
     );
-    const referenced = [...result.transactions, ...result.snapshots, ...result.holdings].map(
-      (row) => row.accountExternalId,
-    );
+    const referenced = [
+      ...[...result.transactions, ...result.snapshots, ...result.holdings].map(
+        (row) => row.accountExternalId,
+      ),
+      ...result.transactions.flatMap((row) =>
+        row.counterpartAccountExternalId === null ? [] : [row.counterpartAccountExternalId],
+      ),
+    ];
     for (const accountExternalId of new Set(referenced)) {
       if (!accountTypes.has(accountExternalId)) {
         addIssue({ message: `unknown account ${accountExternalId}` });
@@ -169,10 +177,14 @@ export const cardSettlementInputSchema = v.object({
 });
 export type CardSettlementInput = v.InferOutput<typeof cardSettlementInputSchema>;
 
-// Every card, with null where nothing is set yet.
+// A configured bank is set on 設定. A derived one is the bank that last paid
+// the card by transfer, used until a bank is configured.
+export type SettlementBank = { externalId: string; source: "configured" | "derived" };
+
+// Every card, with null where nothing is set or derived yet.
 export type CardSettlementRow = {
   card: AccountSummary;
-  bankExternalId: string | null;
+  bank: SettlementBank | null;
   billing: BillingRule | null;
 };
 

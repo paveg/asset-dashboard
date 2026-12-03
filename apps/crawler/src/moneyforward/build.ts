@@ -111,6 +111,8 @@ export function buildScrapeResult(
         categoryMinor: row.categoryMinor,
         description: row.description,
         isTransfer: row.isTransfer,
+        counterpartAccountExternalId:
+          row.counterpartName === null ? null : accountOf(null, row.counterpartName),
       });
     }
   }
