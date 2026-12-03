@@ -3,7 +3,8 @@ import type { ScrapeResult } from "@asset-dashboard/db/types";
 // One ingest request per transaction month, newest first, so each POST stays
 // small. Every part carries all accounts and card withdrawals: ingest deletes
 // a card's upcoming withdrawals that a result naming the card leaves out. The
-// newest part also carries the snapshots and holdings.
+// newest part also carries the snapshots, holdings, and asset history, so each
+// lands once per run.
 export function splitByMonth(result: ScrapeResult): ScrapeResult[] {
   const months = [...new Set(result.transactions.map((row) => row.date.slice(0, 7)))]
     .toSorted()
@@ -12,7 +13,7 @@ export function splitByMonth(result: ScrapeResult): ScrapeResult[] {
   return months.map((month, index) => ({
     ...result,
     transactions: result.transactions.filter((row) => row.date.startsWith(month)),
-    ...(index === 0 ? {} : { snapshots: [], holdings: [], holdingSnapshots: [] }),
+    ...(index === 0 ? {} : { snapshots: [], holdings: [], holdingSnapshots: [], assetHistory: [] }),
   }));
 }
 
@@ -45,6 +46,11 @@ export function summarize(result: ScrapeResult, requests: number) {
       confirmed: result.cardWithdrawals.filter((row) => row.confirmed).length,
       statementMonths: range(result.cardWithdrawals.map((row) => row.statementMonth)),
       dates: range(result.cardWithdrawals.map((row) => row.date)),
+    },
+    assetHistory: {
+      count: result.assetHistory.length,
+      dateCount: new Set(result.assetHistory.map((row) => row.date)).size,
+      dates: range(result.assetHistory.map((row) => row.date)),
     },
     ingestRequests: requests,
   };

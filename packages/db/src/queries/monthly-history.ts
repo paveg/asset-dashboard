@@ -1,7 +1,7 @@
-import { and, eq, sql, sum } from "drizzle-orm";
+import { and, eq, inArray, max, sql, sum } from "drizzle-orm";
 import * as v from "valibot";
 import type { Db } from "../index.ts";
-import { assetSnapshots, holdings, holdingSnapshots } from "../schema.ts";
+import { assetHistory, holdings, holdingSnapshots } from "../schema.ts";
 import {
   yearMonthSchema,
   yenSchema,
@@ -11,10 +11,10 @@ import {
   type YearMonth,
 } from "../types.ts";
 
-// Both histories list the latest `months` months that have a snapshot,
-// oldest first. Each point sums every account's last snapshot in or before
-// that month, so an account that a month's last scrape missed still counts.
-// date is the newest snapshot date summed and oldestDate the oldest.
+// Lists the latest `months` months that have a holding snapshot, oldest
+// first. Each point sums every account's last snapshot in or before that
+// month, so an account that a month's last scrape missed still counts. date
+// is the newest snapshot date summed and oldestDate the oldest.
 
 export async function getInvestmentHistory(
   db: Db,
@@ -51,34 +51,24 @@ export async function getInvestmentHistory(
   }));
 }
 
-export async function getNetWorthHistory(db: Db, months: number): Promise<NetWorthHistoryPoint[]> {
+// MoneyForward's total of every asset category on the last date of each
+// month in the asset history, oldest first. With `months`, only the latest
+// that many months.
+export async function getNetWorthHistory(db: Db, months?: number): Promise<NetWorthHistoryPoint[]> {
   const monthEnds = db
-    .select({
-      accountId: assetSnapshots.accountId,
-      date: sql<IsoDate>`max(${assetSnapshots.date})`.as("month_end"),
-    })
-    .from(assetSnapshots)
-    .groupBy(assetSnapshots.accountId, monthOf(assetSnapshots.date))
-    .as("month_ends");
+    .select({ date: max(assetHistory.date) })
+    .from(assetHistory)
+    .groupBy(monthOf(assetHistory.date));
   const rows = await db
-    .select({
-      accountId: monthEnds.accountId,
-      date: monthEnds.date,
-      total: sum(assetSnapshots.amount).mapWith(Number),
-    })
-    .from(monthEnds)
-    .innerJoin(
-      assetSnapshots,
-      and(
-        eq(assetSnapshots.accountId, monthEnds.accountId),
-        eq(assetSnapshots.date, monthEnds.date),
-      ),
-    )
-    .groupBy(monthEnds.accountId, assetSnapshots.date);
-  return asOfEachMonth(rows, months).map(({ month, rows: accounts }) => ({
-    month,
-    ...dateRangeOf(accounts),
-    total: sumOf(accounts.map((row) => row.total)),
+    .select({ date: assetHistory.date, total: sum(assetHistory.amount).mapWith(Number) })
+    .from(assetHistory)
+    .where(inArray(assetHistory.date, monthEnds))
+    .groupBy(assetHistory.date)
+    .orderBy(assetHistory.date);
+  return rows.slice(months === undefined ? 0 : -months).map(({ date, total }) => ({
+    month: yearMonthOf(date),
+    date,
+    total: v.parse(yenSchema, total),
   }));
 }
 
@@ -118,7 +108,7 @@ function sumOf(amounts: number[]) {
   );
 }
 
-function monthOf(date: typeof assetSnapshots.date | typeof holdingSnapshots.date) {
+function monthOf(date: typeof assetHistory.date | typeof holdingSnapshots.date) {
   return sql`substr(${date}, 1, 7)`;
 }
 

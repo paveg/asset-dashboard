@@ -43,6 +43,11 @@ const wellFormed = {
       confirmed: false,
     },
   ],
+  assetHistory: [
+    { date: "2013-11-30", category: "預金・現金", amount: 100_000 },
+    { date: "2026-12-01", category: "預金・現金", amount: 500_000 },
+    { date: "2026-12-01", category: "投資信託", amount: 0 },
+  ],
 };
 
 function withTransaction(override: Partial<typeof transaction>) {
@@ -83,6 +88,17 @@ describe("scrapeResultSchema", () => {
     ["a negative card withdrawal", withWithdrawal({ amount: -1, statementMonth: "2026-10" })],
     ["a card withdrawal without a statement month", withWithdrawal({ statementMonth: "2026-13" })],
     ["two withdrawals of one card statement", withWithdrawal({ amount: 1, date: "2026-12-11" })],
+    [
+      "two amounts for one asset history date and category",
+      {
+        ...wellFormed,
+        assetHistory: [...wellFormed.assetHistory, { ...wellFormed.assetHistory[0], amount: 1 }],
+      },
+    ],
+    [
+      "an asset history date that does not exist",
+      { ...wellFormed, assetHistory: [{ date: "2013-11-31", category: "預金・現金", amount: 1 }] },
+    ],
     ["a fetchedAt offset without minutes", { ...wellFormed, fetchedAt: "2026-12-01T00:00:00+09" }],
     [
       "a fetchedAt on a date that does not exist",

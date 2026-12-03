@@ -5,6 +5,7 @@ import { jstDateOf } from "../domain/calendar.ts";
 import type { Db } from "../index.ts";
 import {
   accounts,
+  assetHistory,
   assetSnapshots,
   cardWithdrawals,
   holdings,
@@ -19,7 +20,8 @@ const D1_MAX_BOUND_PARAMETERS = 100;
 // the same result again leaves the same rows. A card withdrawal is keyed by
 // its statement, so a statement whose date moves keeps one row. For each card
 // in accounts, a stored statement dated on or after fetchedAt's date in JST
-// that the result leaves out is deleted.
+// that the result leaves out is deleted. Each asset history date the result
+// lists replaces that date's stored categories whole.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
   const transactionRows = result.transactions.map(({ accountExternalId, ...row }) => ({
     ...row,
@@ -45,6 +47,8 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
   const cardExternalIds = result.accounts
     .filter((account) => account.type === "card")
     .map((account) => account.externalId);
+
+  const historyDates = [...new Set(result.assetHistory.map((row) => row.date))];
 
   const statements: BatchItem<"sqlite">[] = [
     ...chunkByBoundParameters(result.accounts).map((rows) =>
@@ -140,6 +144,12 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
             confirmed: excluded(cardWithdrawals.confirmed),
           },
         }),
+    ),
+    ...chunk(historyDates, D1_MAX_BOUND_PARAMETERS).map((dates) =>
+      db.delete(assetHistory).where(inArray(assetHistory.date, dates)),
+    ),
+    ...chunkByBoundParameters(result.assetHistory).map((rows) =>
+      db.insert(assetHistory).values(rows),
     ),
   ];
 

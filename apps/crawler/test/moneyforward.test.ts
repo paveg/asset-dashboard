@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildScrapeResult, type RawPages } from "../src/moneyforward/build.ts";
 import {
   PageShapeError,
+  parseAssetHistory,
   parseCardWithdrawals,
   parseCashFlowPage,
   parseYen,
@@ -14,6 +15,7 @@ const fixture = (name: string) =>
 const pages: RawPages = {
   home: fixture("home.html"),
   portfolio: fixture("portfolio.html"),
+  history: fixture("history.html"),
   cashFlowMonths: [
     fixture("cash-flow-2026-11.html"),
     fixture("cash-flow-2026-01-custom-start.html"),
@@ -189,6 +191,34 @@ describe("buildScrapeResult", () => {
     ]);
   });
 
+  it("keeps one asset history row per date and category, the daily one over the month end", () => {
+    const dates = [...new Set(result.assetHistory.map((row) => row.date))];
+    expect(dates).toEqual([
+      "2026-12-02",
+      "2026-12-01",
+      "2026-11-30",
+      "2026-11-01",
+      "2026-10-31",
+      "2014-02-28",
+      "2013-11-30",
+    ]);
+    expect(result.assetHistory.filter((row) => row.date === "2026-11-30")).toEqual([
+      { date: "2026-11-30", category: "預金・現金", amount: 1_200_000 },
+      { date: "2026-11-30", category: "株式(現物)", amount: 390_000 },
+      { date: "2026-11-30", category: "投資信託", amount: 980_000 },
+      { date: "2026-11-30", category: "暗号資産", amount: 28_600 },
+      { date: "2026-11-30", category: "ポイント", amount: 1_400 },
+    ]);
+    expect(skipped.historyDatesAfterToday).toBe(0);
+  });
+
+  it("leaves out asset history dates after the JST date of the scrape", () => {
+    const early = buildScrapeResult(pages, "2026-11-30T16:00:00.000Z");
+    expect(early.result.assetHistory.map((row) => row.date)).not.toContain("2026-12-02");
+    expect(early.result.assetHistory.map((row) => row.date)).toContain("2026-12-01");
+    expect(early.skipped.historyDatesAfterToday).toBe(1);
+  });
+
   it("reads the card's next withdrawal and bills it to the month before", () => {
     expect(result.cardWithdrawals).toEqual([
       {
@@ -266,5 +296,60 @@ describe("parseCashFlowPage", () => {
   it("rejects a row whose amount it cannot read", () => {
     const html = fixture("cash-flow-2026-11.html").replace("320,000", "三十二万");
     expect(() => parseCashFlowPage(html)).toThrow(PageShapeError);
+  });
+});
+
+function historyPage(rows: string, headers = ["日付", "合計", "預金・現金", "投資信託", "詳細"]) {
+  return `<table class="table table-bordered"><thead><tr>${headers
+    .map((header) => `<th>${header}</th>`)
+    .join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+describe("parseAssetHistory", () => {
+  it("reads the categories from the header and both date shapes", () => {
+    expect(
+      parseAssetHistory(
+        historyPage(
+          "<tr><th>2026-12-03</th><td>1,500円</td><td>1,000円</td><td>500円</td><td><a>詳細</a></td></tr>" +
+            "<tr><th>2024-02月末</th><td>-200円</td><td>▲300円</td><td>100円</td><td><a>詳細</a></td></tr>",
+        ),
+      ),
+    ).toEqual([
+      {
+        date: "2026-12-03",
+        categories: [
+          { category: "預金・現金", amount: 1_000 },
+          { category: "投資信託", amount: 500 },
+        ],
+      },
+      {
+        date: "2024-02-29",
+        categories: [
+          { category: "預金・現金", amount: -300 },
+          { category: "投資信託", amount: 100 },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    ["no history table", "<table class='table'></table>"],
+    ["a header without 合計", historyPage("", ["日付", "預金・現金", "詳細"])],
+    [
+      "an unreadable date",
+      historyPage("<tr><th>12/03</th><td>0円</td><td>0円</td><td>0円</td><td></td></tr>"),
+    ],
+    [
+      "an unreadable amount",
+      historyPage("<tr><th>2026-12-03</th><td>0円</td><td>-</td><td>0円</td><td></td></tr>"),
+    ],
+    [
+      "categories that miss the total",
+      historyPage(
+        "<tr><th>2026-12-03</th><td>1,000円</td><td>900円</td><td>0円</td><td></td></tr>",
+      ),
+    ],
+  ])("throws PageShapeError on %s", (_, html) => {
+    expect(() => parseAssetHistory(html)).toThrow(PageShapeError);
   });
 });

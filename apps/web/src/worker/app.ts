@@ -64,6 +64,12 @@ const monthsSchema = v.pipe(
   v.maxValue(120),
 );
 
+// The asset history reaches back years, so its route returns every month
+// unless asked for fewer.
+const historyMonthsSchema = v.optional(
+  v.pipe(v.string(), v.digits(), v.transform(Number), v.minValue(1), v.maxValue(1200)),
+);
+
 const idSchema = v.pipe(
   v.string(),
   v.digits(),
@@ -148,8 +154,10 @@ export function createApp(
       return c.json(await getInvestmentHistory(createDb(c.env.DB), months.output));
     })
     .get("/api/net-worth-history", requireUser, async (c) => {
-      const months = v.safeParse(monthsSchema, c.req.query("months"));
-      if (!months.success) return c.json({ error: "months must be an integer from 1 to 120" }, 400);
+      const months = v.safeParse(historyMonthsSchema, c.req.query("months"));
+      if (!months.success) {
+        return c.json({ error: "months must be an integer from 1 to 1200" }, 400);
+      }
       return c.json(await getNetWorthHistory(createDb(c.env.DB), months.output));
     })
     .put("/api/card-settlements/:cardExternalId", requireUser, async (c) => {
@@ -217,6 +225,7 @@ export function createApp(
         holdings: result.output.holdings.length,
         holdingSnapshots: result.output.holdingSnapshots.length,
         cardWithdrawals: result.output.cardWithdrawals.length,
+        assetHistory: result.output.assetHistory.length,
       });
     })
     .all("/api/*", (c) => c.json({ error: "not found" }, 404))

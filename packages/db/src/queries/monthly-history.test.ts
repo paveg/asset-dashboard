@@ -40,34 +40,48 @@ it("totals the last holding snapshot of each of the latest months", async () => 
   ]);
 });
 
-it("totals each account's last asset snapshot as of each of the latest months", async () => {
+it("totals the asset history on the last date of each month", async () => {
   await saveScrapeResult(
     db,
     scrapeResult({
-      snapshots: [
-        { accountExternalId: "bank", date: "2026-10-31", category: "預金・現金", amount: 500_000 },
-        {
-          accountExternalId: "securities",
-          date: "2026-10-31",
-          category: "投資信託",
-          amount: 300_000,
-        },
-        { accountExternalId: "bank", date: "2026-11-15", category: "預金・現金", amount: 1 },
-        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 450_000 },
-        {
-          accountExternalId: "savings",
-          date: "2026-11-30",
-          category: "預金・現金",
-          amount: 600_000,
-        },
+      assetHistory: [
+        { date: "2013-11-30", category: "預金・現金", amount: 100_000 },
+        { date: "2013-11-30", category: "投資信託", amount: 0 },
+        { date: "2026-10-31", category: "預金・現金", amount: 500_000 },
+        { date: "2026-10-31", category: "投資信託", amount: 300_000 },
+        { date: "2026-11-15", category: "預金・現金", amount: 1 },
+        { date: "2026-11-30", category: "預金・現金", amount: 450_000 },
+        { date: "2026-11-30", category: "投資信託", amount: 350_000 },
+        { date: "2026-12-02", category: "預金・現金", amount: 460_000 },
+        { date: "2026-12-03", category: "預金・現金", amount: 470_000 },
+        { date: "2026-12-03", category: "暗号資産", amount: 5_000 },
       ],
     }),
   );
 
-  expect(await getNetWorthHistory(db, 12)).toEqual([
-    { month: "2026-10", date: "2026-10-31", oldestDate: "2026-10-31", total: 800_000 },
-    { month: "2026-11", date: "2026-11-30", oldestDate: "2026-10-31", total: 1_350_000 },
+  expect(await getNetWorthHistory(db)).toEqual([
+    { month: "2013-11", date: "2013-11-30", total: 100_000 },
+    { month: "2026-10", date: "2026-10-31", total: 800_000 },
+    { month: "2026-11", date: "2026-11-30", total: 800_000 },
+    { month: "2026-12", date: "2026-12-03", total: 475_000 },
   ]);
+  expect(await getNetWorthHistory(db, 2)).toEqual([
+    { month: "2026-11", date: "2026-11-30", total: 800_000 },
+    { month: "2026-12", date: "2026-12-03", total: 475_000 },
+  ]);
+});
+
+it("ignores asset snapshots in the net worth history", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 1 },
+      ],
+    }),
+  );
+
+  expect(await getNetWorthHistory(db)).toEqual([]);
 });
 
 it("keeps an account whose last snapshot of the month is a day older than another's", async () => {
@@ -95,9 +109,6 @@ it("keeps an account whose last snapshot of the month is a day older than anothe
     }),
   );
 
-  expect(await getNetWorthHistory(db, 12)).toEqual([
-    { month: "2026-11", date: "2026-11-30", oldestDate: "2026-11-29", total: 1_800_000 },
-  ]);
   expect(await getInvestmentHistory(db, 12)).toEqual([
     {
       month: "2026-11",

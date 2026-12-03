@@ -59,6 +59,12 @@ export type CardWithdrawal = {
   confirmed: boolean;
 };
 
+// One row of /bs/history: each asset category's total on a date.
+export type AssetHistoryRow = {
+  date: string;
+  categories: { category: string; amount: number }[];
+};
+
 const ACCOUNT_PATH = /\/accounts\/(?:show(?:_manual)?|edit)\/([^/?#]+)/;
 
 // The top page's sidebar lists every registered account under a heading for
@@ -264,6 +270,63 @@ export function parseCardWithdrawals(html: string): CardWithdrawal[] {
     });
   }
   return withdrawals;
+}
+
+const HISTORY_COLUMNS = { date: "日付", total: "合計", detail: "詳細" } as const;
+
+// The first table.table-bordered on /bs/history lists a row per date, newest
+// first: daily dates ("2026-12-03") for recent weeks, then month ends
+// ("2013-11月末"). Its columns are 日付, 合計, one per asset category the user
+// holds, and 詳細. The categories must add up to 合計.
+export function parseAssetHistory(html: string): AssetHistoryRow[] {
+  const $ = load(html);
+  const table = $("table.table-bordered").first();
+  if (table.length === 0) throw new PageShapeError("asset history table not found");
+  const headers = table
+    .find("thead th")
+    .toArray()
+    .map((th) => text($(th).text()));
+  const dateColumn = headers.indexOf(HISTORY_COLUMNS.date);
+  const totalColumn = headers.indexOf(HISTORY_COLUMNS.total);
+  if (dateColumn < 0 || totalColumn < 0) {
+    throw new PageShapeError("asset history: headers not recognized");
+  }
+  const categoryColumns = headers.flatMap((header, column) =>
+    Object.values<string>(HISTORY_COLUMNS).includes(header) ? [] : [{ category: header, column }],
+  );
+
+  return table
+    .find("tbody tr")
+    .toArray()
+    .map((row, index) => {
+      const where = `asset history row ${index + 1}`;
+      const cells = $(row).children("th, td");
+      const date = historyDate(text(cells.eq(dateColumn).text()));
+      if (!date) throw new PageShapeError(`${where}: date not readable`);
+      const total = parseYen(text(cells.eq(totalColumn).text()));
+      if (total === null) throw new PageShapeError(`${where}: total not readable`);
+      const categories = categoryColumns.map(({ category, column }) => {
+        const amount = parseYen(text(cells.eq(column).text()));
+        if (amount === null) throw new PageShapeError(`${where}: ${category} not readable`);
+        return { category, amount };
+      });
+      if (categories.reduce((sum, { amount }) => sum + amount, 0) !== total) {
+        throw new PageShapeError(`${where}: categories do not add up to the total`);
+      }
+      return { date, categories };
+    });
+}
+
+// "2026-12-03" is that day; "2013-11月末" is the last day of 2013-11.
+function historyDate(raw: string): string | null {
+  const normalized = raw.normalize("NFKC");
+  const day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(normalized);
+  if (day) return isoDate(day[1] ?? "", day[2] ?? "", day[3] ?? "");
+  const monthEnd = /^(\d{4})-(\d{1,2})月末$/.exec(normalized);
+  if (!monthEnd) return null;
+  const [, year = "", month = ""] = monthEnd;
+  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate();
+  return isoDate(year, month, String(lastDay));
 }
 
 // Integer yen from text such as "1,234円", "-1,234", "+¥1,234", "▲500" or

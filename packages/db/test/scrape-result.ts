@@ -40,6 +40,8 @@ type CardWithdrawalInput = {
   confirmed?: boolean;
 };
 
+type AssetHistoryInput = { date: string; category: string; amount: number };
+
 export const ACCOUNTS = [
   { externalId: "bank", name: "Main", institution: "Test Bank", type: "bank" },
   { externalId: "savings", name: "Savings", institution: "Other Bank", type: "bank" },
@@ -56,6 +58,7 @@ export function scrapeResult({
   holdings = [],
   holdingSnapshots = [],
   cardWithdrawals = [],
+  assetHistory = [],
 }: {
   fetchedAt?: string;
   accounts?: readonly (typeof ACCOUNTS)[number][];
@@ -64,6 +67,7 @@ export function scrapeResult({
   holdings?: HoldingInput[];
   holdingSnapshots?: HoldingSnapshotInput[];
   cardWithdrawals?: CardWithdrawalInput[];
+  assetHistory?: AssetHistoryInput[];
 }): ScrapeResult {
   return v.parse(scrapeResultSchema, {
     fetchedAt,
@@ -88,5 +92,6 @@ export function scrapeResult({
       confirmed: true,
       ...withdrawal,
     })),
+    assetHistory,
   });
 }

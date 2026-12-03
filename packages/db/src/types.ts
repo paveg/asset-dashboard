@@ -102,6 +102,15 @@ export const scrapeResultSchema = v.pipe(
         confirmed: v.boolean(),
       }),
     ),
+    // Each category total on each date the asset history page lists. Every
+    // date listed here carries all of its categories.
+    assetHistory: v.array(
+      v.object({
+        date: isoDateSchema,
+        category: nonEmpty,
+        amount: yenSchema,
+      }),
+    ),
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;
@@ -136,6 +145,13 @@ export const scrapeResultSchema = v.pipe(
         addIssue({ message: `duplicate card statement ${key}` });
       }
       statements.add(key);
+    }
+
+    const historyKeys = new Set<string>();
+    for (const { date, category } of result.assetHistory) {
+      const key = `${date} ${category}`;
+      if (historyKeys.has(key)) addIssue({ message: `duplicate asset history ${key}` });
+      historyKeys.add(key);
     }
   }),
 );
@@ -218,9 +234,9 @@ export type InvestmentHistoryPoint = {
   cost: Yen;
 };
 
+// date is the month's latest date in the asset history.
 export type NetWorthHistoryPoint = {
   month: YearMonth;
   date: IsoDate;
-  oldestDate: IsoDate;
   total: Yen;
 };

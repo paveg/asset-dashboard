@@ -51,7 +51,7 @@ crawler で MoneyForward ME の口座、入出金、残高を読み、デプロ�
    op run --env-file=apps/crawler/op-refs -- node apps/crawler/src/run.ts --source moneyforward --dry-run --headed
    ```
 
-3. 件数と日付が正しければ Worker に送ります。初回は `--months 12` で 1 年分の入出金を読みます。
+3. 件数と日付が正しければ Worker に送ります。初回は `--months 12` で 1 年分の入出金を読みます。資産推移は `--months` に関係なく、毎回すべての期間を読みます。
 
    ```sh
    op run --env-file=apps/crawler/op-refs -- node apps/crawler/src/run.ts --source moneyforward --months 12
