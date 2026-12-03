@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { ACCOUNTS, scrapeResult } from "../../test/scrape-result.ts";
 import { createDb } from "../index.ts";
@@ -143,6 +144,38 @@ it("updates a re-saved transaction in place", async () => {
     amount: -999,
     categoryMajor: "日用品",
   });
+});
+
+function cardPayment(counterpartAccountExternalId: string | null) {
+  return scrapeResult({
+    transactions: [
+      {
+        externalId: "card-payment",
+        date: "2026-11-27",
+        amount: -42_000,
+        categoryMajor: "振替",
+        isTransfer: true,
+        counterpartAccountExternalId,
+      },
+    ],
+  });
+}
+
+it("links a transfer to its other side and relinks it on a re-save", async () => {
+  const counterpart = async () => {
+    const [row] = await db
+      .select({ externalId: accounts.externalId })
+      .from(transactions)
+      .leftJoin(accounts, eq(accounts.id, transactions.counterpartAccountId));
+    return row?.externalId ?? null;
+  };
+
+  await saveScrapeResult(db, cardPayment("card"));
+  const linked = await counterpart();
+  await saveScrapeResult(db, cardPayment(null));
+
+  expect(linked).toBe("card");
+  expect(await counterpart()).toBeNull();
 });
 
 it("replaces a card's upcoming withdrawals and keeps its past ones", async () => {

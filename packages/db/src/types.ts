@@ -60,6 +60,9 @@ export const scrapeResultSchema = v.pipe(
         categoryMinor: v.nullable(nonEmpty),
         description: v.string(),
         isTransfer: v.boolean(),
+        // The other side of a transfer, when it is a known account. Optional
+        // so a crawler that predates it still ingests.
+        counterpartAccountExternalId: v.nullable(nonEmpty),
       }),
     ),
     snapshots: v.array(
@@ -118,9 +121,14 @@ export const scrapeResultSchema = v.pipe(
     const accountTypes = new Map(
       result.accounts.map((account) => [account.externalId, account.type]),
     );
-    const referenced = [...result.transactions, ...result.snapshots, ...result.holdings].map(
-      (row) => row.accountExternalId,
-    );
+    const referenced = [
+      ...[...result.transactions, ...result.snapshots, ...result.holdings].map(
+        (row) => row.accountExternalId,
+      ),
+      ...result.transactions.flatMap((row) =>
+        row.counterpartAccountExternalId === null ? [] : [row.counterpartAccountExternalId],
+      ),
+    ];
     for (const accountExternalId of new Set(referenced)) {
       if (!accountTypes.has(accountExternalId)) {
         addIssue({ message: `unknown account ${accountExternalId}` });
@@ -162,12 +170,43 @@ const flowAmountSchema = v.pipe(
   v.check((amount) => amount !== 0, "a flow amount is never zero"),
 );
 
-export const cardSettlementInputSchema = v.object({ bankExternalId: nonEmpty });
+// A day past the end of a month means that month's last day, so 31 is the
+// month end everywhere.
+const dayOfMonthSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(31));
+
+export const WITHDRAWAL_MONTH_OFFSETS = [1, 2] as const;
+export type WithdrawalMonthOffset = (typeof WITHDRAWAL_MONTH_OFFSETS)[number];
+
+// Spending from the day after one closing day through the next is withdrawn
+// on withdrawalDay, withdrawalMonthOffset months after the closing month.
+export const billingRuleSchema = v.object({
+  closingDay: dayOfMonthSchema,
+  withdrawalDay: dayOfMonthSchema,
+  withdrawalMonthOffset: v.picklist(WITHDRAWAL_MONTH_OFFSETS),
+});
+export type BillingRule = v.InferOutput<typeof billingRuleSchema>;
+
+// PUT replaces the whole setting, so a body without billing clears the rule.
+export const cardSettlementInputSchema = v.object({
+  bankExternalId: nonEmpty,
+  billing: v.optional(v.nullable(billingRuleSchema), null),
+});
 export type CardSettlementInput = v.InferOutput<typeof cardSettlementInputSchema>;
+
+// A configured bank is set on 設定. A derived one is the bank that last paid
+// the card by transfer, used until a bank is configured.
+export type SettlementBank = { externalId: string; source: "configured" | "derived" };
+
+// Every card, with null where nothing is set or derived yet.
+export type CardSettlementRow = {
+  card: AccountSummary;
+  bank: SettlementBank | null;
+  billing: BillingRule | null;
+};
 
 export const recurringFlowInputSchema = v.object({
   accountExternalId: nonEmpty,
-  dayOfMonth: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(31)),
+  dayOfMonth: dayOfMonthSchema,
   amount: flowAmountSchema,
   description: nonEmpty,
   active: v.optional(v.boolean(), true),

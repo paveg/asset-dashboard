@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `counterpart_account_id` integer REFERENCES accounts(id);

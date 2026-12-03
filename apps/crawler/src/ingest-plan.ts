@@ -29,6 +29,9 @@ export function summarize(result: ScrapeResult, requests: number) {
     transactions: {
       count: result.transactions.length,
       transfers: result.transactions.filter((row) => row.isTransfer).length,
+      transfersWithCounterpart: result.transactions.filter(
+        (row) => row.counterpartAccountExternalId !== null,
+      ).length,
       byMonth: countBy(result.transactions, (row) => row.date.slice(0, 7)),
       dates: range(result.transactions.map((row) => row.date)),
     },

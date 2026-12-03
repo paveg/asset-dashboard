@@ -111,6 +111,7 @@ const monthlyTransactions = [
     minor: null,
     description: "サンプル証券へ振替",
     transfer: true,
+    counterpart: "fixture-securities",
   },
 ];
 
@@ -266,6 +267,7 @@ export const fixtureSource: Source = {
           categoryMinor: row.minor,
           description: row.description,
           isTransfer: row.transfer ?? false,
+          counterpartAccountExternalId: row.counterpart ?? null,
         })),
       ),
       snapshots,

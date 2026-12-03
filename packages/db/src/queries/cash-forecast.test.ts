@@ -19,10 +19,8 @@ import {
 import { getCashForecast } from "./cash-forecast.ts";
 
 const db = createDb(env.DB);
-const december = {
-  from: v.parse(isoDateSchema, "2026-12-01"),
-  to: v.parse(isoDateSchema, "2026-12-31"),
-};
+const today = v.parse(isoDateSchema, "2026-12-01");
+const december = { from: today, to: v.parse(isoDateSchema, "2026-12-31"), today };
 
 async function seed() {
   await saveScrapeResult(
@@ -85,7 +83,12 @@ it("projects each bank from its latest snapshot with no settlement yet", async (
     {
       card: { externalId: "card", name: "Card", institution: "Test Card" },
       withdrawals: [
-        { statementMonth: "2026-11", date: "2026-12-10", amount: 440_400, confirmed: false },
+        {
+          statementMonth: "2026-11",
+          date: "2026-12-10",
+          amount: 440_400,
+          basis: { kind: "unconfirmed" },
+        },
       ],
     },
   ]);
@@ -115,7 +118,7 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
       ],
     }),
   );
-  await setCardSettlement(db, "card", { bankExternalId: "bank" });
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
   for (const floor of [
     { scope: "total", floor: 300_000 },
     { scope: "account", accountExternalId: "bank", floor: 100_000 },
@@ -162,9 +165,51 @@ it("charges a card to its settlement bank and suggests a transfer to keep each f
   ]);
 });
 
+function cardPayment(externalId: string, accountExternalId: string, date: string) {
+  return {
+    externalId,
+    accountExternalId,
+    date,
+    amount: -30_000,
+    categoryMajor: "振替",
+    isTransfer: true,
+    counterpartAccountExternalId: "card",
+  };
+}
+
+it("charges a card without a setting to the bank that last paid it, until one is set", async () => {
+  await seed();
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        cardPayment("october-payment", "bank", "2026-10-27"),
+        cardPayment("november-payment", "savings", "2026-11-10"),
+        // A later inflow from the card is not a payment.
+        { ...cardPayment("refund", "bank", "2026-11-20"), amount: 30_000 },
+      ],
+      cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400 }],
+    }),
+  );
+  const chargedBanks = async () =>
+    (await getCashForecast(db, december)).banks.flatMap((bank) =>
+      bank.events
+        .filter((event) => event.kind === "card_withdrawal")
+        .map(() => bank.account.externalId),
+    );
+
+  const derived = await getCashForecast(db, december);
+  const derivedBanks = await chargedBanks();
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
+
+  expect(derived.unmappedCards).toEqual([]);
+  expect(derivedBanks).toEqual(["savings"]);
+  expect(await chargedBanks()).toEqual(["bank"]);
+});
+
 it("applies the flows between the snapshot and the range start to the starting balance", async () => {
   await seed();
-  await setCardSettlement(db, "card", { bankExternalId: "bank" });
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
   await createManualFlow(
     db,
     v.parse(manualFlowInputSchema, {
@@ -178,6 +223,7 @@ it("applies the flows between the snapshot and the range start to the starting b
   const forecast = await getCashForecast(db, {
     from: v.parse(isoDateSchema, "2026-12-15"),
     to: v.parse(isoDateSchema, "2026-12-31"),
+    today,
   });
 
   expect(forecast.banks[0]).toMatchObject({
@@ -204,12 +250,13 @@ it("starts January where December ends", async () => {
       cardWithdrawals: [{ statementMonth: "2026-11", date: "2026-12-10", amount: 440_400 }],
     }),
   );
-  await setCardSettlement(db, "card", { bankExternalId: "bank" });
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
 
   const decemberForecast = await getCashForecast(db, december);
   const januaryForecast = await getCashForecast(db, {
     from: v.parse(isoDateSchema, "2027-01-01"),
     to: v.parse(isoDateSchema, "2027-01-31"),
+    today,
   });
 
   expect(januaryForecast.banks.map((bank) => bank.startBalance)).toEqual([368_200, 589_400]);
@@ -234,4 +281,85 @@ it("keeps one floor per scope, the latest one set", async () => {
 
   expect(forecast.total.floor).toBe(200_000);
   expect(forecast.banks.map((bank) => bank.floor)).toEqual([70_000, 0]);
+});
+
+function spend(externalId: string, date: string, amount: number) {
+  return { externalId, accountExternalId: "card", date, amount, categoryMajor: "食費" };
+}
+
+async function seedCardSpending(
+  cardWithdrawals: Parameters<typeof scrapeResult>[0]["cardWithdrawals"] = [],
+) {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [
+        spend("oct", "2026-10-31", -9_999),
+        spend("nov-a", "2026-11-03", -30_000),
+        spend("nov-b", "2026-11-30", -12_000),
+        { ...spend("nov-transfer", "2026-11-10", -50_000), isTransfer: true },
+        { ...spend("nov-bank", "2026-11-12", -7_000), accountExternalId: "bank" },
+        spend("dec", "2026-12-01", -1_000),
+      ],
+      cardWithdrawals,
+    }),
+  );
+}
+
+const monthEndClosing = { closingDay: 31, withdrawalDay: 27, withdrawalMonthOffset: 1 } as const;
+
+it("estimates a card's withdrawal from its spending and charges it to the settlement bank", async () => {
+  await seedCardSpending();
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: monthEndClosing });
+
+  const forecast = await getCashForecast(db, december);
+
+  expect(forecast.unmappedCards).toEqual([]);
+  // 2026-12-27 is a Sunday.
+  expect(forecast.banks[0]?.events).toEqual([
+    {
+      kind: "card_withdrawal",
+      card: { externalId: "card", name: "Card", institution: "Test Card" },
+      statementMonth: "2026-11",
+      date: "2026-12-28",
+      accountExternalId: "bank",
+      amount: -42_000,
+      description: "Card",
+      basis: { kind: "estimated", periodStart: "2026-11-01", periodEnd: "2026-11-30", open: false },
+      balanceAfter: 446_600,
+    },
+  ]);
+});
+
+it("folds an estimate between the snapshot and the range start into the starting balance", async () => {
+  await seedCardSpending();
+  await setCardSettlement(db, "card", {
+    bankExternalId: "bank",
+    billing: { ...monthEndClosing, withdrawalDay: 10 },
+  });
+
+  const forecast = await getCashForecast(db, {
+    from: v.parse(isoDateSchema, "2026-12-15"),
+    to: december.to,
+    today,
+  });
+
+  expect(forecast.banks[0]).toMatchObject({ startBalance: 446_600, events: [] });
+});
+
+it("uses the scraped statement in place of the estimate for the same month", async () => {
+  await seedCardSpending([
+    { statementMonth: "2026-11", date: "2026-12-28", amount: 45_000, confirmed: false },
+  ]);
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: monthEndClosing });
+
+  const forecast = await getCashForecast(db, december);
+
+  expect(
+    forecast.banks[0]?.events.map(({ date, amount, kind }) => ({ date, amount, kind })),
+  ).toEqual([{ date: "2026-12-28", amount: -45_000, kind: "card_withdrawal" }]);
+  expect(forecast.banks[0]?.events[0]).toMatchObject({ basis: { kind: "unconfirmed" } });
 });

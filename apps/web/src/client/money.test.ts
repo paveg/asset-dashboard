@@ -37,9 +37,9 @@ describe("formatPercent", () => {
 });
 
 describe("toneOf", () => {
-  it("colors a negative outcome vermilion and any other outcome ink", () => {
+  it("colors a positive outcome green, a negative one vermilion, and zero ink", () => {
     expect(toneOf(-60_000, "outcome")).toBe("loss");
-    expect(toneOf(60_000, "outcome")).toBe("ink");
+    expect(toneOf(60_000, "outcome")).toBe("gain");
     expect(toneOf(0, "outcome")).toBe("ink");
   });
 

@@ -8,6 +8,20 @@ export type ApiState<T> =
 type Request = { path: string; attempt: number };
 type Settled<T> = { request: Request; outcome: { ok: true; data: T } | { ok: false } };
 
+// Writes to a config route of the Worker. True when the Worker took it.
+export async function putJson(path: string, body: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Reads a GET route of the Worker. The body is trusted to match T, the type
 // the route returns. A route may legitimately answer null (no data yet), so
 // the state tracks which request settled instead of testing the data. A new

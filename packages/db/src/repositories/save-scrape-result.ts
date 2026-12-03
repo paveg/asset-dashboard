@@ -23,10 +23,14 @@ const D1_MAX_BOUND_PARAMETERS = 100;
 // that the result leaves out is deleted. Each asset history date the result
 // lists replaces that date's stored categories whole.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
-  const transactionRows = result.transactions.map(({ accountExternalId, ...row }) => ({
-    ...row,
-    accountId: accountIdOf(accountExternalId),
-  }));
+  const transactionRows = result.transactions.map(
+    ({ accountExternalId, counterpartAccountExternalId, ...row }) => ({
+      ...row,
+      accountId: accountIdOf(accountExternalId),
+      counterpartAccountId:
+        counterpartAccountExternalId === null ? null : accountIdOf(counterpartAccountExternalId),
+    }),
+  );
   const snapshotRows = result.snapshots.map(({ accountExternalId, ...row }) => ({
     ...row,
     accountId: accountIdOf(accountExternalId),
@@ -78,6 +82,7 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
             categoryMinor: excluded(transactions.categoryMinor),
             description: excluded(transactions.description),
             isTransfer: excluded(transactions.isTransfer),
+            counterpartAccountId: excluded(transactions.counterpartAccountId),
           },
         }),
     ),

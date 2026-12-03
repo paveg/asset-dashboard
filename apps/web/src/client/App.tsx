@@ -4,6 +4,7 @@ import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Investments } from "./pages/Investments.tsx";
 import { Monthly } from "./pages/Monthly.tsx";
+import { SettingsPage } from "./pages/Settings.tsx";
 import { useRoute } from "./router.ts";
 import { Shell } from "./Shell.tsx";
 
@@ -20,6 +21,7 @@ export function App() {
           {route.page === "home" && <Home />}
           {route.page === "monthly" && <Monthly />}
           {route.page === "investments" && <Investments />}
+          {route.page === "settings" && <SettingsPage />}
         </Shell>
       </Tooltip.Provider>
     </ErrorBoundary>

@@ -3,6 +3,7 @@ import type {
   CashFlowProjection,
   ScopeProjection,
   TransferSuggestion,
+  WithdrawalBasis,
 } from "@asset-dashboard/db/domain/cash-flow";
 import type { AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
@@ -47,7 +48,7 @@ export type ScopeView = {
 // falls back to the total. The total shows every suggestion, a bank only
 // the ones that fill it.
 export function viewOf(forecast: CashForecast, scope: CashScope): ScopeView {
-  const labelOf = bankLabels(forecast);
+  const labelOf = bankLabels(forecast.banks.map((bank) => bank.account));
   if (scope.kind === "bank") {
     const bank = forecast.banks.find((row) => row.account.externalId === scope.externalId);
     if (bank) {
@@ -74,8 +75,7 @@ export function viewOf(forecast: CashForecast, scope: CashScope): ScopeView {
 // A label per bank that tells it from the others: the institution alone,
 // or "institution account name" where two banks share the institution.
 // Banks that match on both are numbered.
-export function bankLabels(forecast: CashForecast): BankLabels {
-  const accounts = forecast.banks.map((bank) => bank.account);
+export function bankLabels(accounts: AccountSummary[]): BankLabels {
   const named = (account: AccountSummary) =>
     accounts.filter((other) => other.institution === account.institution).length > 1
       ? `${account.institution} ${account.name}`
@@ -114,6 +114,23 @@ export function floorStatus(projection: ScopeProjection): FloorStatus {
   if (floorBreachDate === null) return { kind: "clear" };
   const event = startBalance < floor ? undefined : events.find((row) => row.balanceAfter < floor);
   return event ? { kind: "breach", event } : { kind: "below-now" };
+}
+
+// The tag on a card withdrawal whose amount may still change. A confirmed
+// statement has none.
+export function withdrawalTag(basis: WithdrawalBasis): { label: string; tip: string } | null {
+  switch (basis.kind) {
+    case "confirmed":
+      return null;
+    case "unconfirmed":
+      return { label: "未確定", tip: "請求額の確定前" };
+    case "estimated": {
+      const period = `${formatDay(basis.periodStart)}〜${formatDay(basis.periodEnd)}の利用`;
+      return basis.open
+        ? { label: "利用中", tip: `${period}。締め日まで増えます` }
+        : { label: "見込み", tip: `${period}から計算` };
+    }
+  }
 }
 
 // When the low comes: "今" when no event takes the balance below where it

@@ -52,7 +52,7 @@ describe("buildScrapeResult", () => {
     expect(skipped.accountsByCategory).toEqual({ ポイント: 1 });
   });
 
-  it("signs amounts, flags transfers and skips excluded rows and unknown accounts", () => {
+  it("signs amounts, links transfers to their other side and skips excluded rows and unknown accounts", () => {
     expect(result.transactions).toEqual([
       {
         externalId: "mf-tx1001",
@@ -63,6 +63,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "給与",
         description: "給与 テスト株式会社",
         isTransfer: false,
+        counterpartAccountExternalId: null,
       },
       {
         externalId: "mf-tx1002",
@@ -73,6 +74,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "カフェ",
         description: "テストカフェ",
         isTransfer: false,
+        counterpartAccountExternalId: null,
       },
       {
         externalId: "mf-tx1003",
@@ -83,6 +85,29 @@ describe("buildScrapeResult", () => {
         categoryMinor: null,
         description: "テスト証券へ振替",
         isTransfer: true,
+        counterpartAccountExternalId: "mf-secDDD444",
+      },
+      {
+        externalId: "mf-tx1006",
+        accountExternalId: "mf-bankAAA111",
+        date: "2026-11-27",
+        amount: -42_000,
+        categoryMajor: "振替",
+        categoryMinor: null,
+        description: "口座振替 テストカード",
+        isTransfer: true,
+        counterpartAccountExternalId: "mf-cardCCC333",
+      },
+      {
+        externalId: "mf-tx1007",
+        accountExternalId: "mf-bankBBB222",
+        date: "2026-11-30",
+        amount: 10_000,
+        categoryMajor: "振替",
+        categoryMinor: null,
+        description: "振込",
+        isTransfer: true,
+        counterpartAccountExternalId: null,
       },
       {
         externalId: "mf-tx2001",
@@ -93,6 +118,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "日用品",
         description: "年末の買い物",
         isTransfer: false,
+        counterpartAccountExternalId: null,
       },
       {
         externalId: "mf-tx2002",
@@ -103,6 +129,7 @@ describe("buildScrapeResult", () => {
         categoryMinor: "食料品",
         description: "年始の買い物",
         isTransfer: false,
+        counterpartAccountExternalId: null,
       },
     ]);
     expect(skipped.excludedTransactions).toBe(1);
@@ -291,6 +318,26 @@ describe("parseCashFlowPage", () => {
     expect(() =>
       parseCashFlowPage('<div class="fc-header-title"><h2>2026年11月</h2></div>'),
     ).toThrow(PageShapeError);
+  });
+
+  it("reads a transfer's other side and leaves 未設定 unnamed", () => {
+    const rows = parseCashFlowPage(fixture("cash-flow-2026-11.html")).transactions;
+
+    expect(
+      rows.map(({ mfId, accountName, counterpartName }) => ({
+        mfId,
+        accountName,
+        counterpartName,
+      })),
+    ).toMatchObject([
+      { mfId: "tx1001", accountName: "テスト銀行", counterpartName: null },
+      {},
+      { mfId: "tx1003", accountName: "テスト銀行", counterpartName: "テスト証券" },
+      {},
+      {},
+      { mfId: "tx1006", accountName: "テスト銀行", counterpartName: "テストカード" },
+      { mfId: "tx1007", accountName: "ネットテスト銀行", counterpartName: null },
+    ]);
   });
 
   it("rejects a row whose amount it cannot read", () => {

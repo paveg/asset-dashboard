@@ -21,6 +21,9 @@ export type MfTransaction = {
   isTransfer: boolean;
   excluded: boolean;
   accountName: string;
+  // The other side of a transfer, or null when it is 「未設定」 or the row is
+  // not a transfer.
+  counterpartName: string | null;
 };
 
 // month is the one MoneyForward labels the page with. start and end bound the
@@ -126,20 +129,31 @@ export function parseCashFlowPage(html: string): CashFlowPage {
       const amountText = text(amountCell.text());
       const magnitude = parseYen(amountText);
       if (magnitude === null) throw new PageShapeError(`${where}: amount not readable`);
-      const amount = hasSign(amountText) ? magnitude : signBy($.html(amountCell), magnitude);
+      // A transfer writes 「-」 on money leaving and nothing on money coming
+      // in, with no class to tell them apart.
+      const amount = hasSign(amountText)
+        ? magnitude
+        : amountText.includes("振替")
+          ? magnitude
+          : signBy($.html(amountCell), magnitude);
 
       const accountCell = cell(CF.account);
       const transferBox = accountCell.find(".transfer_account_box");
       const noform = accountCell.find("div.noform span").first();
-      // A transfer lists the other side first and this row's own account in
-      // .transfer_account_box.
+      // A transfer names this row's own account first and the other side, as
+      // set on MoneyForward (「未設定」 until chosen), in .transfer_account_box.
+      // On the live page a bank's 「口座振替 ビューカード」 row reads
+      // 「<bank> <box>VIEW CARD</box>」.
       const accountName = text(
         transferBox.length > 0
-          ? transferBox.text()
+          ? accountCell.clone().find(".transfer_account_box").remove().end().text()
           : noform.length > 0
             ? noform.text()
             : accountCell.text(),
       );
+
+      const counterpart = text(transferBox.text());
+      const counterpartName = counterpart === "" || counterpart === "未設定" ? null : counterpart;
 
       const major = text(cell(CF.major).text());
       const minor = text(cell(CF.minor).text());
@@ -155,6 +169,7 @@ export function parseCashFlowPage(html: string): CashFlowPage {
         isTransfer,
         excluded: $(row).hasClass("mf-grayout"),
         accountName,
+        counterpartName,
       };
     });
 
