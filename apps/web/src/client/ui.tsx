@@ -56,15 +56,18 @@ const popupClass =
 
 // A tooltip for hover and keyboard focus on what `children` shows. Touch
 // screens never see it, so whatever a phone user needs goes in a Hint.
-// `label` names a trigger that shows no text of its own.
+// `label` names a trigger that shows no text of its own. `render` replaces
+// the trigger's own button, such as with an SVG group inside a chart.
 export function Tip({
   content,
   label,
+  render,
   className = "",
   children,
 }: {
   content: ReactNode;
   label?: string;
+  render?: ReactElement;
   className?: string;
   children: ReactNode;
 }) {
@@ -73,6 +76,7 @@ export function Tip({
       <Tooltip.Trigger
         delay={200}
         aria-label={label}
+        render={render}
         className={`cursor-default rounded ${className}`}
       >
         {children}
