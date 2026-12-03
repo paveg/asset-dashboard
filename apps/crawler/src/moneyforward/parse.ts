@@ -302,8 +302,13 @@ function institutionOf(cell: ReturnType<CheerioAPI>) {
 function sectionTitle($: CheerioAPI, table: Parameters<CheerioAPI>[0]): string {
   for (let node = $(table); node.length > 0 && !node.is("body"); node = node.parent()) {
     for (const sibling of node.prevAll().toArray()) {
-      const heading = $(sibling).is("h1") ? $(sibling) : $(sibling).find("h1").first();
-      if (heading.length > 0) return text(heading.text());
+      // The section's own name, not the 「合計：…円」 line under it.
+      const headings = ($(sibling).is("h1") ? $(sibling) : $(sibling).find("h1"))
+        .toArray()
+        .map((heading) => text($(heading).text()))
+        .filter((title) => title && !title.startsWith("合計"));
+      const last = headings.at(-1);
+      if (last) return last;
     }
   }
   return "";
