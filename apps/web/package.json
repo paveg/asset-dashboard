@@ -10,6 +10,7 @@
     "build": "vite build",
     "db:migrate": "wrangler d1 migrations apply asset-dashboard --local",
     "test": "vitest run && scripts/deploy.test.sh",
+    "mutation": "stryker run",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
   },
   "dependencies": {
@@ -26,6 +27,8 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@stryker-mutator/core": "catalog:",
+    "@stryker-mutator/vitest-runner": "catalog:",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

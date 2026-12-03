@@ -1,7 +1,14 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { isoDateSchema, yearMonthSchema } from "../types.ts";
-import { addDays, addMonths, dayInMonth, endOfMonth, monthsBetween } from "./calendar.ts";
+import {
+  addDays,
+  addMonths,
+  dayInMonth,
+  endOfMonth,
+  monthlyOccurrences,
+  monthsBetween,
+} from "./calendar.ts";
 
 const month = (value: string) => v.parse(yearMonthSchema, value);
 const date = (value: string) => v.parse(isoDateSchema, value);
@@ -34,6 +41,17 @@ describe("addMonths", () => {
       at = next;
     }
     expect(at).toBe("9999-12");
+  });
+});
+
+describe("monthlyOccurrences", () => {
+  it("includes the days that fall on the first or last day of the range", () => {
+    expect(monthlyOccurrences(5, date("2026-12-05"), date("2027-02-05"))).toEqual([
+      "2026-12-05",
+      "2027-01-05",
+      "2027-02-05",
+    ]);
+    expect(monthlyOccurrences(5, date("2026-12-06"), date("2027-02-04"))).toEqual(["2027-01-05"]);
   });
 });
 

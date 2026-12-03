@@ -57,6 +57,14 @@ describe("billingPeriods", () => {
     ]);
     expect(periods(rule(15, 31), "2026-10-01", "2026-10-31")).toEqual([]);
   });
+
+  it("includes a withdrawal on the first or last day of the range", () => {
+    // 2027-01-10 is a Sunday.
+    expect(periods(rule(31, 10), "2026-12-10", "2027-01-11")).toEqual([
+      { start: "2026-11-01", end: "2026-11-30", withdrawalDate: "2026-12-10" },
+      { start: "2026-12-01", end: "2026-12-31", withdrawalDate: "2027-01-11" },
+    ]);
+  });
 });
 
 function spending(cardExternalId: string, date: string, amount: number): CardSpending {
@@ -211,6 +219,19 @@ describe("withCardEstimates", () => {
     ).toEqual([
       ["2026-10-31", "unconfirmed"],
       ["2026-11-30", "estimated"],
+    ]);
+  });
+
+  it("keeps every estimate when a scraped withdrawal is in no period's month or weekend shift", () => {
+    expect(
+      estimates({
+        rows: [spending("card", "2026-11-01", -40_000), spending("card", "2026-12-01", -12_000)],
+        scrapedRows: [scraped("card", "2026-11-27", 38_000)],
+      }).map(({ date, amount, basis }) => [date, amount, basis.kind]),
+    ).toEqual([
+      ["2026-11-27", 38_000, "unconfirmed"],
+      ["2026-12-10", 40_000, "estimated"],
+      ["2027-01-11", 12_000, "estimated"],
     ]);
   });
 

@@ -406,6 +406,8 @@ it("charges a loan's monthly repayment to its bank until this month's is paid", 
       balanceAfter: 450_100,
     },
   ]);
+  // The other bank never paid the loan.
+  expect(unpaid.banks[1]?.events).toEqual([]);
   expect(paid.banks[0]?.events).toEqual([]);
 });
 
@@ -627,6 +629,8 @@ it("adds the expected salary before a withdrawal that would breach the floor", a
     expect.objectContaining({ kind: "card_withdrawal", date: "2026-12-28", balanceAfter: 250_000 }),
   ]);
   expect(withSalary.banks[0]).toMatchObject({ minBalance: 150_000, floorBreachDate: null });
+  // The salary reaches only the bank it came to.
+  expect(withSalary.banks[1]?.events).toEqual([]);
   expect(withSalary.suggestions).toEqual([]);
 });
 
