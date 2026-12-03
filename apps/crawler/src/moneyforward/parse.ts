@@ -123,7 +123,13 @@ export function parseCashFlowPage(html: string): CashFlowPage {
       const amountText = text(amountCell.text());
       const magnitude = parseYen(amountText);
       if (magnitude === null) throw new PageShapeError(`${where}: amount not readable`);
-      const amount = hasSign(amountText) ? magnitude : signBy($.html(amountCell), magnitude);
+      // A transfer writes 「-」 on money leaving and nothing on money coming
+      // in, with no class to tell them apart.
+      const amount = hasSign(amountText)
+        ? magnitude
+        : amountText.includes("振替")
+          ? magnitude
+          : signBy($.html(amountCell), magnitude);
 
       const accountCell = cell(CF.account);
       const transferBox = accountCell.find(".transfer_account_box");

@@ -100,7 +100,7 @@ describe("buildScrapeResult", () => {
         externalId: "mf-tx1007",
         accountExternalId: "mf-bankBBB222",
         date: "2026-11-30",
-        amount: -10_000,
+        amount: 10_000,
         categoryMajor: "振替",
         categoryMinor: null,
         description: "振込",

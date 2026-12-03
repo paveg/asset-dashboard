@@ -93,7 +93,11 @@ export function buildScrapeResult(
   const transactions = new Map<string, Input["transactions"][number]>();
   for (const html of pages.cashFlowMonths) {
     for (const row of parseCashFlowPage(html).transactions) {
-      if (row.excluded) {
+      // MoneyForward leaves a transfer out of its totals (計算対象外) once
+      // its other side is set, as with every 口座振替 to a card on the live
+      // page. Its link to the other account is still needed, and totals
+      // leave transfers out anyway.
+      if (row.excluded && !row.isTransfer) {
         skipped.excludedTransactions++;
         continue;
       }
