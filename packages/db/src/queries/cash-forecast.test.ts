@@ -363,3 +363,71 @@ it("uses the scraped statement in place of the estimate for the same month", asy
   ).toEqual([{ date: "2026-12-28", amount: -45_000, kind: "card_withdrawal" }]);
   expect(forecast.banks[0]?.events[0]).toMatchObject({ basis: { kind: "unconfirmed" } });
 });
+
+function repayment(externalId: string, date: string) {
+  return {
+    externalId,
+    date,
+    amount: -38_500,
+    categoryMajor: "自動車",
+    categoryMinor: "自動車ローン",
+    description: "ローン",
+  };
+}
+
+it("charges a loan's monthly repayment to its bank until this month's is paid", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [repayment("october", "2026-10-23"), repayment("november", "2026-11-24")],
+    }),
+  );
+
+  const unpaid = await getCashForecast(db, december);
+  await saveScrapeResult(db, scrapeResult({ transactions: [repayment("december", "2026-12-23")] }));
+  const paid = await getCashForecast(db, {
+    ...december,
+    today: v.parse(isoDateSchema, "2026-12-24"),
+  });
+
+  expect(unpaid.banks[0]?.events).toEqual([
+    {
+      kind: "loan_repayment",
+      accountExternalId: "bank",
+      categoryMinor: "自動車ローン",
+      lastPaymentDate: "2026-11-24",
+      date: "2026-12-23",
+      amount: -38_500,
+      description: "ローン",
+      balanceAfter: 450_100,
+    },
+  ]);
+  expect(paid.banks[0]?.events).toEqual([]);
+});
+
+it("still charges a past-due repayment missing from today's snapshot", async () => {
+  // Today's scrape came before December's repayment posted.
+  const christmasEve = v.parse(isoDateSchema, "2026-12-24");
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-12-24", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [repayment("october", "2026-10-23"), repayment("november", "2026-11-24")],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, {
+    from: christmasEve,
+    to: december.to,
+    today: christmasEve,
+  });
+
+  expect(
+    forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
+  ).toEqual([{ kind: "loan_repayment", date: "2026-12-25", amount: -38_500 }]);
+});

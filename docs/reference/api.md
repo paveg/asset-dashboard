@@ -103,6 +103,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - 各カードの `bank` は引き落とし口座で、`{ "externalId": "...", "source": "configured" }` の形です。`source` は、設定した口座なら `configured`、口座振替の履歴から推定した口座なら `derived` です。設定も推定もできなければ `bank` は `null` です。推定の決まりは[残高予測の決まり](cash-forecast.md#引き落とし口座の推定)にあります。
 
 `GET /api/cash-forecast` のカードの引き落としには `basis` が付き、取り込んだ請求か利用明細からの見込みかが分かります。中身は[残高予測の決まり](cash-forecast.md#カードの引き落とし)にあります。
+取引から予測したローンの返済は、`kind` が `loan_repayment` のイベントです。中身は[残高予測の決まり](cash-forecast.md#ローンの返済)にあります。
 
 ### 取り込み
 
