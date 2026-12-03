@@ -37,15 +37,16 @@ Node.js のバージョンは `.node-version`、pnpm のバージョンは `pack
 Worker を起動したまま、別のターミナルで実行します。
 
 1. crawler で fixture を送ります。fixture は 2026-12-01 (JST) に取得した想定のデータで、2025-12 から 2026-11 の月末残高と保有銘柄、12 月のカード引き落としが入っています。
+   crawler はこれを取引の月ごとに分け、12 回に分けて送ります。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
+   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start --source fixture
    ```
 
 2. fixture に合わせた予測の設定を入れます。カードの引き落とし口座、毎月の入出金、1 回だけの入出金、最低残高を、設定ルート経由で書き込みます。何度実行しても入出金は重複しません。
 
    ```sh
-   MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
+   ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
    ```
 
 3. 12 月の残高予測を取得します。

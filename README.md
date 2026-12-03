@@ -3,6 +3,7 @@
 家計の口座残高、カードの引き落とし、投資の評価額をまとめて見る個人用のダッシュボードです。
 銀行ごとの残高がカードの引き落としに足りるかを予測し、足りない銀行にはどこからいくら移すかを提案します。
 設計は [hiroppy/mf-dashboard](https://github.com/hiroppy/mf-dashboard) を参考にしています。
+MoneyForward ME のログイン手順とページの読み方は mf-dashboard (MIT License) から移植しました。[NOTICE](NOTICE) を参照してください。
 
 ## 構成
 
@@ -49,8 +50,8 @@ pnpm --filter @asset-dashboard/web dev:worker
 別のターミナルで fixture データと予測の設定を入れ、http://localhost:8787 を開きます。
 
 ```sh
-MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start
-MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
+ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler start --source fixture
+ASSET_DASHBOARD_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler seed:dev-config
 ```
 
 各手順の説明と、SPA の編集やテストの方法は[ローカルで動かす](docs/how-to/run-locally.md)にあります。
@@ -62,6 +63,7 @@ MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler se
 - [ローカルで動かす](docs/how-to/run-locally.md)
 - [Cloudflare Access を準備する](docs/how-to/set-up-cloudflare-access.md)
 - [Cloudflare にデプロイする](docs/how-to/deploy.md)
+- [MoneyForward ME から取得する](docs/how-to/run-crawler.md)
 
 ### リファレンス
 
@@ -70,11 +72,8 @@ MONEY_DAEMON_URL=http://localhost:8787 pnpm --filter @asset-dashboard/crawler se
 - [データモデル](docs/reference/data-model.md)
 - [設定値](docs/reference/configuration.md)
 - [Cloudflare のリソース](docs/reference/cloudflare-resources.md)
+- [MoneyForward ME から読むもの](docs/reference/moneyforward.md)
 
 ### 背景
 
-- [設計の背景](docs/explanation/design.md)では、D1 を使う理由、テーブルごとに書き込む経路を 1 つにする理由、crawler にサービストークンを使う理由、予測をスナップショットの日付から始める理由を説明しています。
-
-## TODO
-
-- MoneyForward など実際の取得元を `Source` として実装します。
+- [設計の背景](docs/explanation/design.md)では、D1 を使う理由、テーブルごとに書き込む経路を 1 つにする理由、crawler にサービストークンを使う理由、予測をスナップショットの日付から始める理由、MoneyForward の認証情報を `op run` で渡す理由を説明しています。

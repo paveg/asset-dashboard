@@ -1,5 +1,5 @@
 output "worker_url" {
-  description = "URL of the Worker on workers.dev. The crawler's MONEY_DAEMON_URL."
+  description = "URL of the Worker on workers.dev. The crawler's ASSET_DASHBOARD_URL."
   value       = "https://${local.worker_hostname}"
 }
 

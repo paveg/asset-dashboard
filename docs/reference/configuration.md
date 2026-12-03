@@ -21,13 +21,39 @@ Cloudflare では、`apps/web/scripts/deploy.sh` が OpenTofu の出力から最
 
 ## crawler
 
-crawler (`apps/crawler`、`apps/crawler/.env` があれば読み込みます):
+`pnpm --filter @asset-dashboard/crawler start` は `apps/crawler/.env` があれば読み込みます。
+`--source moneyforward` で動かすときは、`op run --env-file=apps/crawler/op-refs` が 1Password の参照を解決して渡します。
+`MF_` で始まる変数は `--source moneyforward` のときだけ読みます。
 
-| 変数                      | 内容                                                          |
-| ------------------------- | ------------------------------------------------------------- |
-| `MONEY_DAEMON_URL`        | Worker の URL                                                 |
-| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須     |
-| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須 |
+| 変数                      | 内容                                                                                                                                                                                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ASSET_DASHBOARD_URL`     | Worker の URL。`--dry-run` のときは読みません。                                                                                                                                                                                                                      |
+| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須                                                                                                                                                                                                            |
+| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須                                                                                                                                                                                                        |
+| `MF_EMAIL`                | MoneyForward ME のメールアドレス                                                                                                                                                                                                                                     |
+| `MF_PASSWORD`             | MoneyForward ME のパスワード                                                                                                                                                                                                                                         |
+| `MF_TOTP`                 | 6 桁のワンタイムパスワード。ログインで求められたときだけ使います。                                                                                                                                                                                                   |
+| `MF_STATE_PATH`           | ログインした状態の保存先。既定は `~/Library/Application Support/asset-dashboard/moneyforward-state.json` です。                                                                                                                                                      |
+| `MF_SAVE_HTML`            | 指定すると、読んだページの HTML をこのディレクトリに保存します。ページを読んだ時点で書くので、途中で失敗してもそこまでのページは残ります。ファイルは 0600 で、新しく作るディレクトリは 0700 です。中身は家計のデータそのものなので、読み取りを直すときだけ使います。 |
+
+## crawler の引数 (`apps/crawler/src/run.ts`)
+
+| 引数         | 内容                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `--source`   | 取得元。`fixture` か `moneyforward` で、必須です。                                                 |
+| `--dry-run`  | 件数と日付の範囲だけを表示し、Worker には送りません。金額や名前は表示しません。                    |
+| `--months N` | MoneyForward ME の入出金 (`/cf`) を何期間分読むか。新しい期間から数えます。1 から 120 で、既定は 2 |
+| `--headed`   | ブラウザの画面を表示します。                                                                       |
+
+## crawler の定期実行 (`apps/crawler/launchd/`)
+
+| 項目                         | 値                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| LaunchAgent のラベル         | `com.asset-dashboard.crawler`                                                                                                         |
+| plist                        | `~/Library/LaunchAgents/com.asset-dashboard.crawler.plist` (`LAUNCH_AGENTS_DIR` で変更可)                                             |
+| 実行する時刻                 | 毎日 06:30 と 15:30                                                                                                                   |
+| ログ                         | `~/Library/Logs/asset-dashboard/crawler.log` (`LOG_DIR` で変更可)                                                                     |
+| サービスアカウントのトークン | ログインキーチェーンのサービス名 `asset-dashboard-op-service-account`。環境変数 `OP_SERVICE_ACCOUNT_TOKEN` があればそちらを使います。 |
 
 ## OpenTofu の入力 (`infra/variables.tf`)
 
@@ -52,7 +78,7 @@ crawler (`apps/crawler`、`apps/crawler/.env` があれば読み込みます):
 
 | 出力                          | 使う場所                                                                       |
 | ----------------------------- | ------------------------------------------------------------------------------ |
-| `worker_url`                  | crawler の `MONEY_DAEMON_URL`                                                  |
+| `worker_url`                  | crawler の `ASSET_DASHBOARD_URL`                                               |
 | `d1_database_id`              | デプロイ時の `DB` バインディングの `database_id`                               |
 | `access_team_domain`          | Worker の `ACCESS_TEAM_DOMAIN`                                                 |
 | `access_application_aud`      | Worker の `ACCESS_AUD`                                                         |
