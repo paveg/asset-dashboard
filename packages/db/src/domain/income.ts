@@ -23,7 +23,7 @@ export type ExpectedIncome = {
 };
 
 // MoneyForward's income category, and its minors that do not recur.
-const INCOME_MAJOR = "収入";
+export const INCOME_MAJOR = "収入";
 const IRREGULAR_MINORS: ReadonlySet<string> = new Set(["一時所得", "不明な入金"]);
 // An income is the least it paid in this many of its latest due months.
 const AMOUNT_MONTHS = 3;

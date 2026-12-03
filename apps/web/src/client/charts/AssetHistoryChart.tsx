@@ -19,7 +19,7 @@ import {
 import { widthOf } from "../balance-chart.ts";
 import { formatAxisMonth, formatDate } from "../dates.ts";
 import { formatYen } from "../money.ts";
-import { Amount, CardTitle } from "../ui.tsx";
+import { Amount, CardTitle, RangeSwitch } from "../ui.tsx";
 
 const TOP = 8;
 const AXIS = 24;
@@ -50,7 +50,13 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <CardTitle>資産推移</CardTitle>
-        {ranges.length > 1 && <RangeSwitch ranges={ranges} value={range} onChange={choose} />}
+        {ranges.length > 1 && (
+          <RangeSwitch
+            options={RANGES.filter(({ key }) => ranges.includes(key))}
+            value={range}
+            onChange={choose}
+          />
+        )}
       </div>
       {current && first && (
         <div className="flex flex-col gap-1">
@@ -99,37 +105,6 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
         })}
       </ul>
     </div>
-  );
-}
-
-function RangeSwitch({
-  ranges,
-  value,
-  onChange,
-}: {
-  ranges: RangeKey[];
-  value: RangeKey;
-  onChange: (key: RangeKey) => void;
-}) {
-  return (
-    <fieldset
-      aria-label="期間"
-      className="m-0 flex min-w-0 shrink-0 rounded-lg border-0 bg-bg p-0.5"
-    >
-      {RANGES.filter(({ key }) => ranges.includes(key)).map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={key === value}
-          onClick={() => onChange(key)}
-          className={`h-8 cursor-pointer rounded-md px-3 text-xs ${
-            key === value ? "bg-surface font-bold text-ink shadow-xs" : "text-muted hover:text-ink"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </fieldset>
   );
 }
 

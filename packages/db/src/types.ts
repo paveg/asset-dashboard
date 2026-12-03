@@ -248,12 +248,23 @@ export const balanceFloorInputSchema = v.variant("scope", [
 ]);
 export type BalanceFloorInput = v.InferOutput<typeof balanceFloorInputSchema>;
 
-export type MonthlySummary = {
+// One month's income and expense, transfers left out. income sums the
+// inflows and expense the outflows, so a refund adds to income. net is
+// income minus expense.
+export type CashflowMonth = {
   month: YearMonth;
   income: Yen;
   expense: Yen;
   net: Yen;
-  byCategory: { categoryMajor: string; amount: Yen }[];
+};
+
+// byCategory nets each category, so a refund lowers its category's
+// spending, and its amounts add up to net. A category is a major category,
+// except MoneyForward's income category, which splits by its minor
+// categories: categoryMinor is null for every other major, and for income
+// without a minor. Rows run from the largest outflow to the largest inflow.
+export type MonthlySummary = CashflowMonth & {
+  byCategory: { categoryMajor: string; categoryMinor: string | null; amount: Yen }[];
 };
 
 // date is the newest snapshot date summed and oldestDate the oldest.
