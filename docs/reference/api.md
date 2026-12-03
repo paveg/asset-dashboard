@@ -48,17 +48,19 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 ### 設定の書き込み
 
-| ルート                                      | 動作                                 | 成功時 |
-| ------------------------------------------- | ------------------------------------ | ------ |
-| `PUT /api/card-settlements/:cardExternalId` | カードの引き落とし口座を設定する     | 200    |
-| `GET /api/recurring-flows`                  | 毎月の入出金を一覧する               | 200    |
-| `POST /api/recurring-flows`                 | 毎月の入出金を追加する               | 201    |
-| `PUT /api/recurring-flows/:id`              | 毎月の入出金を本文の内容で置き換える | 200    |
-| `DELETE /api/recurring-flows/:id`           | 毎月の入出金を消す                   | 204    |
-| `GET /api/manual-flows`                     | 1 回だけの入出金を一覧する           | 200    |
-| `POST /api/manual-flows`                    | 1 回だけの入出金を追加する           | 201    |
-| `DELETE /api/manual-flows/:id`              | 1 回だけの入出金を消す               | 204    |
-| `PUT /api/balance-floors`                   | 合計か銀行の最低残高を設定する       | 200    |
+| ルート                                      | 動作                                     | 成功時 |
+| ------------------------------------------- | ---------------------------------------- | ------ |
+| `GET /api/banks`                            | 銀行口座を一覧する                       | 200    |
+| `GET /api/card-settlements`                 | カードと引き落としの設定を一覧する       | 200    |
+| `PUT /api/card-settlements/:cardExternalId` | カードの引き落とし口座とルールを設定する | 200    |
+| `GET /api/recurring-flows`                  | 毎月の入出金を一覧する                   | 200    |
+| `POST /api/recurring-flows`                 | 毎月の入出金を追加する                   | 201    |
+| `PUT /api/recurring-flows/:id`              | 毎月の入出金を本文の内容で置き換える     | 200    |
+| `DELETE /api/recurring-flows/:id`           | 毎月の入出金を消す                       | 204    |
+| `GET /api/manual-flows`                     | 1 回だけの入出金を一覧する               | 200    |
+| `POST /api/manual-flows`                    | 1 回だけの入出金を追加する               | 201    |
+| `DELETE /api/manual-flows/:id`              | 1 回だけの入出金を消す                   | 204    |
+| `PUT /api/balance-floors`                   | 合計か銀行の最低残高を設定する           | 200    |
 
 本文の項目は次のとおりです。
 金額は円単位の整数で、入金が正、出金が負です。
@@ -66,11 +68,27 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 | ルート                      | 本文                                                                                                      |
 | --------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `card-settlements`          | `{ "bankExternalId": "..." }`                                                                             |
+| `card-settlements`          | `bankExternalId`、`billing` (省くと `null`)                                                               |
 | `recurring-flows`           | `accountExternalId`、`dayOfMonth` (1 から 31)、`amount` (0 以外)、`description`、`active` (省くと `true`) |
 | `manual-flows`              | `accountExternalId`、`date` (`YYYY-MM-DD`)、`amount` (0 以外)、`description`                              |
 | `balance-floors` (合計)     | `{ "scope": "total", "floor": 300000 }`                                                                   |
 | `balance-floors` (銀行ごと) | `{ "scope": "account", "accountExternalId": "...", "floor": 100000 }`                                     |
+
+`card-settlements` の本文は、たとえば次のとおりです。
+
+```json
+{
+  "bankExternalId": "...",
+  "billing": { "closingDay": 31, "withdrawalDay": 27, "withdrawalMonthOffset": 1 }
+}
+```
+
+- `closingDay` と `withdrawalDay` は 1 から 31 です。31 は月末を表します。
+- `withdrawalMonthOffset` は 1 (翌月) か 2 (翌々月) です。
+- `billing` を省くか `null` にすると、ルールを消して引き落とし口座だけを設定します。
+- `GET /api/card-settlements` は、設定していないカードも含めて全カードを返します。未設定の項目は `null` です。
+
+`GET /api/cash-forecast` のカードの引き落としには `basis` が付き、取り込んだ請求か利用明細からの見込みかが分かります。中身は[残高予測の決まり](cash-forecast.md#カードの引き落とし)にあります。
 
 ### 取り込み
 

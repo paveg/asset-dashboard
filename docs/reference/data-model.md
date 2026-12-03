@@ -29,6 +29,15 @@ D1 のテーブルと、それぞれに書き込むコードの一覧です。
 - 結果の `accounts` に入っているカードについては、`fetchedAt` を JST にした日付以降の引き落としのうち、結果にないものを消します。それより前の引き落としは残ります。
 - 結果の `accounts` に入っていないカードの引き落としは変えません。
 
+## `card_settlement_accounts`
+
+- カードごとに 1 行で、引き落とし口座 (`bank_account_id`) と引き落としのルールを持ちます。
+- ルールは `closing_day` (締め日)、`withdrawal_day` (引き落とし日)、`withdrawal_month_offset` (締めた月の何か月後に引き落とすか) の 3 列です。
+- ルールの 3 列は、すべて値があるか、すべて `null` かのどちらかです。CHECK 制約 `card_settlement_accounts_billing_rule` で守っています。
+- `closing_day` と `withdrawal_day` は 1 から 31 で、月にない日は月末として扱います。`withdrawal_month_offset` は 1 (翌月) か 2 (翌々月) です。
+- `PUT /api/card-settlements/:cardExternalId` は行全体を置き換えます。本文に `billing` がなければルールは `null` になります。
+- ルールがあるカードは、利用明細から引き落としの見込みを出します。決まりは[残高予測の決まり](cash-forecast.md#見込みの計算)にあります。
+
 ## `balance_floors`
 
 - `account_id` が `null` の行は、全銀行の合計の最低残高です。
