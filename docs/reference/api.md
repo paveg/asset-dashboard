@@ -24,15 +24,34 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 ### 読み取り
 
-| ルート                                                 | 返す内容                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、大分類 (`categoryMajor`) ごとの金額。振替 (`isTransfer`) は含めません。`month` は必須です。      |
-| `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
-| `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
-| `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
-| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`) と分類ごとの額 (`byCategory`)。MoneyForward の資産推移 (`asset_history`) から作ります。           |
-| `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                        |
-| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
+| ルート                                                 | 返す内容                                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、大分類 (`categoryMajor`) ごとの金額、収入の内訳 (`incomeByCategory`)。振替 (`isTransfer`) は含めません。`month` は必須です。 |
+| `GET /api/cashflow?from=YYYY-MM&to=YYYY-MM`            | `from` から `to` までの月ごとの収入、支出、差額。中身は下に書きます。                                                                                    |
+| `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。                                          |
+| `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                                            |
+| `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                                               |
+| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`) と分類ごとの額 (`byCategory`)。MoneyForward の資産推移 (`asset_history`) から作ります。                                       |
+| `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                                                    |
+| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。                             |
+
+`GET /api/summary` と `GET /api/cashflow` の金額は次のとおりです。
+
+- 収入 (`income`) は入金の合計、支出 (`expense`) は出金の合計、差額 (`net`) は収入から支出を引いた額です。返金のような支出の大分類への入金も収入に数えます。
+- `byCategory` は大分類ごとの入金と出金を相殺した額です。マイナスが支出、プラスが収入です。
+- `incomeByCategory` は MoneyForward の大分類「収入」の中分類ごとの額と、ほかの大分類で入金が出金を上回ったものの額です。相殺してプラスのものだけを、額の大きい順に並べます。中分類がない収入は「収入」とします。
+
+`GET /api/cashflow` は次のとおりです。
+
+- `from` と `to` は必須です。`to` は `from` 以降で、`from` を含めて 120 か月以内にします。外れると 400 です。
+- `from` から `to` までの月をすべて、古い順に返します。取引のない月も、金額 0 で含めます。
+
+```json
+[
+  { "month": "2026-10", "income": 320000, "expense": 254000, "net": 66000 },
+  { "month": "2026-11", "income": 0, "expense": 0, "net": 0 }
+]
+```
 
 `GET /api/cash-forecast` の期間は次のとおりです。
 

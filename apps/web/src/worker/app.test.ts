@@ -89,6 +89,34 @@ describe("reads", () => {
     expect(await response.json()).toMatchObject({ month: "2026-11" });
   });
 
+  it("serves every month of a cashflow range to a user", async () => {
+    const response = await send("/api/cashflow?from=2026-10&to=2026-11", {
+      token: await sign(userClaims),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      { month: "2026-10", income: 0, expense: 0, net: 0 },
+      { month: "2026-11", income: 0, expense: 0, net: 0 },
+    ]);
+  });
+
+  it.each([
+    ["no range", ""],
+    ["a malformed month", "?from=2026-1&to=2026-11"],
+    ["to before from", "?from=2026-11&to=2026-10"],
+    ["more than 120 months", "?from=2016-11&to=2026-11"],
+  ])("rejects a cashflow request with %s with 400", async (_, query) => {
+    const response = await send(`/api/cashflow${query}`, { token: await sign(userClaims) });
+    expect(response.status).toBe(400);
+  });
+
+  it("serves 120 months of cashflow", async () => {
+    const response = await send("/api/cashflow?from=2016-12&to=2026-11", {
+      token: await sign(userClaims),
+    });
+    expect(await response.json()).toHaveLength(120);
+  });
+
   it("serves the SPA to a user", async () => {
     const response = await send("/", { token: await sign(userClaims) });
     expect(response.status).toBe(200);

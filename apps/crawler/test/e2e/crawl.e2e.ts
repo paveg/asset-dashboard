@@ -277,6 +277,7 @@ function decemberSummary(categoryMajor: string) {
     expense: 2_000,
     net: -2_000,
     byCategory: [{ categoryMajor, amount: -2_000 }],
+    incomeByCategory: [],
   };
 }
 
@@ -384,6 +385,7 @@ describe("the crawler against the fake MoneyForward", () => {
         { categoryMajor: "食費", amount: -4_000 },
         { categoryMajor: "収入", amount: 300_000 },
       ],
+      incomeByCategory: [{ category: "給与", amount: 300_000 }],
     });
     expect(await api(NOW.day1, "/api/summary?month=2026-12")).toEqual(decemberSummary("交通費"));
   });

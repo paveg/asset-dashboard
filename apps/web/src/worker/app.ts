@@ -1,5 +1,5 @@
 import { createDb } from "@asset-dashboard/db";
-import { addDays, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
+import { addDays, addMonths, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
 import { getBalanceSheet } from "@asset-dashboard/db/queries/balance-sheet";
 import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
 import {
@@ -10,7 +10,7 @@ import {
 } from "@asset-dashboard/db/queries/forecast-config";
 import { getHoldings } from "@asset-dashboard/db/queries/holdings";
 import { getLatestAssets } from "@asset-dashboard/db/queries/latest-assets";
-import { getMonthlySummary } from "@asset-dashboard/db/queries/monthly-summary";
+import { getCashflow, getMonthlySummary } from "@asset-dashboard/db/queries/monthly-summary";
 import {
   getInvestmentHistory,
   getNetWorthHistory,
@@ -61,6 +61,16 @@ const forecastRangeSchema = v.object({
   from: v.optional(isoDateSchema),
   to: v.optional(isoDateSchema),
 });
+
+const MAX_CASHFLOW_MONTHS = 120;
+
+const cashflowRangeSchema = v.pipe(
+  v.object({ from: yearMonthSchema, to: yearMonthSchema }),
+  v.check(
+    ({ from, to }) => from <= to && to < addMonths(from, MAX_CASHFLOW_MONTHS),
+    `to must be on or after from and at most ${MAX_CASHFLOW_MONTHS} months from it`,
+  ),
+);
 
 const monthsSchema = v.pipe(
   v.optional(v.string(), "12"),
@@ -138,6 +148,18 @@ export function createApp(
       const month = v.safeParse(yearMonthSchema, c.req.query("month"));
       if (!month.success) return c.json({ error: "month must be YYYY-MM" }, 400);
       return c.json(await getMonthlySummary(createDb(c.env.DB), month.output));
+    })
+    .get("/api/cashflow", requireUser, async (c) => {
+      const range = v.safeParse(cashflowRangeSchema, c.req.query());
+      if (!range.success) {
+        return c.json(
+          {
+            error: `from and to must be YYYY-MM, to on or after from, at most ${MAX_CASHFLOW_MONTHS} months`,
+          },
+          400,
+        );
+      }
+      return c.json(await getCashflow(createDb(c.env.DB), range.output.from, range.output.to));
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
     .get("/api/balance-sheet", requireUser, async (c) =>
