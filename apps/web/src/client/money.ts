@@ -1,24 +1,27 @@
 // The single source for how amounts read on screen. A signed amount always
 // carries "+" or "−" (U+2212), never the ASCII hyphen. Color carries
-// meaning: vermilion marks a bad state and nothing else.
+// meaning: vermilion marks a bad state, green a good outcome.
 
-export type Tone = "ink" | "loss" | "muted";
+export type Tone = "ink" | "gain" | "loss" | "muted";
 
 export const toneClass: Record<Tone, string> = {
   ink: "text-ink",
+  gain: "text-gain",
   loss: "text-loss",
   muted: "text-muted",
 };
 
 // What a signed amount means, which decides its tone.
-// - outcome: a result that is bad when negative. A month's net, a savings
-//   rate, an investment gain and its rate, a daily change.
+// - outcome: a result that is good when positive and bad when negative. A
+//   month's net, a savings rate, an investment gain and its rate, a daily
+//   change.
 // - direction: which way money moves and nothing more. A scheduled event, a
 //   change from last month, a transfer. The sign says it, so it stays ink.
 export type Meaning = "outcome" | "direction";
 
 export function toneOf(value: number, meaning: Meaning): Tone {
-  return meaning === "outcome" && value < 0 ? "loss" : "ink";
+  if (meaning === "direction" || value === 0) return "ink";
+  return value > 0 ? "gain" : "loss";
 }
 
 // A balance is bad only below its floor.
