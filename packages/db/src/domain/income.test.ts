@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import * as v from "valibot";
-import { isoDateSchema, yenSchema } from "../types.ts";
+import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
+import { dayInMonth, previousWeekday } from "./calendar.ts";
 import { expectedIncomes } from "./income.ts";
 import type { BankTransaction } from "./monthly-series.ts";
 
@@ -217,6 +218,60 @@ it("does not expect inflows that come several times a month on varying days", ()
   }
 });
 
+it("does not expect inflows that come once to three times a month in varying amounts", () => {
+  // Some of each history come on one day of the month, but not in about the
+  // same amount, or not in each month.
+  const histories = [
+    "09-08:32000 10-13:45000 10-28:7500 11-12:12800",
+    "09-14:21000 10-14:33000 10-29:8000 11-16:27000",
+    "09-20:30000 10-09:26000 11-09:22000",
+  ];
+  const salary = [income("2026-09-11"), income("2026-10-13"), income("2026-11-13")];
+
+  for (const history of histories) {
+    const inflows = history.split(" ").map((entry) => {
+      const [date, amount] = entry.split(":");
+      return partner(`2026-${date}`, Number(amount));
+    });
+    expect(datesOf([...salary, ...inflows])).toEqual(["2026-12-11", "2027-01-13"]);
+  }
+});
+
+it("expects a salary that varies by a fifth around its usual amount", () => {
+  expect(
+    expected([
+      income("2026-09-25", { amount: yen(240_000) }),
+      income("2026-10-23", { amount: yen(360_000) }),
+      income("2026-11-25", { amount: yen(300_000) }),
+    ]).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([
+    { date: "2026-12-25", amount: 240_000 },
+    { date: "2027-01-25", amount: 240_000 },
+  ]);
+});
+
+it("expects a salary raised within the last three months", () => {
+  expect(
+    expected([
+      income("2026-09-25"),
+      income("2026-10-23"),
+      income("2026-11-25", { amount: yen(360_000) }),
+    ]).map(({ amount }) => amount),
+  ).toEqual([300_000, 300_000]);
+});
+
+it("expects a salary whose bonus came a few days before payday", () => {
+  // The bonus on Monday 11-23 is within November's payday.
+  expect(
+    datesOf([
+      income("2026-09-25"),
+      income("2026-10-23"),
+      income("2026-11-23", { amount: yen(600_000) }),
+      income("2026-11-25"),
+    ]),
+  ).toEqual(["2026-12-25", "2027-01-25"]);
+});
+
 // A linear congruential generator, so every run draws the same histories.
 function seeded(seed: number) {
   let state = seed;
@@ -226,21 +281,41 @@ function seeded(seed: number) {
   };
 }
 
-it("expects hardly any series of two to four inflows a month on random days", () => {
+for (const { perMonth, least, choices } of [
+  { perMonth: "one to three", least: 1, choices: 3 },
+  { perMonth: "two to five", least: 2, choices: 4 },
+]) {
+  it(`expects hardly any series of ${perMonth} inflows a month on random days`, () => {
+    const random = seeded(1);
+    const runs = 2000;
+    let expectedRuns = 0;
+    for (let run = 0; run < runs; run++) {
+      const inflows = ["2026-09", "2026-10", "2026-11"].flatMap((month) =>
+        Array.from({ length: least + Math.floor(random() * choices) }, () => {
+          const date = `${month}-${String(1 + Math.floor(random() * 30)).padStart(2, "0")}`;
+          return partner(date, 5_000 + Math.floor(random() * 90_000));
+        }),
+      );
+      if (expected(inflows).length > 0) expectedRuns++;
+    }
+
+    expect(expectedRuns).toBeLessThanOrEqual(runs / 100);
+  }, 120_000);
+}
+
+it("expects every salary that varies by up to a fifth, whatever its payday", () => {
   const random = seeded(1);
-  const runs = 2000;
-  let expectedRuns = 0;
-  for (let run = 0; run < runs; run++) {
-    const inflows = ["2026-09", "2026-10", "2026-11"].flatMap((month) =>
-      Array.from({ length: 2 + Math.floor(random() * 3) }, () => {
-        const date = `${month}-${String(1 + Math.floor(random() * 30)).padStart(2, "0")}`;
-        return partner(date, 5_000 + Math.floor(random() * 90_000));
+  for (let run = 0; run < 300; run++) {
+    const payday = 1 + Math.floor(random() * 31);
+    const usual = 200_000 + Math.floor(random() * 400_000);
+    const history = ["2026-09", "2026-10", "2026-11"].map((month) =>
+      income(previousWeekday(dayInMonth(v.parse(yearMonthSchema, month), payday)), {
+        amount: yen(Math.round(usual * (0.8 + 0.4 * random()))),
       }),
     );
-    if (expected(inflows).length > 0) expectedRuns++;
-  }
 
-  expect(expectedRuns).toBeLessThanOrEqual(runs / 100);
+    expect(expected(history)).not.toEqual([]);
+  }
 }, 60_000);
 
 it("counts a salary paid up to 10 days early as its payday's", () => {
