@@ -10,7 +10,9 @@ import {
   type CashFlowProjection,
   type TransferSuggestion,
 } from "../domain/cash-flow.ts";
-import { expectedLoanRepayments, loanHistoryStart } from "../domain/loan-repayment.ts";
+import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
+import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
+import { seriesHistoryStart } from "../domain/monthly-series.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
 import {
@@ -33,8 +35,9 @@ export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestio
 // `from` and the day after each snapshot. `today` decides which billing
 // periods are still open. A scraped withdrawal lands on the card's configured
 // bank, else its derived one. Only a configured card has a billing rule, so
-// only it gets estimates. Loan repayments are expected from each bank's own
-// recent transactions. A scope without a configured floor has a floor of 0.
+// only it gets estimates. Loan repayments and incomes are expected from each
+// bank's own recent transactions. A scope without a configured floor has a
+// floor of 0.
 export async function getCashForecast(
   db: Db,
   { from, to, today }: { from: IsoDate; to: IsoDate; today: IsoDate },
@@ -49,6 +52,9 @@ export async function getCashForecast(
     .as("latest");
   const card = alias(accounts, "card");
   const settlementBank = alias(accounts, "settlement_bank");
+  const historyStart = [LOAN_SERIES, INCOME_SERIES]
+    .map((kind) => seriesHistoryStart(today, kind))
+    .reduce((a, b) => (a < b ? a : b));
 
   // Not db.batch: D1 batch results map columns by name, so the two
   // external_id columns of the card joins would collide.
@@ -113,13 +119,14 @@ export async function getCashForecast(
         accountExternalId: accounts.externalId,
         date: transactions.date,
         amount: transactions.amount,
+        categoryMajor: transactions.categoryMajor,
         categoryMinor: transactions.categoryMinor,
         description: transactions.description,
         isTransfer: transactions.isTransfer,
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-      .where(and(eq(accounts.type, "bank"), gte(transactions.date, loanHistoryStart(today)))),
+      .where(and(eq(accounts.type, "bank"), gte(transactions.date, historyStart))),
   ]);
 
   const scraped = scrapedRows.map(({ confirmed, ...row }): CardWithdrawal => ({
@@ -141,6 +148,7 @@ export async function getCashForecast(
   );
   const spending = await cardSpending(db, billings, estimatesFrom, to);
   const loanRepayments = expectedLoanRepayments({ today, to, transactions: bankTransactions });
+  const incomes = expectedIncomes({ today, to, transactions: bankTransactions });
 
   const floorOf = (accountId: number | null) =>
     floors.find((floor) => floor.accountId === accountId)?.floor ?? v.parse(yenSchema, 0);
@@ -158,6 +166,7 @@ export async function getCashForecast(
       loanRepayments: loanRepayments.filter(
         (repayment) => repayment.accountExternalId === bank.externalId,
       ),
+      incomes: incomes.filter((income) => income.accountExternalId === bank.externalId),
     })),
     cardWithdrawals: withCardEstimates({
       from: estimatesFrom,

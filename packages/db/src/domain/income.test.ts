@@ -1,0 +1,381 @@
+import { expect, it } from "vitest";
+import * as v from "valibot";
+import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
+import { dayInMonth, previousWeekday } from "./calendar.ts";
+import { expectedIncomes } from "./income.ts";
+import type { BankTransaction } from "./monthly-series.ts";
+
+const day = (date: string) => v.parse(isoDateSchema, date);
+const yen = (amount: number) => v.parse(yenSchema, amount);
+
+function income(date: string, overrides: Partial<BankTransaction> = {}): BankTransaction {
+  return {
+    accountExternalId: "bank",
+    date: day(date),
+    amount: yen(300_000),
+    categoryMajor: "収入",
+    categoryMinor: "給与",
+    description: "給与 テスト商事",
+    isTransfer: false,
+    ...overrides,
+  };
+}
+
+function expected(
+  transactions: BankTransaction[],
+  { today = "2026-12-03", to = "2027-01-31" }: { today?: string; to?: string } = {},
+) {
+  return expectedIncomes({ today: day(today), to: day(to), transactions });
+}
+
+function datesOf(transactions: BankTransaction[], range?: { today?: string; to?: string }) {
+  return expected(transactions, range).map(({ date }) => date);
+}
+
+// Today is Thursday 2026-12-03, so September through November decide which
+// series pay monthly.
+it("expects a salary on the 25th, moved to the Friday before a weekend", () => {
+  // 2026-10-25 and 2027-04-25 are Sundays.
+  expect(
+    datesOf([income("2026-09-25"), income("2026-10-23"), income("2026-11-25")], {
+      to: "2027-04-30",
+    }),
+  ).toEqual(["2026-12-25", "2027-01-25", "2027-02-25", "2027-03-25", "2027-04-23"]);
+});
+
+it("expects a month-end salary on the last weekday of each month", () => {
+  // 2026-10-31 is a Saturday and 2027-01-31 a Sunday.
+  const salary = {
+    accountExternalId: "bank",
+    description: "給与 テスト商事",
+    categoryMinor: "給与",
+    amount: 300_000,
+  };
+
+  expect(expected([income("2026-09-30"), income("2026-10-30"), income("2026-11-30")])).toEqual([
+    { ...salary, date: "2026-12-31" },
+    { ...salary, date: "2027-01-29" },
+  ]);
+});
+
+it("moves a series' payday to whichever side of a weekend its history took", () => {
+  // October's came on Monday the 26th, after the weekend.
+  expect(
+    datesOf([income("2026-09-25"), income("2026-10-26"), income("2026-11-25")], {
+      to: "2027-04-30",
+    }).at(-1),
+  ).toBe("2027-04-26");
+  // No payday fell on a weekend, so the salary moves before one.
+  expect(datesOf([income("2026-09-25"), income("2026-11-25")], { to: "2027-04-30" }).at(-1)).toBe(
+    "2027-04-23",
+  );
+});
+
+it("expects next month's payday that a weekend moved into the range", () => {
+  // Due on the 1st. 2026-11-01 is a Sunday, so November's came on 10/30, and
+  // 2027-05-01 is a Saturday.
+  expect(
+    datesOf([income("2026-09-01"), income("2026-10-01"), income("2026-10-30")], {
+      to: "2027-04-30",
+    }),
+  ).toEqual(["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01", "2027-04-30"]);
+});
+
+it("counts a payday that a weekend moved into the month before the history", () => {
+  // Today is 2026-11-03, so August through October decide. 2026-08-01 is a
+  // Saturday, so August's salary came on 07-31.
+  expect(
+    datesOf([income("2026-07-31"), income("2026-10-01")], {
+      today: "2026-11-03",
+      to: "2026-12-31",
+    }),
+  ).toEqual(["2026-12-01"]);
+});
+
+it("expects the least of the latest three months", () => {
+  const history = [
+    income("2026-09-25", { amount: yen(280_000) }),
+    income("2026-10-23", { amount: yen(290_000) }),
+    income("2026-11-25", { amount: yen(310_000) }),
+    income("2026-12-25", { amount: yen(330_000) }),
+  ];
+
+  expect(
+    expected(history, { today: "2026-12-26" }).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([{ date: "2027-01-25", amount: 290_000 }]);
+});
+
+it("expects today's salary until it posts", () => {
+  const history = [income("2026-09-25"), income("2026-10-23"), income("2026-11-25")];
+  const onPayday = { today: "2026-12-25", to: "2026-12-31" };
+
+  expect(datesOf(history, onPayday)).toEqual(["2026-12-25"]);
+  expect(datesOf([...history, income("2026-12-25")], onPayday)).toEqual([]);
+});
+
+it("does not expect a salary that missed its payday", () => {
+  // Unlike a loan repayment, an income that has not come is not assumed.
+  expect(
+    datesOf([income("2026-09-25"), income("2026-10-23"), income("2026-11-25")], {
+      today: "2026-12-28",
+    }),
+  ).toEqual(["2027-01-25"]);
+});
+
+function monthly(overrides: Partial<BankTransaction>) {
+  return [income("2026-10-23", overrides), income("2026-11-25", overrides)];
+}
+
+it("ignores transfers, outflows, one-off and unknown inflows, and other categories", () => {
+  expect(
+    expected([
+      ...monthly({ isTransfer: true }),
+      ...monthly({ amount: yen(-300_000) }),
+      ...monthly({ categoryMinor: "一時所得" }),
+      ...monthly({ categoryMinor: "不明な入金" }),
+      ...monthly({ categoryMinor: null }),
+      ...monthly({ categoryMajor: "未分類" }),
+      income("2026-11-10", { description: "臨時収入" }),
+    ]),
+  ).toEqual([]);
+});
+
+it("expects each of two salaries that share an account, description and category", () => {
+  const large = { amount: yen(300_000) };
+  const small = { amount: yen(50_000) };
+
+  // November's smaller salary has not posted. December's payday comes later.
+  expect(
+    expected(
+      [
+        income("2026-09-25", large),
+        income("2026-09-25", small),
+        income("2026-10-23", large),
+        income("2026-10-23", small),
+        income("2026-11-25", large),
+      ],
+      { to: "2026-12-31" },
+    ).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([
+    { date: "2026-12-25", amount: 50_000 },
+    { date: "2026-12-25", amount: 300_000 },
+  ]);
+});
+
+it("expects no second income from a month that paid a bonus with the salary", () => {
+  expect(
+    expected(
+      [
+        income("2026-09-25"),
+        income("2026-10-23"),
+        income("2026-11-25"),
+        income("2026-11-25", { amount: yen(600_000) }),
+      ],
+      { to: "2026-12-31" },
+    ).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([{ date: "2026-12-25", amount: 300_000 }]);
+});
+
+it("still expects a salary whose bonus came on another day", () => {
+  // Today is 2027-01-05, so October through December decide.
+  expect(
+    datesOf(
+      [
+        income("2026-10-23"),
+        income("2026-11-25"),
+        income("2026-12-10", { amount: yen(600_000) }),
+        income("2026-12-25"),
+      ],
+      { today: "2027-01-05" },
+    ),
+  ).toEqual(["2027-01-25"]);
+});
+
+function partner(date: string, amount: number) {
+  return income(date, {
+    amount: yen(amount),
+    categoryMinor: "パートナー精算",
+    description: "振込 パートナー",
+  });
+}
+
+it("does not expect inflows that come several times a month on varying days", () => {
+  // Each history is "month-day:amount" for September through November.
+  const histories = [
+    "09-03:42000 09-14:18500 09-27:63000 10-06:25000 10-19:51200 11-02:37800 11-11:12000 11-25:80000",
+    "09-04:12000 09-17:8500 09-28:30000 10-06:4200 10-15:15000 10-27:9800 11-02:22000 11-12:6300 11-24:11000",
+    "09-04:12000 09-18:30000 09-29:8000 10-09:25000 10-21:6000 11-02:15000 11-19:40000 11-27:9000",
+    "09-02:5000 09-05:7000 09-11:3000 09-20:20000 09-26:4000 10-03:6000 10-09:2500 10-14:9000 10-21:4400 10-30:8000 11-01:3300 11-07:12000 11-13:5500 11-18:7700 11-29:2000",
+  ];
+  const salary = [income("2026-09-11"), income("2026-10-13"), income("2026-11-13")];
+
+  for (const history of histories) {
+    const inflows = history.split(" ").map((entry) => {
+      const [date, amount] = entry.split(":");
+      return partner(`2026-${date}`, Number(amount));
+    });
+    expect(datesOf([...salary, ...inflows])).toEqual(["2026-12-11", "2027-01-13"]);
+  }
+});
+
+it("does not expect inflows that come once to three times a month in varying amounts", () => {
+  // Some of each history come on one day of the month, but not in about the
+  // same amount, or not in each month.
+  const histories = [
+    "09-08:32000 10-13:45000 10-28:7500 11-12:12800",
+    "09-14:21000 10-14:33000 10-29:8000 11-16:27000",
+    "09-20:30000 10-09:26000 11-09:22000",
+  ];
+  const salary = [income("2026-09-11"), income("2026-10-13"), income("2026-11-13")];
+
+  for (const history of histories) {
+    const inflows = history.split(" ").map((entry) => {
+      const [date, amount] = entry.split(":");
+      return partner(`2026-${date}`, Number(amount));
+    });
+    expect(datesOf([...salary, ...inflows])).toEqual(["2026-12-11", "2027-01-13"]);
+  }
+});
+
+it("expects a salary that varies by a fifth around its usual amount", () => {
+  expect(
+    expected([
+      income("2026-09-25", { amount: yen(240_000) }),
+      income("2026-10-23", { amount: yen(360_000) }),
+      income("2026-11-25", { amount: yen(300_000) }),
+    ]).map(({ date, amount }) => ({ date, amount })),
+  ).toEqual([
+    { date: "2026-12-25", amount: 240_000 },
+    { date: "2027-01-25", amount: 240_000 },
+  ]);
+});
+
+it("expects a salary raised within the last three months", () => {
+  expect(
+    expected([
+      income("2026-09-25"),
+      income("2026-10-23"),
+      income("2026-11-25", { amount: yen(360_000) }),
+    ]).map(({ amount }) => amount),
+  ).toEqual([300_000, 300_000]);
+});
+
+it("expects a salary whose bonus came a few days before payday", () => {
+  // The bonus on Monday 11-23 is within November's payday.
+  expect(
+    datesOf([
+      income("2026-09-25"),
+      income("2026-10-23"),
+      income("2026-11-23", { amount: yen(600_000) }),
+      income("2026-11-25"),
+    ]),
+  ).toEqual(["2026-12-25", "2027-01-25"]);
+});
+
+// A linear congruential generator, so every run draws the same histories.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+for (const { perMonth, least, choices } of [
+  { perMonth: "one to three", least: 1, choices: 3 },
+  { perMonth: "two to five", least: 2, choices: 4 },
+]) {
+  it(`expects hardly any series of ${perMonth} inflows a month on random days`, () => {
+    const random = seeded(1);
+    const runs = 2000;
+    let expectedRuns = 0;
+    for (let run = 0; run < runs; run++) {
+      const inflows = ["2026-09", "2026-10", "2026-11"].flatMap((month) =>
+        Array.from({ length: least + Math.floor(random() * choices) }, () => {
+          const date = `${month}-${String(1 + Math.floor(random() * 30)).padStart(2, "0")}`;
+          return partner(date, 5_000 + Math.floor(random() * 90_000));
+        }),
+      );
+      if (expected(inflows).length > 0) expectedRuns++;
+    }
+
+    expect(expectedRuns).toBeLessThanOrEqual(runs / 100);
+  }, 120_000);
+}
+
+it("expects every salary that varies by up to a fifth, whatever its payday", () => {
+  const random = seeded(1);
+  for (let run = 0; run < 300; run++) {
+    const payday = 1 + Math.floor(random() * 31);
+    const usual = 200_000 + Math.floor(random() * 400_000);
+    const history = ["2026-09", "2026-10", "2026-11"].map((month) =>
+      income(previousWeekday(dayInMonth(v.parse(yearMonthSchema, month), payday)), {
+        amount: yen(Math.round(usual * (0.8 + 0.4 * random()))),
+      }),
+    );
+
+    expect(expected(history)).not.toEqual([]);
+  }
+}, 60_000);
+
+it("counts a salary paid up to 10 days early as its payday's", () => {
+  // Due on the 13th. 2026-12-13 is a Sunday, so December's payday is the
+  // 11th, and December's salary came a week early on the 4th.
+  const history = [income("2026-09-11"), income("2026-10-13"), income("2026-11-13")];
+
+  expect(datesOf([...history, income("2026-12-04")], { today: "2026-12-07" })).toEqual([
+    "2027-01-13",
+  ]);
+  expect(
+    datesOf(
+      [income("2026-09-25"), income("2026-10-23"), income("2026-11-25"), income("2026-12-18")],
+      {
+        today: "2026-12-19",
+        to: "2026-12-31",
+      },
+    ),
+  ).toEqual([]);
+});
+
+it("counts January's salary paid before the year-end holidays as January's", () => {
+  // Due on the 5th. 2026-09-05 and 2026-12-05 are Saturdays.
+  const history = [income("2026-09-04"), income("2026-10-05"), income("2026-11-05")];
+  const range = { today: "2026-12-29", to: "2027-02-28" };
+
+  expect(datesOf([...history, income("2026-12-04")], range)).toEqual(["2027-01-05", "2027-02-05"]);
+  expect(datesOf([...history, income("2026-12-04"), income("2026-12-28")], range)).toEqual([
+    "2027-02-05",
+  ]);
+});
+
+it("counts May's salary paid before Golden Week as May's", () => {
+  // Due on the 5th, a holiday. 2027-06-05 is a Saturday.
+  const history = [income("2027-02-05"), income("2027-03-05"), income("2027-04-05")];
+
+  expect(
+    datesOf([...history, income("2027-04-30")], { today: "2027-05-01", to: "2027-06-30" }),
+  ).toEqual(["2027-06-04"]);
+});
+
+it("does not take last month's salary as an advance on this month's", () => {
+  // Due on the 5th. Today is within 10 days of December's payday, the 4th.
+  expect(
+    datesOf([income("2026-09-04"), income("2026-10-05"), income("2026-11-05")], {
+      today: "2026-11-26",
+      to: "2026-12-31",
+    }),
+  ).toEqual(["2026-12-04"]);
+});
+
+it("does not expect an income that missed last month's payday", () => {
+  expect(datesOf([income("2026-09-25"), income("2026-10-23")])).toEqual([]);
+  expect(datesOf([income("2026-09-11"), income("2026-10-13")], { today: "2026-12-20" })).toEqual(
+    [],
+  );
+  // November's was missed, but December's came.
+  expect(
+    datesOf([income("2026-09-25"), income("2026-10-23"), income("2026-12-25")], {
+      today: "2026-12-28",
+    }),
+  ).toEqual(["2027-01-25"]);
+});

@@ -551,3 +551,105 @@ it("charges each of two loans that share a bank, description and category", asyn
   ]);
   expect(forecast.banks[0]?.endBalance).toBe(390_000);
 });
+
+function salary(externalId: string, date: string) {
+  return {
+    externalId,
+    date,
+    amount: 300_000,
+    categoryMajor: "収入",
+    categoryMinor: "給与",
+    description: "給与 テスト商事",
+  };
+}
+
+it("adds the expected salary before a withdrawal that would breach the floor", async () => {
+  const cardWithdrawals = [{ statementMonth: "2026-11", date: "2026-12-28", amount: 200_000 }];
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 150_000 },
+        {
+          accountExternalId: "savings",
+          date: "2026-11-30",
+          category: "預金・現金",
+          amount: 500_000,
+        },
+      ],
+      cardWithdrawals,
+    }),
+  );
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: null });
+  await setBalanceFloor(
+    db,
+    v.parse(balanceFloorInputSchema, {
+      scope: "account",
+      accountExternalId: "bank",
+      floor: 100_000,
+    }),
+  );
+  const withoutSalary = await getCashForecast(db, december);
+
+  // 2026-10-25 is a Sunday, so October's salary came on Friday the 23rd.
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        salary("september", "2026-09-25"),
+        salary("october", "2026-10-23"),
+        salary("november", "2026-11-25"),
+      ],
+      cardWithdrawals,
+    }),
+  );
+  const withSalary = await getCashForecast(db, december);
+
+  expect(withoutSalary.suggestions.map(({ shortfall }) => shortfall)).toEqual([150_000]);
+  expect(withSalary.banks[0]?.events).toEqual([
+    {
+      kind: "income",
+      accountExternalId: "bank",
+      categoryMinor: "給与",
+      date: "2026-12-25",
+      amount: 300_000,
+      description: "給与 テスト商事",
+      balanceAfter: 450_000,
+    },
+    expect.objectContaining({ kind: "card_withdrawal", date: "2026-12-28", balanceAfter: 250_000 }),
+  ]);
+  expect(withSalary.banks[0]).toMatchObject({ minBalance: 150_000, floorBreachDate: null });
+  expect(withSalary.suggestions).toEqual([]);
+});
+
+it("stops expecting this month's salary once it posts or its payday passes", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-12-27", category: "預金・現金", amount: 150_000 },
+      ],
+      transactions: [
+        salary("september", "2026-09-25"),
+        salary("october", "2026-10-23"),
+        salary("november", "2026-11-25"),
+      ],
+    }),
+  );
+  const lateDecember = v.parse(isoDateSchema, "2026-12-28");
+  const range = {
+    from: lateDecember,
+    to: v.parse(isoDateSchema, "2027-01-31"),
+    today: lateDecember,
+  };
+
+  const missed = await getCashForecast(db, range);
+  await saveScrapeResult(db, scrapeResult({ transactions: [salary("december", "2026-12-25")] }));
+  const paid = await getCashForecast(db, range);
+
+  for (const forecast of [missed, paid]) {
+    expect(
+      forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
+    ).toEqual([{ kind: "income", date: "2027-01-25", amount: 300_000 }]);
+  }
+});
