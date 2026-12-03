@@ -91,8 +91,7 @@ type ScheduledFlow = {
       accountExternalId: string;
       categoryMinor: string;
       history: SeriesHistory;
-      // The other bank of a transfer between two banks, which moves the
-      // same amount the other way on the same day.
+      // The other bank of a transfer between two banks.
       transferAccountExternalId: string | null;
     }
 );
@@ -144,13 +143,12 @@ export type TransferSuggestion = {
 // posted, so one dated on or before balanceDate lands on the day after
 // instead. An expected income dated on or before balanceDate did not arrive,
 // so it is dropped. An expected periodic flow is treated as a loan repayment
-// when it leaves the bank and as an income when it reaches it. A periodic
-// transfer to another bank reaches that bank on the day it leaves, or the
-// day after that bank's balanceDate when that is later, so the two sides
-// leave the total unchanged. Later flows dated before the window start fold
-// into startBalance, and the rest are the window's events. The window
-// starts at effectiveFrom: `from`, or balanceDate when `from` is
-// earlier. A bank without a snapshot starts at 0 on `from`. The total starts
+// when it leaves the bank and as an income when it reaches it. Each side of a
+// transfer between two banks is expected from its own bank's transactions,
+// so a side that bank does not expect is left out, and the total may dip
+// until it is. Later flows dated before the window start fold into
+// startBalance, and the rest are the window's events. The window starts at
+// effectiveFrom: `from`, or balanceDate when `from` is earlier. A bank without a snapshot starts at 0 on `from`. The total starts
 // at the latest effectiveFrom of its banks. A card withdrawal lands on the
 // card's settlement bank. A card without one is listed in unmappedCards, and
 // its withdrawals after the latest balanceDate of any bank move the total.
@@ -179,13 +177,13 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
   const unmappedCards = new Map<string, UnmappedCard>();
 
   for (const flow of input.periodicFlows) {
-    const source = banks.get(flow.accountExternalId);
-    if (!source || to < flow.date) continue;
-    const date = flow.amount < 0 ? latest(source.flowsFrom, flow.date) : flow.date;
-    if (date < source.flowsFrom) continue;
+    const bank = banks.get(flow.accountExternalId);
+    if (!bank || to < flow.date) continue;
+    const date = flow.amount < 0 ? latest(bank.flowsFrom, flow.date) : flow.date;
+    if (date < bank.flowsFrom) continue;
     const { accountExternalId, transferAccountExternalId, description, categoryMinor, history } =
       flow;
-    source.flows.push({
+    bank.flows.push({
       kind: "periodic",
       accountExternalId,
       transferAccountExternalId,
@@ -195,20 +193,6 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
       amount: flow.amount,
       description,
     });
-    const target =
-      transferAccountExternalId === null ? undefined : banks.get(transferAccountExternalId);
-    if (target) {
-      target.flows.push({
-        kind: "periodic",
-        accountExternalId: target.bank.account.externalId,
-        transferAccountExternalId: accountExternalId,
-        categoryMinor,
-        history,
-        date: latest(target.flowsFrom, date),
-        amount: v.parse(yenSchema, -flow.amount),
-        description,
-      });
-    }
   }
 
   const withdrawals = input.cardWithdrawals

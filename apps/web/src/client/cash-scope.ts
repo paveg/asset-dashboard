@@ -137,10 +137,10 @@ export function eventTag(event: CashEvent): { label: string; tip: string } | nul
   }
 }
 
-// "過去3か月（9/15〜11/16、¥2,233〜¥3,300）".
+// "3か月分（9/15〜11/16、¥2,233〜¥3,300）".
 function historyPhrase({ months, first, last, least, most }: SeriesHistory): string {
   const amounts = least === most ? formatYen(least) : `${formatYen(least)}〜${formatYen(most)}`;
-  return `過去${months}か月（${formatDay(first)}〜${formatDay(last)}、${amounts}）`;
+  return `${months}か月分（${formatDay(first)}〜${formatDay(last)}、${amounts}）`;
 }
 
 // Whether an event takes money out of the deposits: a card withdrawal, a

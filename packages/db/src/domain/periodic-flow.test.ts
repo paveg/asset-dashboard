@@ -93,8 +93,10 @@ it("expects a subscription each month until this month's posts", () => {
 });
 
 it("still expects last month's bill that has not posted when the month turns", () => {
+  // November's, due Monday 11/30, may still be debited up to 10 days late, so
+  // August through October decide whether the bill pays monthly.
   expect(
-    flowsOf([row("2026-09-30", -5_000), row("2026-10-30", -5_000)], {
+    flowsOf([row("2026-08-31", -5_000), row("2026-09-30", -5_000), row("2026-10-30", -5_000)], {
       today: "2026-12-01",
       to: "2026-12-31",
     }),
@@ -104,14 +106,27 @@ it("still expects last month's bill that has not posted when the month turns", (
   ]);
 });
 
-it("expects a transfer between two banks from the bank it leaves, naming the other", () => {
-  const savings = { externalId: "savings", type: "bank" } as const;
+it("stops expecting a bill that missed a month once it can no longer come late", () => {
+  const history = [row("2026-08-31", -5_000), row("2026-09-30", -5_000), row("2026-10-30", -5_000)];
+
+  // November's was due Monday 11/30 and nothing came by 12/10.
+  expect(flowsOf(history, { today: "2026-12-11", to: "2026-12-31" })).toEqual([]);
+});
+
+it("expects each side of a transfer between two banks from its own bank", () => {
   const leaving = ["2026-09-25", "2026-10-26", "2026-11-25"].map((date) =>
-    transfer(date, -50_000, savings),
+    transfer(date, -50_000, { externalId: "savings", type: "bank" }),
   );
   const reaching = ["2026-09-25", "2026-10-26", "2026-11-25"]
     .map((date) => transfer(date, 50_000, { externalId: "bank", type: "bank" }))
     .map((inflow) => ({ ...inflow, accountExternalId: "savings" }));
+  const history = {
+    months: 3,
+    first: "2026-09-25",
+    last: "2026-11-25",
+    least: 50_000,
+    most: 50_000,
+  };
 
   expect(expected([...leaving, ...reaching], { to: "2026-12-31" })).toEqual([
     {
@@ -120,9 +135,45 @@ it("expects a transfer between two banks from the bank it leaves, naming the oth
       categoryMinor: "振替",
       date: "2026-12-25",
       amount: -50_000,
-      history: { months: 3, first: "2026-09-25", last: "2026-11-25", least: 50_000, most: 50_000 },
+      history,
       transferAccountExternalId: "savings",
     },
+    {
+      accountExternalId: "savings",
+      description: "定額自動振替",
+      categoryMinor: "振替",
+      date: "2026-12-25",
+      amount: 50_000,
+      history,
+      transferAccountExternalId: "bank",
+    },
+  ]);
+  // Without the leaving side, the reaching side is still expected, and the
+  // other way round.
+  expect(flowsOf(reaching, { to: "2026-12-31" })).toEqual([{ date: "2026-12-25", amount: 50_000 }]);
+  expect(flowsOf(leaving, { to: "2026-12-31" })).toEqual([{ date: "2026-12-25", amount: -50_000 }]);
+});
+
+it("does not expect a transfer to reach a bank once its day passed without it", () => {
+  // The transfer ran on the 1st through November; December's never came.
+  const dates = ["2026-09-01", "2026-10-01", "2026-11-02"];
+  const leaving = dates.map((date) =>
+    transfer(date, -50_000, { externalId: "savings", type: "bank" }),
+  );
+  const reaching = dates.map((date) => ({
+    ...transfer(date, 50_000, { externalId: "bank", type: "bank" }),
+    accountExternalId: "savings",
+  }));
+
+  expect(
+    expected([...leaving, ...reaching], { today: "2026-12-04" }).map(
+      ({ accountExternalId, date, amount }) => ({ accountExternalId, date, amount }),
+    ),
+  ).toEqual([
+    // The bank it leaves still owes December's, today.
+    { accountExternalId: "bank", date: "2026-12-04", amount: -50_000 },
+    { accountExternalId: "bank", date: "2027-01-01", amount: -50_000 },
+    { accountExternalId: "savings", date: "2027-01-01", amount: 50_000 },
   ]);
 });
 
@@ -203,27 +254,87 @@ const HISTORY = ["2026-09", "2026-10", "2026-11"];
 const randomDay = (random: () => number, month: string) =>
   `${month}-${String(1 + Math.floor(random() * 30)).padStart(2, "0")}`;
 
-for (const { what, category, amountOf, least, choices } of [
+const atm = (date: string, amount: number) =>
+  row(date, amount, {
+    categoryMajor: "現金・カード",
+    categoryMinor: "ATM引き出し",
+    description: "ATM",
+  });
+const roundAmount = (random: () => number) => -10_000 * (1 + Math.floor(random() * 5));
+// `count` payments a month in each of `months`, on random days.
+function randomRows(
+  random: () => number,
+  months: string[],
+  count: () => number,
+  rowOf: (date: string) => BankTransaction,
+) {
+  return months.flatMap((month) =>
+    Array.from({ length: count() }, () => rowOf(randomDay(random, month))),
+  );
+}
+
+for (const { what, rowsOf } of [
   {
     what: "ATM withdrawals of round amounts, one to three a month",
-    category: ["現金・カード", "ATM引き出し"],
-    amountOf: (random: () => number) => -10_000 * (1 + Math.floor(random() * 5)),
-    least: 1,
-    choices: 3,
+    rowsOf: (random: () => number) =>
+      randomRows(
+        random,
+        HISTORY,
+        () => 1 + Math.floor(random() * 3),
+        (date) => atm(date, roundAmount(random)),
+      ),
+  },
+  {
+    what: "ATM withdrawals of round amounts, none to two a month",
+    rowsOf: (random: () => number) =>
+      randomRows(
+        random,
+        HISTORY,
+        () => Math.floor(random() * 3),
+        (date) => atm(date, roundAmount(random)),
+      ),
+  },
+  {
+    what: "ATM withdrawals of round amounts in two of the three months",
+    rowsOf: (random: () => number) => {
+      const skipped = HISTORY[Math.floor(random() * 3)];
+      return randomRows(
+        random,
+        HISTORY.filter((month) => month !== skipped),
+        () => 1,
+        (date) => atm(date, roundAmount(random)),
+      );
+    },
   },
   {
     what: "debit card purchases, two to seven a month",
-    category: ["食費", "食料品"],
-    amountOf: (random: () => number) => -(500 + Math.floor(random() * 20_000)),
-    least: 2,
-    choices: 6,
+    rowsOf: (random: () => number) =>
+      randomRows(
+        random,
+        HISTORY,
+        () => 2 + Math.floor(random() * 6),
+        (date) =>
+          row(date, -(500 + Math.floor(random() * 20_000)), {
+            categoryMajor: "食費",
+            categoryMinor: "食料品",
+            description: "デビット",
+          }),
+      ),
   },
   {
     what: "inflows, one to three a month",
-    category: ["未分類", "未分類"],
-    amountOf: (random: () => number) => 5_000 + Math.floor(random() * 90_000),
-    least: 1,
-    choices: 3,
+    rowsOf: (random: () => number) =>
+      randomRows(
+        random,
+        HISTORY,
+        () => 1 + Math.floor(random() * 3),
+        (date) =>
+          row(date, 5_000 + Math.floor(random() * 90_000), {
+            categoryMajor: "未分類",
+            categoryMinor: "未分類",
+            description: "入金",
+          }),
+      ),
   },
 ]) {
   it(`expects hardly any series of ${what} on random days`, () => {
@@ -231,34 +342,116 @@ for (const { what, category, amountOf, least, choices } of [
     const runs = 2000;
     let expectedRuns = 0;
     for (let run = 0; run < runs; run++) {
-      const rows = HISTORY.flatMap((month) =>
-        Array.from({ length: least + Math.floor(random() * choices) }, () =>
-          row(randomDay(random, month), amountOf(random), {
-            categoryMajor: category[0],
-            categoryMinor: category[1],
-            description: what,
-          }),
-        ),
-      );
-      if (expected(rows).length > 0) expectedRuns++;
+      if (expected(rowsOf(random)).length > 0) expectedRuns++;
     }
 
     expect(expectedRuns).toBeLessThanOrEqual(runs / 100);
   }, 120_000);
 }
 
-it("expects every bill that varies by up to a fifth, whatever its day", () => {
-  const random = seeded(1);
-  for (let run = 0; run < 300; run++) {
-    const dueDay = 1 + Math.floor(random() * 31);
-    const usual = 2_000 + Math.floor(random() * 20_000);
-    const history = HISTORY.map((month) =>
-      row(
-        nextWeekday(dayInMonth(v.parse(yearMonthSchema, month), dueDay)),
-        -Math.round(usual * (0.8 + 0.4 * random())),
-      ),
-    );
+for (const { what, months, due } of [
+  {
+    what: "every month",
+    months: ["2026-08", ...HISTORY],
+    due: ["2026-12", "2027-01", "2027-02"],
+  },
+  {
+    what: "every other month, in even months",
+    months: ["2026-06", "2026-08", "2026-10"],
+    due: ["2026-12", "2027-02"],
+  },
+  {
+    what: "every other month, in odd months",
+    months: ["2026-05", "2026-07", "2026-09", "2026-11"],
+    due: ["2027-01"],
+  },
+]) {
+  it(`expects a bill paid ${what} that varies by up to a fifth on its due dates, whatever its day`, () => {
+    const random = seeded(1);
+    const today = day("2026-12-03");
+    const to = day("2027-02-28");
+    for (let run = 0; run < 300; run++) {
+      const dueDay = 1 + Math.floor(random() * 31);
+      const usual = 2_000 + Math.floor(random() * 20_000);
+      const dueDate = (month: string) =>
+        nextWeekday(dayInMonth(v.parse(yearMonthSchema, month), dueDay));
+      const history = months.map((month) =>
+        row(dueDate(month), -Math.round(usual * (0.8 + 0.4 * random()))),
+      );
 
-    expect(expected(history)).not.toEqual([]);
-  }
-}, 60_000);
+      // A due date already past is owed today.
+      expect(expected(history, { today, to }).map(({ date }) => date)).toEqual(
+        due
+          .map((month) => (dueDate(month) < today ? today : dueDate(month)))
+          .filter((date) => date <= to),
+      );
+    }
+  }, 60_000);
+}
+
+it("expects a bill paid every other month only in its due months", () => {
+  // A water bill due on the 15th of odd months; 2026-11-15 is a Sunday.
+  const bill = [row("2026-07-15", -6_000), row("2026-09-15", -6_000), row("2026-11-16", -6_000)];
+
+  expect(flowsOf(bill, { today: "2026-12-04", to: "2027-02-28" })).toEqual([
+    { date: "2027-01-15", amount: -6_000 },
+  ]);
+  expect(flowsOf(bill, { today: "2027-01-05", to: "2027-02-28" })).toEqual([
+    { date: "2027-01-15", amount: -6_000 },
+  ]);
+});
+
+function phone(date: string) {
+  return row(date, -10_000, {
+    categoryMajor: "通信費",
+    categoryMinor: "携帯電話",
+    description: "携帯料金",
+  });
+}
+
+it("takes a bill paid up to 10 days early or late as paying its due month", () => {
+  // Due on the 27th; 2026-09-27 and 2026-12-27 are Sundays.
+  const history = [phone("2026-09-28"), phone("2026-10-27"), phone("2026-11-27")];
+
+  // December's was paid 10 days early.
+  expect(
+    flowsOf([...history, phone("2026-12-18")], { today: "2026-12-26", to: "2027-01-31" }),
+  ).toEqual([{ date: "2027-01-27", amount: -10_000 }]);
+  // December's debit failed and was taken again 10 days later.
+  expect(
+    flowsOf([...history, phone("2027-01-07")], { today: "2027-01-08", to: "2027-01-31" }),
+  ).toEqual([{ date: "2027-01-27", amount: -10_000 }]);
+  // November's was taken again 8 days late: the bill still pays every month.
+  expect(
+    flowsOf([phone("2026-09-28"), phone("2026-10-27"), phone("2026-12-07"), phone("2026-12-28")], {
+      today: "2026-12-29",
+      to: "2027-01-31",
+    }),
+  ).toEqual([{ date: "2027-01-27", amount: -10_000 }]);
+});
+
+it("takes an unlinked transfer as paying a due month of its series, but never as a series", () => {
+  const nisa = { externalId: "nisa", type: "securities" } as const;
+  const history = ["2026-09-03", "2026-10-05", "2026-11-03"].map((date) =>
+    transfer(date, -30_000, nisa),
+  );
+  const range = { today: "2026-12-04", to: "2027-01-31" };
+
+  expect(flowsOf([...history, transfer("2026-12-03", -30_000, null)], range)).toEqual([
+    { date: "2027-01-04", amount: -30_000 },
+  ]);
+  // An amount more than 1.5 times the series' pays nothing, so December's is
+  // still owed today.
+  expect(flowsOf([...history, transfer("2026-12-03", -50_000, null)], range)).toEqual([
+    { date: "2026-12-04", amount: -30_000 },
+    { date: "2027-01-04", amount: -30_000 },
+  ]);
+  expect(
+    flowsOf(
+      ["2026-09-03", "2026-10-05", "2026-11-03", "2026-12-03"].map((date) =>
+        transfer(date, -30_000, null),
+      ),
+      range,
+    ),
+  ).toEqual([]);
+});

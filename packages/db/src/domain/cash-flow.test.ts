@@ -542,7 +542,7 @@ describe("projectCashFlow with a periodic flow", () => {
     ]);
   });
 
-  it("moves a transfer between banks out of one and into the other, leaving the total", () => {
+  it("moves each side of a transfer between banks only in its own bank", () => {
     const projection = projectCashFlow(
       december([bank("a", 300_000), bank("b", 10_000)], {
         periodicFlows: [periodic("a", "2026-12-25", -50_000, "b")],
@@ -553,17 +553,9 @@ describe("projectCashFlow with a periodic flow", () => {
     expect(a?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
       { date: "2026-12-25", amount: -50_000 },
     ]);
-    expect(b?.events).toEqual([
-      expect.objectContaining({
-        kind: "periodic",
-        accountExternalId: "b",
-        transferAccountExternalId: "a",
-        date: "2026-12-25",
-        amount: 50_000,
-        balanceAfter: 60_000,
-      }),
-    ]);
-    expect(projection.total).toMatchObject({ startBalance: 310_000, endBalance: 310_000 });
+    // b expects no side of its own, so the total dips by the transfer.
+    expect(b?.events).toEqual([]);
+    expect(projection.total).toMatchObject({ startBalance: 310_000, endBalance: 260_000 });
   });
 
   it("still charges a bill dated before the snapshot, and drops an inflow there", () => {
@@ -577,28 +569,6 @@ describe("projectCashFlow with a periodic flow", () => {
     expect(banks[0]?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
       { date: "2026-12-17", amount: -3_000 },
     ]);
-  });
-
-  it("lands a transfer on the day after the later snapshot of its two banks", () => {
-    // b's snapshot is a day newer than a's and does not hold the transfer.
-    const projection = projectCashFlow({
-      ...december(
-        [
-          bank("a", 300_000, { balanceDate: "2026-12-10" }),
-          bank("b", 10_000, { balanceDate: "2026-12-11" }),
-        ],
-        { periodicFlows: [periodic("a", "2026-12-10", -50_000, "b")] },
-      ),
-      from: day("2026-12-10"),
-    });
-
-    expect(
-      projection.banks.map(({ events }) => events.map(({ date, amount }) => ({ date, amount }))),
-    ).toEqual([
-      [{ date: "2026-12-11", amount: -50_000 }],
-      [{ date: "2026-12-12", amount: 50_000 }],
-    ]);
-    expect(projection.total.endBalance).toBe(310_000);
   });
 });
 

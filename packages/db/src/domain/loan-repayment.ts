@@ -14,7 +14,14 @@ import {
 } from "./monthly-series.ts";
 
 // A repayment is debited on its due date moved past a weekend, never before.
-export const LOAN_SERIES: SeriesKind = { shifts: ["later"], advanceDays: 0 };
+export const LOAN_SERIES: SeriesKind = {
+  shifts: ["later"],
+  advanceDays: 0,
+  lateDays: 0,
+  period: 1,
+  paidMonths: 2,
+  onTimeMonths: 0,
+};
 
 // A repayment expected to leave accountExternalId on `date`, repeating the
 // payment of lastPaymentDate. amount is what leaves the bank, and history

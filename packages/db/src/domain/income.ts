@@ -3,6 +3,7 @@ import { addMonths, monthOf } from "./calendar.ts";
 import {
   cautiousAmounts,
   dueDate,
+  isDueMonth,
   matchPayments,
   monthlySeries,
   paysRegularly,
@@ -32,7 +33,14 @@ export const INCOME_MAJOR = "収入";
 const IRREGULAR_MINORS: ReadonlySet<string> = new Set(["一時所得", "不明な入金"]);
 // A salary may be paid up to 10 days early, before the year-end or Golden
 // Week holidays.
-export const INCOME_SERIES: SeriesKind = { shifts: ["earlier", "later"], advanceDays: 10 };
+export const INCOME_SERIES: SeriesKind = {
+  shifts: ["earlier", "later"],
+  advanceDays: 10,
+  lateDays: 0,
+  period: 1,
+  paidMonths: 2,
+  onTimeMonths: 0,
+};
 
 // An income is a non-transfer inflow in MoneyForward's income category,
 // except one-off and unknown inflows.
@@ -81,16 +89,16 @@ export function expectedIncomes({
 }
 
 export function paysLikeIncome(series: MonthlySeries, today: IsoDate): boolean {
-  return paysRegularly(series, today) && paysSteadily(series, today) && paysStill(series, today);
+  return paysRegularly(series, today) && paysSteadily(series) && paysStill(series, today);
 }
 
 // What a series of inflows is expected to bring from today through `to`.
 // Each inflow leans low, since money expected but never arriving is the
-// worse mistake. A series pays as many inflows a month as it paid in at
-// least two of the three months before this one, so a bonus month adds
-// none, each at its cautious amount (see cautiousAmounts). A month owes the
-// inflows its payments did not match by amount, and a due date already past
-// without one owes nothing.
+// worse mistake. A series pays its regularCount inflows a due month (see
+// MonthlySeries), so a bonus month adds none, each at its cautious amount
+// (see cautiousAmounts). A due month owes the inflows its
+// payments did not match by amount, and a due date already past without one
+// owes nothing.
 export function expectedInflows(
   series: MonthlySeries,
   today: IsoDate,
@@ -108,7 +116,7 @@ export function expectedInflows(
     month = addMonths(month, 1)
   ) {
     const date = dueDate(month, rule);
-    if (date < today || to < date) continue;
+    if (date < today || to < date || !isDueMonth(series, month)) continue;
     const paid = matchPayments(inflows, paidByMonth.get(month) ?? []);
     for (const inflow of inflows.filter((row) => !paid.has(row))) {
       expected.push({ date, amount: amounts.get(inflow) ?? inflow.amount });

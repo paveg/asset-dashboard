@@ -283,7 +283,7 @@ describe("eventTag", () => {
 
     expect(eventTag(event)).toEqual({
       label: "見込み",
-      tip: "自動車ローン。過去3か月（9/23〜11/24、¥38,500）から推定",
+      tip: "自動車ローン。3か月分（9/23〜11/24、¥38,500）から推定",
     });
   });
 
@@ -301,14 +301,14 @@ describe("eventTag", () => {
 
     expect(eventTag(event)).toEqual({
       label: "見込み",
-      tip: "給与。過去3か月（9/25〜11/25、¥280,000〜¥310,000）から推定",
+      tip: "給与。3か月分（9/25〜11/25、¥280,000〜¥310,000）から推定",
     });
   });
 
   it("tags an expected periodic flow as an estimate from its series", () => {
     expect(eventTag(periodic(-3_300, null))).toEqual({
       label: "見込み",
-      tip: "水道代。過去3か月（9/15〜11/16、¥2,233〜¥3,300）から推定",
+      tip: "水道代。3か月分（9/15〜11/16、¥2,233〜¥3,300）から推定",
     });
   });
 });

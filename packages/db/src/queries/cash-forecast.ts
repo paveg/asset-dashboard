@@ -13,7 +13,7 @@ import {
 import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
 import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
 import { seriesHistoryStart, type BankTransaction } from "../domain/monthly-series.ts";
-import { expectedPeriodicFlows, OUTFLOW_SERIES } from "../domain/periodic-flow.ts";
+import { expectedPeriodicFlows, periodicHistoryStart } from "../domain/periodic-flow.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
 import {
@@ -54,9 +54,11 @@ export async function getCashForecast(
   const card = alias(accounts, "card");
   const settlementBank = alias(accounts, "settlement_bank");
   const counterpart = alias(accounts, "counterpart");
-  const historyStart = [LOAN_SERIES, INCOME_SERIES, OUTFLOW_SERIES]
-    .map((kind) => seriesHistoryStart(today, kind))
-    .reduce((a, b) => (a < b ? a : b));
+  const historyStart = [
+    seriesHistoryStart(today, LOAN_SERIES),
+    seriesHistoryStart(today, INCOME_SERIES),
+    periodicHistoryStart(today),
+  ].reduce((a, b) => (a < b ? a : b));
 
   // Not db.batch: D1 batch results map columns by name, so the two
   // external_id columns of the card joins would collide.

@@ -31,6 +31,11 @@ export function addMonths(month: YearMonth, months: number): YearMonth {
   return monthOf(date);
 }
 
+// The number of months from `from` to `to`, negative when `to` is earlier.
+export function monthsBetween(from: YearMonth, to: YearMonth): number {
+  return (yearOf(to) - yearOf(from)) * 12 + monthIndexOf(to) - monthIndexOf(from);
+}
+
 // dayOfMonth in `month`, moved to the last day when the month is shorter.
 export function dayInMonth(month: YearMonth, dayOfMonth: number): IsoDate {
   const year = yearOf(month);
