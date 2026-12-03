@@ -13,9 +13,18 @@ if (baseUrl.hostname !== "localhost" && baseUrl.hostname !== "127.0.0.1") {
   );
 }
 
+// Both fixture cards close at the month end and withdraw the next month.
 const cardSettlements = [
-  { card: "fixture-card", bankExternalId: "fixture-bank" },
-  { card: "fixture-card-b", bankExternalId: "fixture-bank-b" },
+  {
+    card: "fixture-card",
+    bankExternalId: "fixture-bank",
+    billing: { closingDay: 31, withdrawalDay: 10, withdrawalMonthOffset: 1 },
+  },
+  {
+    card: "fixture-card-b",
+    bankExternalId: "fixture-bank-b",
+    billing: { closingDay: 31, withdrawalDay: 27, withdrawalMonthOffset: 1 },
+  },
 ];
 
 const recurringFlows = [
@@ -71,8 +80,8 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
   return response.status === 204 ? null : response.json();
 }
 
-for (const { card, bankExternalId } of cardSettlements) {
-  await call("PUT", `/api/card-settlements/${card}`, { bankExternalId });
+for (const { card, ...settlement } of cardSettlements) {
+  await call("PUT", `/api/card-settlements/${card}`, settlement);
 }
 for (const [path, flows] of [
   ["/api/recurring-flows", recurringFlows],

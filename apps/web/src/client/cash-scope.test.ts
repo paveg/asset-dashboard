@@ -8,6 +8,7 @@ import {
   lowDay,
   parseStoredScope,
   viewOf,
+  withdrawalTag,
   type CashForecast,
 } from "./cash-scope.ts";
 
@@ -177,7 +178,7 @@ function withBanks(...accounts: AccountSummary[]): CashForecast {
 
 describe("bankLabels", () => {
   it("uses the institution alone when no other bank shares it", () => {
-    const labelOf = bankLabels(forecast);
+    const labelOf = bankLabels([bankA, bankB]);
     expect(labelOf(bankA)).toBe("A銀行");
     expect(labelOf(bankB)).toBe("B銀行");
   });
@@ -193,7 +194,7 @@ describe("bankLabels", () => {
       name: "目的別口座",
       institution: "住信SBIネット銀行",
     };
-    const labelOf = bankLabels(withBanks(main, goal, bankB));
+    const labelOf = bankLabels([main, goal, bankB]);
     expect(labelOf(main)).toBe("住信SBIネット銀行 代表口座");
     expect(labelOf(goal)).toBe("住信SBIネット銀行 目的別口座");
     expect(labelOf(bankB)).toBe("B銀行");
@@ -202,7 +203,7 @@ describe("bankLabels", () => {
   it("numbers banks that share both institution and name", () => {
     const first: AccountSummary = { externalId: "1", name: "普通預金", institution: "A銀行" };
     const second: AccountSummary = { externalId: "2", name: "普通預金", institution: "A銀行" };
-    const labelOf = bankLabels(withBanks(first, second));
+    const labelOf = bankLabels([first, second]);
     expect(labelOf(first)).not.toBe(labelOf(second));
   });
 
@@ -222,5 +223,22 @@ describe("bankLabels", () => {
     expect(viewOf(withBanks(main, goal), { kind: "bank", externalId: "goal" }).label).toBe(
       "住信SBIネット銀行 目的別口座",
     );
+  });
+});
+
+describe("withdrawalTag", () => {
+  const period = { periodStart: date("2026-11-16"), periodEnd: date("2026-12-15") };
+
+  it("tags every withdrawal whose amount can still change, and only those", () => {
+    expect(withdrawalTag({ kind: "confirmed" })).toBeNull();
+    expect(withdrawalTag({ kind: "unconfirmed" })?.label).toBe("未確定");
+    expect(withdrawalTag({ kind: "estimated", ...period, open: false })).toEqual({
+      label: "見込み",
+      tip: "11/16〜12/15の利用から計算",
+    });
+    expect(withdrawalTag({ kind: "estimated", ...period, open: true })).toEqual({
+      label: "利用中",
+      tip: "11/16〜12/15の利用。締め日まで増えます",
+    });
   });
 });

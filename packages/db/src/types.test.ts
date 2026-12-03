@@ -11,6 +11,7 @@ const transaction = {
   categoryMinor: null,
   description: "lunch",
   isTransfer: false,
+  counterpartAccountExternalId: null as string | null,
 };
 
 const wellFormed = {
@@ -60,6 +61,16 @@ function withWithdrawal(override: Partial<(typeof wellFormed.cardWithdrawals)[nu
 }
 
 describe("scrapeResultSchema", () => {
+  // Defaulting a missing link to null would make an ingest from an older
+  // crawler erase every stored link, and with it each derived settlement bank.
+  it("rejects a transaction that leaves out its counterpart", () => {
+    const { counterpartAccountExternalId: _, ...withoutCounterpart } = transaction;
+    expect(
+      v.safeParse(scrapeResultSchema, { ...wellFormed, transactions: [withoutCounterpart] })
+        .success,
+    ).toBe(false);
+  });
+
   it("accepts a well-formed result", () => {
     expect(v.safeParse(scrapeResultSchema, wellFormed).success).toBe(true);
   });
@@ -69,6 +80,10 @@ describe("scrapeResultSchema", () => {
     ["an impossible date", withTransaction({ date: "2026-02-30" })],
     ["a month that does not exist", withTransaction({ date: "2026-13-01" })],
     ["an account missing from the result", withTransaction({ accountExternalId: "missing" })],
+    [
+      "a transfer to an account missing from the result",
+      withTransaction({ counterpartAccountExternalId: "missing" }),
+    ],
     [
       "a holding snapshot of a holding missing from the result",
       {

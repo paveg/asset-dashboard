@@ -1,7 +1,12 @@
 import { createDb } from "@asset-dashboard/db";
 import { addDays, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
 import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
-import { listManualFlows, listRecurringFlows } from "@asset-dashboard/db/queries/forecast-config";
+import {
+  listBanks,
+  listCardSettlements,
+  listManualFlows,
+  listRecurringFlows,
+} from "@asset-dashboard/db/queries/forecast-config";
 import { getHoldings } from "@asset-dashboard/db/queries/holdings";
 import { getLatestAssets } from "@asset-dashboard/db/queries/latest-assets";
 import { getMonthlySummary } from "@asset-dashboard/db/queries/monthly-summary";
@@ -131,16 +136,19 @@ export function createApp(
     .get("/api/cash-forecast", requireUser, async (c) => {
       const range = v.safeParse(forecastRangeSchema, c.req.query());
       if (!range.success) return c.json({ error: "from and to must be YYYY-MM-DD" }, 400);
-      const from = range.output.from ?? jstDateOf(now());
-      const to = range.output.to ?? endOfMonth(from);
+      const today = jstDateOf(now());
+      const from = range.output.from ?? today;
+      // Through next month, so an open billing period withdrawn next month shows.
+      const to = range.output.to ?? endOfMonth(addDays(endOfMonth(from), 1));
       if (to < from || addDays(from, MAX_FORECAST_DAYS) < to) {
         return c.json(
           { error: `to must be on or after from and within ${MAX_FORECAST_DAYS} days of it` },
           400,
         );
       }
-      return c.json(await getCashForecast(createDb(c.env.DB), { from, to }));
+      return c.json(await getCashForecast(createDb(c.env.DB), { from, to, today }));
     })
+    .get("/api/banks", requireUser, async (c) => c.json(await listBanks(createDb(c.env.DB))))
     .get("/api/holdings", requireUser, async (c) => c.json(await getHoldings(createDb(c.env.DB))))
     .get("/api/investment-history", requireUser, async (c) => {
       const months = v.safeParse(monthsSchema, c.req.query("months"));
@@ -152,6 +160,9 @@ export function createApp(
       if (!months.success) return c.json({ error: "months must be an integer from 1 to 120" }, 400);
       return c.json(await getNetWorthHistory(createDb(c.env.DB), months.output));
     })
+    .get("/api/card-settlements", requireUser, async (c) =>
+      c.json(await listCardSettlements(createDb(c.env.DB))),
+    )
     .put("/api/card-settlements/:cardExternalId", requireUser, async (c) => {
       const body = await parseBody(c, cardSettlementInputSchema);
       if (!body.success) return invalidBody(c, body.issues);

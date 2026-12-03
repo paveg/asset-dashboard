@@ -8,6 +8,7 @@ type TransactionInput = {
   categoryMajor: string;
   accountExternalId?: string;
   isTransfer?: boolean;
+  counterpartAccountExternalId?: string | null;
 };
 
 type SnapshotInput = {
@@ -73,6 +74,7 @@ export function scrapeResult({
       categoryMinor: null,
       description: transaction.externalId,
       isTransfer: false,
+      counterpartAccountExternalId: null,
       ...transaction,
     })),
     snapshots,

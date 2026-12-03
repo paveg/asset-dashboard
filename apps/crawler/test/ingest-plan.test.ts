@@ -25,7 +25,7 @@ describe("splitByMonth", () => {
 
   it("sends each transaction month once, newest first", () => {
     expect(parts.map((part) => part.transactions.map((row) => row.externalId))).toEqual([
-      ["mf-tx1001", "mf-tx1002", "mf-tx1003"],
+      ["mf-tx1001", "mf-tx1002", "mf-tx1003", "mf-tx1006", "mf-tx1007"],
       ["mf-tx2002"],
       ["mf-tx2001"],
     ]);
@@ -51,10 +51,11 @@ describe("summarize", () => {
     expect(JSON.parse(output)).toMatchObject({
       accounts: { count: 4, byType: { bank: 2, card: 1, securities: 1 } },
       transactions: {
-        count: 5,
-        transfers: 1,
-        byMonth: { "2026-11": 3, "2026-01": 1, "2025-12": 1 },
-        dates: { from: "2025-12-28", to: "2026-11-26" },
+        count: 7,
+        transfers: 3,
+        transfersWithCounterpart: 2,
+        byMonth: { "2026-11": 5, "2026-01": 1, "2025-12": 1 },
+        dates: { from: "2025-12-28", to: "2026-11-30" },
       },
       snapshots: { count: 5, dates: { from: "2026-12-02", to: "2026-12-02" } },
       holdings: { count: 3 },

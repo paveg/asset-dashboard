@@ -27,13 +27,24 @@ export type BankInput = {
   manualFlows: ManualFlow[];
 };
 
+// Where a withdrawal amount comes from. A scraped statement is confirmed
+// once the card issuer fixes the amount. An estimate sums the card's
+// spending over its billing period [periodStart, periodEnd], which is still
+// open, and so still growing, until periodEnd has passed.
+export type WithdrawalBasis =
+  | { kind: "confirmed" }
+  | { kind: "unconfirmed" }
+  | { kind: "estimated"; periodStart: IsoDate; periodEnd: IsoDate; open: boolean };
+
+// statementMonth is the scraped statement's month, or an estimate's closing
+// month.
 export type CardWithdrawal = {
   card: AccountSummary;
   settlementBankExternalId: string | null;
   statementMonth: YearMonth;
   date: IsoDate;
   amount: Yen;
-  confirmed: boolean;
+  basis: WithdrawalBasis;
 };
 
 export type CashFlowInput = {
@@ -56,7 +67,7 @@ type ScheduledFlow = {
       accountExternalId: string | null;
       card: AccountSummary;
       statementMonth: YearMonth;
-      confirmed: boolean;
+      basis: WithdrawalBasis;
     }
   | { kind: "recurring"; accountExternalId: string; recurringFlowId: number }
   | { kind: "manual"; accountExternalId: string; manualFlowId: number }
@@ -82,7 +93,7 @@ export type BankProjection = ScopeProjection & {
 
 export type UnmappedCard = {
   card: AccountSummary;
-  withdrawals: { statementMonth: YearMonth; date: IsoDate; amount: Yen; confirmed: boolean }[];
+  withdrawals: { statementMonth: YearMonth; date: IsoDate; amount: Yen; basis: WithdrawalBasis }[];
 };
 
 export type CashFlowProjection = {
@@ -145,7 +156,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
     statementMonth,
     date,
     amount,
-    confirmed,
+    basis,
   } of withdrawals) {
     const settlement =
       settlementBankExternalId === null ? undefined : banks.get(settlementBankExternalId);
@@ -155,7 +166,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
         kind: "card_withdrawal",
         card,
         statementMonth,
-        confirmed,
+        basis,
         date,
         accountExternalId: settlement.bank.account.externalId,
         amount: v.parse(yenSchema, -amount),
@@ -167,7 +178,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
           kind: "card_withdrawal",
           card,
           statementMonth,
-          confirmed,
+          basis,
           date,
           accountExternalId: null,
           amount: v.parse(yenSchema, -amount),
@@ -176,7 +187,7 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
       }
       if (from <= date) {
         const unmapped = unmappedCards.get(card.externalId) ?? { card, withdrawals: [] };
-        unmapped.withdrawals.push({ statementMonth, date, amount, confirmed });
+        unmapped.withdrawals.push({ statementMonth, date, amount, basis });
         unmappedCards.set(card.externalId, unmapped);
       }
     }
@@ -337,7 +348,7 @@ function project(
 function sourceKey(flow: ScheduledFlow): string {
   switch (flow.kind) {
     case "card_withdrawal":
-      return `card:${flow.card.externalId}:${flow.statementMonth}`;
+      return `card:${flow.card.externalId}:${flow.statementMonth}:${flow.date}`;
     case "recurring":
       return `recurring:${flow.recurringFlowId}`;
     case "manual":

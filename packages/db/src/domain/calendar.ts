@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { isoDateSchema, type IsoDate } from "../types.ts";
+import { isoDateSchema, yearMonthSchema, type IsoDate, type YearMonth } from "../types.ts";
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -17,20 +17,46 @@ export function endOfMonth(date: IsoDate): IsoDate {
   return isoDateOf(new Date(Date.UTC(year, month + 1, 0)));
 }
 
+export function monthOf(date: IsoDate): YearMonth {
+  return v.parse(yearMonthSchema, date.slice(0, 7));
+}
+
+export function addMonths(month: YearMonth, months: number): YearMonth {
+  const date = isoDateOf(new Date(Date.UTC(yearOf(month), monthIndexOf(month) + months, 1)));
+  return monthOf(date);
+}
+
+// dayOfMonth in `month`, moved to the last day when the month is shorter.
+export function dayInMonth(month: YearMonth, dayOfMonth: number): IsoDate {
+  const year = yearOf(month);
+  const index = monthIndexOf(month);
+  const lastDay = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
+  return isoDateOf(new Date(Date.UTC(year, index, Math.min(dayOfMonth, lastDay))));
+}
+
+// Saturday and Sunday move to the Monday after. Holidays stay put.
+export function nextWeekday(date: IsoDate): IsoDate {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return weekday === 6 ? addDays(date, 2) : weekday === 0 ? addDays(date, 1) : date;
+}
+
 // The dates in [from, to] that fall on dayOfMonth, moved to the last day of
 // any month shorter than dayOfMonth.
 export function monthlyOccurrences(dayOfMonth: number, from: IsoDate, to: IsoDate): IsoDate[] {
-  const start = partsOf(from);
-  const end = partsOf(to);
   const dates: IsoDate[] = [];
-  for (let index = start.year * 12 + start.month; index <= end.year * 12 + end.month; index++) {
-    const year = Math.floor(index / 12);
-    const month = index % 12;
-    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    const date = isoDateOf(new Date(Date.UTC(year, month, Math.min(dayOfMonth, lastDay))));
+  for (let month = monthOf(from); month <= monthOf(to); month = addMonths(month, 1)) {
+    const date = dayInMonth(month, dayOfMonth);
     if (from <= date && date <= to) dates.push(date);
   }
   return dates;
+}
+
+function yearOf(month: YearMonth): number {
+  return Number(month.slice(0, 4));
+}
+
+function monthIndexOf(month: YearMonth): number {
+  return Number(month.slice(5, 7)) - 1;
 }
 
 function partsOf(date: IsoDate) {

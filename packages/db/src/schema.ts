@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   integer,
   primaryKey,
   sqliteTable,
@@ -7,7 +8,13 @@ import {
   uniqueIndex,
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import { ACCOUNT_TYPES, type IsoDate, type YearMonth, type Yen } from "./types.ts";
+import {
+  ACCOUNT_TYPES,
+  type IsoDate,
+  type WithdrawalMonthOffset,
+  type YearMonth,
+  type Yen,
+} from "./types.ts";
 
 // Scraped tables. saveScrapeResult is their only writer.
 
@@ -31,6 +38,8 @@ export const transactions = sqliteTable("transactions", {
   categoryMinor: text("category_minor"),
   description: text("description").notNull(),
   isTransfer: integer("is_transfer", { mode: "boolean" }).notNull(),
+  // The other side of a transfer, when the source names a known account.
+  counterpartAccountId: integer("counterpart_account_id").references(() => accounts.id),
 });
 
 export const assetSnapshots = sqliteTable(
@@ -89,14 +98,31 @@ export const cardWithdrawals = sqliteTable(
 
 // User config tables. The config routes are their only writer.
 
-export const cardSettlementAccounts = sqliteTable("card_settlement_accounts", {
-  cardAccountId: integer("card_account_id")
-    .primaryKey()
-    .references(() => accounts.id),
-  bankAccountId: integer("bank_account_id")
-    .notNull()
-    .references(() => accounts.id),
-});
+// How a card settles: the bank it withdraws from and, once set, its billing
+// rule. The three rule columns are all set or all null.
+export const cardSettlementAccounts = sqliteTable(
+  "card_settlement_accounts",
+  {
+    cardAccountId: integer("card_account_id")
+      .primaryKey()
+      .references(() => accounts.id),
+    bankAccountId: integer("bank_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    closingDay: integer("closing_day"),
+    withdrawalDay: integer("withdrawal_day"),
+    withdrawalMonthOffset: integer("withdrawal_month_offset").$type<WithdrawalMonthOffset>(),
+  },
+  // Bare column names: drizzle-kit qualifies interpolated columns with the
+  // temporary table name it uses to rebuild the table. The second branch
+  // tests for null itself, because a check that evaluates to null passes.
+  () => [
+    check(
+      "card_settlement_accounts_billing_rule",
+      sql`(closing_day is null and withdrawal_day is null and withdrawal_month_offset is null) or (closing_day is not null and withdrawal_day is not null and withdrawal_month_offset is not null and closing_day between 1 and 31 and withdrawal_day between 1 and 31 and withdrawal_month_offset in (1, 2))`,
+    ),
+  ],
+);
 
 export const recurringFlows = sqliteTable("recurring_flows", {
   id: integer("id").primaryKey(),

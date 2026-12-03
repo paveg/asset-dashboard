@@ -1,0 +1,129 @@
+import * as v from "valibot";
+import {
+  yenSchema,
+  type AccountSummary,
+  type BillingRule,
+  type IsoDate,
+  type YearMonth,
+  type Yen,
+} from "../types.ts";
+import { addDays, addMonths, dayInMonth, monthOf, nextWeekday } from "./calendar.ts";
+import type { CardWithdrawal } from "./cash-flow.ts";
+
+// The spending from start through end, both inclusive, is withdrawn on
+// withdrawalDate. closingMonth is the month that holds end.
+export type BillingPeriod = {
+  closingMonth: YearMonth;
+  start: IsoDate;
+  end: IsoDate;
+  withdrawalDate: IsoDate;
+};
+
+// The periods of `rule` withdrawn in [from, to]. A withdrawal on a Saturday
+// or Sunday moves to the Monday after, which can carry it into the next
+// month, so the search starts a month before `from`.
+export function billingPeriods(rule: BillingRule, from: IsoDate, to: IsoDate): BillingPeriod[] {
+  const periods: BillingPeriod[] = [];
+  for (
+    let month = addMonths(monthOf(from), -1);
+    month <= monthOf(to);
+    month = addMonths(month, 1)
+  ) {
+    const closingMonth = addMonths(month, -rule.withdrawalMonthOffset);
+    const withdrawalDate = nextWeekday(dayInMonth(month, rule.withdrawalDay));
+    if (withdrawalDate < from || to < withdrawalDate) continue;
+    periods.push({
+      closingMonth,
+      start: addDays(dayInMonth(addMonths(closingMonth, -1), rule.closingDay), 1),
+      end: dayInMonth(closingMonth, rule.closingDay),
+      withdrawalDate,
+    });
+  }
+  return periods;
+}
+
+export type CardBilling = {
+  card: AccountSummary;
+  settlementBankExternalId: string;
+  rule: BillingRule;
+};
+
+// A non-transfer transaction of a card. Spending is negative, a refund
+// positive.
+export type CardSpending = { cardExternalId: string; date: IsoDate; amount: Yen };
+
+// The scraped withdrawals plus an estimate for each period of a card with a
+// billing rule that is withdrawn in [from, to]. An estimate is the card's
+// net spending over the period, and a period with no net spending has none.
+// A scraped withdrawal of the same card in the same month replaces the
+// estimate. A period that ends on or after today is still open.
+export function withCardEstimates({
+  from,
+  to,
+  today,
+  scraped,
+  billings,
+  spending,
+}: {
+  from: IsoDate;
+  to: IsoDate;
+  today: IsoDate;
+  scraped: CardWithdrawal[];
+  billings: CardBilling[];
+  spending: CardSpending[];
+}): CardWithdrawal[] {
+  const estimates = billings.flatMap(({ card, settlementBankExternalId, rule }) => {
+    const periods = billingPeriods(rule, from, to);
+    // Each scraped withdrawal stands for one period: the one withdrawn in
+    // the same month, or the nearest of them when a weekend shift puts two
+    // in one month (10/31 is a Saturday, so it moves to 11/2, and 11/30
+    // follows). A scraped date that is a weekend day still matches the
+    // period it shifted from.
+    const replaced = new Set<IsoDate>();
+    for (const row of scraped) {
+      if (row.card.externalId !== card.externalId) continue;
+      const byGap = periods
+        .map((period) => ({ period, gap: daysBetween(row.date, period.withdrawalDate) }))
+        .toSorted((a, b) => a.gap - b.gap);
+      const match =
+        byGap.find(({ period }) => monthOf(period.withdrawalDate) === monthOf(row.date)) ??
+        byGap.find(({ gap }) => gap <= WEEKEND_SHIFT_DAYS);
+      if (match) replaced.add(match.period.withdrawalDate);
+    }
+    return periods.flatMap((period): CardWithdrawal[] => {
+      if (replaced.has(period.withdrawalDate)) return [];
+      const net = spending
+        .filter(
+          (row) =>
+            row.cardExternalId === card.externalId &&
+            period.start <= row.date &&
+            row.date <= period.end,
+        )
+        .reduce((sum, row) => sum + row.amount, 0);
+      if (net >= 0) return [];
+      return [
+        {
+          card,
+          settlementBankExternalId,
+          statementMonth: period.closingMonth,
+          date: period.withdrawalDate,
+          amount: v.parse(yenSchema, -net),
+          basis: {
+            kind: "estimated",
+            periodStart: period.start,
+            periodEnd: period.end,
+            open: today <= period.end,
+          },
+        },
+      ];
+    });
+  });
+  return [...scraped, ...estimates];
+}
+
+// A weekend shift moves a withdrawal by at most two days.
+const WEEKEND_SHIFT_DAYS = 2;
+
+function daysBetween(a: IsoDate, b: IsoDate): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+}

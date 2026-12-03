@@ -21,6 +21,9 @@ export type MfTransaction = {
   isTransfer: boolean;
   excluded: boolean;
   accountName: string;
+  // The other side of a transfer, or null when it is 「未設定」 or the row is
+  // not a transfer.
+  counterpartName: string | null;
 };
 
 // month is the one MoneyForward labels the page with. start and end bound the
@@ -120,7 +123,13 @@ export function parseCashFlowPage(html: string): CashFlowPage {
       const amountText = text(amountCell.text());
       const magnitude = parseYen(amountText);
       if (magnitude === null) throw new PageShapeError(`${where}: amount not readable`);
-      const amount = hasSign(amountText) ? magnitude : signBy($.html(amountCell), magnitude);
+      // A transfer writes 「-」 on money leaving and nothing on money coming
+      // in, with no class to tell them apart.
+      const amount = hasSign(amountText)
+        ? magnitude
+        : amountText.includes("振替")
+          ? magnitude
+          : signBy($.html(amountCell), magnitude);
 
       const accountCell = cell(CF.account);
       const transferBox = accountCell.find(".transfer_account_box");
@@ -137,6 +146,9 @@ export function parseCashFlowPage(html: string): CashFlowPage {
             : accountCell.text(),
       );
 
+      const counterpart = text(transferBox.text());
+      const counterpartName = counterpart === "" || counterpart === "未設定" ? null : counterpart;
+
       const major = text(cell(CF.major).text());
       const minor = text(cell(CF.minor).text());
       const isTransfer = transferBox.length > 0 || amountText.includes("振替") || major === "";
@@ -151,6 +163,7 @@ export function parseCashFlowPage(html: string): CashFlowPage {
         isTransfer,
         excluded: $(row).hasClass("mf-grayout"),
         accountName,
+        counterpartName,
       };
     });
 

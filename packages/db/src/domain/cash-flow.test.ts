@@ -55,7 +55,7 @@ function withdrawal(
   settlementBankExternalId: string | null,
   date: string,
   amount: number,
-  confirmed = true,
+  kind: "confirmed" | "unconfirmed" = "confirmed",
 ): CardWithdrawal {
   return {
     card: account(card),
@@ -63,7 +63,7 @@ function withdrawal(
     statementMonth: month(date.slice(0, 7)),
     date: day(date),
     amount: yen(amount),
-    confirmed,
+    basis: { kind },
   };
 }
 
@@ -93,7 +93,7 @@ describe("projectCashFlow", () => {
             recurring: [{ id: 1, dayOfMonth: 25, amount: 320_000 }],
           }),
         ],
-        { cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400, false)] },
+        { cardWithdrawals: [withdrawal("card", "a", "2026-12-10", 440_400, "unconfirmed")] },
       ),
     );
 
@@ -113,7 +113,7 @@ describe("projectCashFlow", () => {
             kind: "card_withdrawal",
             card: account("card"),
             statementMonth: "2026-12",
-            confirmed: false,
+            basis: { kind: "unconfirmed" },
             date: "2026-12-10",
             accountExternalId: "a",
             amount: -440_400,
@@ -218,7 +218,7 @@ describe("projectCashFlow", () => {
     const projection = projectCashFlow(
       december([bank("a", 100_000)], {
         cardWithdrawals: [
-          withdrawal("orphan", null, "2026-12-27", 30_000, false),
+          withdrawal("orphan", null, "2026-12-27", 30_000, "unconfirmed"),
           withdrawal("orphan", null, "2026-12-10", 20_000),
           withdrawal("orphan", null, "2027-01-10", 10_000),
           withdrawal("orphan", null, "2026-11-30", 5_000),
@@ -230,8 +230,18 @@ describe("projectCashFlow", () => {
       {
         card: account("orphan"),
         withdrawals: [
-          { statementMonth: "2026-12", date: "2026-12-10", amount: 20_000, confirmed: true },
-          { statementMonth: "2026-12", date: "2026-12-27", amount: 30_000, confirmed: false },
+          {
+            statementMonth: "2026-12",
+            date: "2026-12-10",
+            amount: 20_000,
+            basis: { kind: "confirmed" },
+          },
+          {
+            statementMonth: "2026-12",
+            date: "2026-12-27",
+            amount: 30_000,
+            basis: { kind: "unconfirmed" },
+          },
         ],
       },
     ]);
