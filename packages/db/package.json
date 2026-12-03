@@ -14,6 +14,7 @@
   "scripts": {
     "generate": "drizzle-kit generate",
     "test": "vitest run",
+    "mutation": "stryker run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,6 +24,8 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@stryker-mutator/core": "catalog:",
+    "@stryker-mutator/vitest-runner": "catalog:",
     "drizzle-kit": "0.31.11",
     "typescript": "catalog:",
     "vitest": "catalog:"

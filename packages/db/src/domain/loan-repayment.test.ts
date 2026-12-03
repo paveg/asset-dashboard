@@ -112,6 +112,28 @@ it("expects each account, description and category as its own series", () => {
   ]);
 });
 
+it("lists the repayments of every series by date", () => {
+  // The loan first paid in September is due later in the month. 2026-12-05
+  // is a Saturday.
+  const housing = { description: "住宅", categoryMinor: "住宅ローン" };
+
+  expect(
+    expected(
+      [
+        payment("2026-09-28", housing),
+        payment("2026-10-27", housing),
+        payment("2026-11-27", housing),
+        payment("2026-10-05"),
+        payment("2026-11-05"),
+      ],
+      "2026-12-31",
+    ).map(({ description, date }) => ({ description, date })),
+  ).toEqual([
+    { description: "ローン", date: "2026-12-07" },
+    { description: "住宅", date: "2026-12-28" },
+  ]);
+});
+
 function datesFrom(today: string, to: string, dates: string[]) {
   return expectedLoanRepayments({
     today: day(today),

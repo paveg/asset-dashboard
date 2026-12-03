@@ -469,6 +469,27 @@ it("hides nothing when a month of few rows reads empty", async () => {
   expect(await shownIds("2026-11")).toEqual(["nov-1", "nov-2"]);
 });
 
+it("hides nothing when the month's page lists only rows of other accounts or months", async () => {
+  await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS.slice(0, 2)));
+  const elsewhere = [
+    { externalId: "bank-oct", date: "2026-10-31", amount: -300, categoryMajor: "食費" },
+    { externalId: "bank-dec", date: "2026-12-01", amount: -400, categoryMajor: "食費" },
+    {
+      externalId: "savings-nov",
+      accountExternalId: "savings",
+      date: "2026-11-10",
+      amount: -500,
+      categoryMajor: "食費",
+    },
+  ];
+  const saved = await saveScrapeResult(db, november(elsewhere));
+
+  expect(saved).toEqual({
+    deletionSkipped: [{ ...NOVEMBER, stored: 2, missing: 2, listed: 0 }],
+  });
+  expect(await shownIds("2026-11")).toEqual(["nov-1", "nov-2", "savings-nov"]);
+});
+
 // A run reads the months up to today. MoneyForward re-dated nov-1 to October,
 // which only a later, wider run reads.
 it("shows a row re-dated into a month not read again once a run reads that month", async () => {
