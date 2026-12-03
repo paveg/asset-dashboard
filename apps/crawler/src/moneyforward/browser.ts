@@ -224,11 +224,18 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
     }
   }
 
-  await page.goto(URLS.meSignIn);
-  await waitForUrlChange(page);
-  if (page.url().startsWith(URLS.meSignIn)) {
-    await page.waitForURL((url) => url.origin === ID, { timeout: 15_000 });
-  }
+  // /sign_in redirects at once, which Chromium reports as an aborted
+  // navigation; the redirect target is what matters.
+  await page.goto(URLS.meSignIn, { waitUntil: "commit" }).catch((error: unknown) => {
+    if (!String(error).includes("ERR_ABORTED")) throw error;
+  });
+  await page.waitForURL(
+    (url) =>
+      url.href.includes("account_selector") ||
+      url.href.startsWith(URLS.idPassword) ||
+      (url.origin === ME && !url.href.startsWith(URLS.meSignIn)),
+    { timeout: 30_000 },
+  );
 
   if (page.url().includes("account_selector")) {
     const buttons = page.locator("button");
