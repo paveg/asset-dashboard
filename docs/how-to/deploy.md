@@ -40,17 +40,15 @@ OpenTofu が作るものは [Cloudflare のリソース](../reference/cloudflare
    op run --env-file=infra/op.env -- tofu -chdir=infra apply
    ```
 
-4. crawler 用の Client Secret を 1Password の項目に書き込みます。値は画面にもクリップボードにも出ません。
+4. crawler 用のサービストークンの Client ID と Client Secret を 1Password の項目に書き込みます。値は画面にもクリップボードにも出ません。
 
    ```sh
+   op item edit asset-dashboard --vault asset-dashboard "crawler-client-id[text]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_id)"
    op item edit asset-dashboard --vault asset-dashboard "crawler-client-secret[password]=$(op run --env-file=infra/op.env -- tofu -chdir=infra output -raw service_token_client_secret)"
    ```
 
-## crawler を設定する
-
-crawler の `MONEY_DAEMON_URL` は出力の `worker_url`、`CF_ACCESS_CLIENT_ID` は `service_token_client_id` です。
-`CF_ACCESS_CLIENT_SECRET` には `op://asset-dashboard/asset-dashboard/crawler-client-secret` を指定し、crawler を `op run` の下で実行します。
-サービストークンの有効期限は 1 年です。
+   crawler の `apps/crawler/op-refs` がこの 2 つのフィールドを参照します。
+   サービストークンの有効期限は 1 年です。
 
 ## Worker をデプロイする
 

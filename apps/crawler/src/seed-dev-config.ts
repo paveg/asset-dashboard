@@ -5,10 +5,12 @@ import * as v from "valibot";
 // dev user, so they stay the only writer of the config tables. Running it
 // again replaces the flows instead of adding copies.
 
-const env = v.parse(v.object({ MONEY_DAEMON_URL: v.pipe(v.string(), v.url()) }), process.env);
-const baseUrl = new URL(env.MONEY_DAEMON_URL);
+const env = v.parse(v.object({ ASSET_DASHBOARD_URL: v.pipe(v.string(), v.url()) }), process.env);
+const baseUrl = new URL(env.ASSET_DASHBOARD_URL);
 if (baseUrl.hostname !== "localhost" && baseUrl.hostname !== "127.0.0.1") {
-  throw new Error("seed-dev-config only writes to a local wrangler dev, not to MONEY_DAEMON_URL");
+  throw new Error(
+    "seed-dev-config only writes to a local wrangler dev, not to ASSET_DASHBOARD_URL",
+  );
 }
 
 const cardSettlements = [
