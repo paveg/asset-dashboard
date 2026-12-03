@@ -1,0 +1,23 @@
+// The worker of the crawler's end-to-end test, run with wrangler dev on a
+// local D1 only. ACCESS_DEV_BYPASS lets localhost in; the other Access
+// settings are placeholders the app requires and never calls.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "asset-dashboard-e2e",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "asset-dashboard-e2e",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../../../packages/db/migrations"
+    }
+  ],
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://e2e.invalid",
+    "ACCESS_AUD": "e2e",
+    "INGEST_SERVICE_TOKEN_CLIENT_ID": "e2e",
+    "ACCESS_DEV_BYPASS": "true"
+  }
+}

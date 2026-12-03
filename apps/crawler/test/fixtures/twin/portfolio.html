@@ -1,0 +1,271 @@
+<!DOCTYPE html><html class="portfolio_controller index_action" lang="ja"><head><script async="" src="{{url}}"></script><script type="{{attr}}" async="" src="{{url}}" nonce=""></script><script nonce=""></script><meta charset="utf-8"><meta content="{{attr}}" name="viewport"><meta content="{{attr}}" http-equiv="{{attr}}">
+<title>{{text}}</title>
+<meta content="{{attr}}" name="{{attr}}">
+<link href="https://moneyforward.com/bs/portfolio?ignore_query={{id}}" rel="{{attr}}">
+<link href="{{url}}" rel="{{attr}}" type="{{attr}}">
+<link rel="{{attr}}" href="{{url}}" media="{{attr}}"><script src="{{url}}" nonce=""></script><style id="{{id}}"></style><link rel="{{attr}}" href="{{url}}"></head><body id="{{id}}"><div id="{{id}}"><div id="{{id}}"><div class="pfm-header" id="{{id}}"><header class="header-inner-container"><div class="upper-contents"><h1 class="logo"><a href="/"><img alt="{{attr}}" class="logo-image" src="{{url}}" width="{{attr}}" height="{{attr}}"></a></h1><nav class="right-nav"><ul class="menu-items nav-horizontal"><li class="menu-item nav-item"><div id="{{id}}">
+<form id="{{id}}" class="mf-floating-sub-account-box" action="/{{id}}/{{id}}" accept-charset="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><select name="group_id_hash" id="{{id}}"><option value="{{attr}}">{{text}}</option>
+<option selected="{{attr}}" value="{{attr}}">{{text}}</option>
+</select>
+</form></div>
+</li><li class="menu-item sp nav-item menu-customer-news"><div class="menu-customer-news-icon" id="{{id}}"><img src="{{url}}"><div class="menu-customer-news-icon-dot" id="{{id}}"></div></div><div class="customer-news-list" id="{{id}}"><div title="{{attr}}"><a class="customer-news-item " href="/{{id}}/{{id}}"><div class="customer-news-item-left"><img class="customer-news-icon" src="{{url}}"></div><div class="customer-news-item-right"><div class="customer-news-item-title">{{text}}</div><div class="customer-news-item-start-at">{{date:y年m月d日}}</div></div></a></div></div></li><li class="menu-item sp nav-item"><a href="/{{id}}/{{id}}">{{text}}</a></li><li class="menu-item nav-item"><a rel="{{attr}}" data-method="{{attr}}" href="/sign_out">{{text}}</a></li></ul></nav></div><div class="global-menu"><ul class="nav-horizontal"><li class="global-menu-item nav-item"><a href="/">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/cf">{{text}}</a><div class="dropdown-menu"><a href="/cf">{{text}}</a><a href="/cf/summary">{{text}}</a><a href="/cf/monthly">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a><div class="dropdown-menu"><a href="/{{id}}">{{text}}</a><a href="/{{id}}/edit">{{text}}</a></div></li><li class="global-menu-item nav-item"><a class="active" href="/bs/portfolio">資産</a><div class="dropdown-menu"><a href="/bs/portfolio">{{text}}</a><a href="/bs/history">{{text}}</a><a href="/bs/liability">負債</a><a href="/bs/{{id}}">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/accounts">{{text}}</a><div class="dropdown-menu"><a href="/accounts">{{text}}</a><a href="/accounts/{{id}}">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/{{id}}/{{id}}/{{id}}">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a><div class="dropdown-menu"><a href="/{{id}}">{{text}}</a><a href="/{{id}}/{{id}}">{{text}}</a></div></li></ul></div></header></div><div class="pfm-subnav" id="{{id}}">
+<ul class="nav-horizontal functions-menu-container">
+<li class="nav-item"><a class="active" href="/bs/portfolio">{{text}}</a></li>
+<li class="nav-item"><a href="/bs/history">{{text}}</a></li>
+<li class="nav-item"><a href="/bs/liability">負債</a></li>
+<li class="nav-item"><a href="/bs/{{id}}">{{text}}</a></li>
+</ul>
+</div>
+<div class="hidden" id="{{id}}">
+<div class="container">
+<div class="row">
+<div class="span16 alert-margin">
+<div class="alert"></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="container-large"><div id="{{id}}">
+<div id="{{id}}">
+<div class="row">
+<div class="mf-col-custom-wrapper">
+<div class="mf-col-custom-content-body">
+<section class="bs-summary">
+<section>
+<h1 class="heading-normal">{{text}}</h1>
+<p class="explain">
+{{text}}
+<a href="/accounts">{{text}}</a><br><a data-toggle="{{attr}}" href="#{{id}}" role="button">
+{{text}}
+</a><a href="/{{id}}/new">{{text}}</a></p>
+</section>
+<div class="assets-button-set">
+<div class="mf-ml15 pull-right" style="{{attr}}">
+<a class="btn" href="/accounts/{{id}}#{{id}}" role="button">
+{{text}}
+</a>
+</div>
+<div class="pull-right" style="{{attr}}">
+<a class="btn" data-toggle="{{attr}}" href="#{{id}}" role="button">
+{{text}}
+</a>
+<div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal fade hide" id="{{id}}" role="dialog" tabindex="{{attr}}">
+<div class="modal-header">
+<button aria-hidden="{{attr}}" class="close" data-dismiss="{{attr}}" type="button">{{text}}</button>
+<h3>{{text}}</h3>
+</div>
+<div class="modal-body">
+<form class="form-horizontal" id="{{id}}" action="/bs/portfolio/new" accept-charset="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><p>{{text}}</p>
+<input type="hidden" name="user_asset_det[id]" id="{{id}}">
+<input value="{{attr}}" type="hidden" name="user_asset_det[sub_account_id_hash]" id="{{id}}">
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<select required="{{attr}}" name="user_asset_det[asset_subclass_id]" id="{{id}}"><option value="">{{text}}</option>
+<optgroup label="{{attr}}"><option value="{{attr}}">{{text}}</option>
+</optgroup></select>
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<input required="{{attr}}" type="text" name="user_asset_det[name]" id="{{id}}">
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<div class="input-append">
+<input required="{{attr}}" value="" style="{{attr}}" type="text" name="user_asset_det[value]" id="{{id}}">
+<span class="add-on">円</span>
+</div>
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<div class="input-append">
+<input value="" style="{{attr}}" type="text" name="user_asset_det[entried_price]" id="{{id}}">
+<span class="add-on">円</span>
+</div>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<input value="" type="text" name="user_asset_det[entried_at]" id="{{id}}">
+</div>
+</div>
+<div class="control-group">
+<div class="controls">
+<input type="submit" name="commit" value="{{attr}}" class="btn btn-success">
+</div>
+</div>
+</form></div>
+
+</div>
+</div>
+</div>
+<div class="row">
+<div class="span8 mf-col-custom-content-body">
+<section class="bs-total-assets">
+<div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal fade hide" id="{{id}}" role="dialog" tabindex="{{attr}}">
+<div class="modal-header">
+<button aria-hidden="{{attr}}" class="close" data-dismiss="{{attr}}" type="button">{{text}}</button>
+<h3>{{text}}</h3>
+</div>
+<div class="modal-body">
+<form class="form-horizontal" id="{{id}}" action="/bs/portfolio/new" accept-charset="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><p>{{text}}</p>
+<input type="hidden" name="user_asset_det[id]" id="{{id}}">
+<input value="{{attr}}" type="hidden" name="user_asset_det[sub_account_id_hash]" id="{{id}}">
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<select required="{{attr}}" name="user_asset_det[asset_subclass_id]" id="{{id}}"><option value="">{{text}}</option>
+<optgroup label="{{attr}}"><option value="{{attr}}">{{text}}</option>
+</optgroup></select>
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<input required="{{attr}}" type="text" name="user_asset_det[name]" id="{{id}}">
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<div class="input-append">
+<input required="{{attr}}" value="" style="{{attr}}" type="text" name="user_asset_det[value]" id="{{id}}">
+<span class="add-on">円</span>
+</div>
+<span class="label label-important">{{text}}</span>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<div class="input-append">
+<input value="" style="{{attr}}" type="text" name="user_asset_det[entried_price]" id="{{id}}">
+<span class="add-on">円</span>
+</div>
+</div>
+</div>
+<div class="control-group">
+<label class="control-label" for="{{attr}}">{{text}}</label>
+<div class="controls">
+<input value="" type="text" name="user_asset_det[entried_at]" id="{{id}}">
+</div>
+</div>
+<div class="control-group">
+<div class="controls">
+<input type="submit" name="commit" value="{{attr}}" class="btn btn-success">
+</div>
+</div>
+</form></div>
+
+</div>
+<div class="heading-radius-box mf-mb20">
+{{text}}
+</div>
+<h1 class="heading-small">{{text}}</h1>
+<table class="table table-bordered">
+<tbody>
+<tr>
+<th>
+<img src="{{url}}">
+<a href="/bs/portfolio#{{id}}">{{text}}</a>
+</th>
+<td>{{yen}}円</td>
+<td>
+{{decimal}}%
+</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<div id="{{id}}"><canvas width="{{attr}}" height="{{attr}}" style="{{attr}}"></canvas></div>
+</div>
+</div>
+</section>
+</div>
+<div class="mf-col-custom-ad">
+<a target="{{attr}}" rel="{{attr}}" id="{{id}}" href="{{url}}"><img alt="{{attr}}" class="mf-mb10" src="{{url}}">
+</a>
+<div id="{{id}}"><div class="tag-manager-ad-in-house-1 mf-mb10"><div id="{{id}}"><script></script></div></div></div>
+</div>
+</div>
+</div>
+<div class="row">
+<section class="bs-detail" id="{{id}}">
+<h1 class="heading-normal">{{text}}</h1>
+<section>
+<h1 class="heading-small">
+合計：{{yen}}円
+</h1>
+<table class="table table-bordered table-{{kind}}" style="{{attr}}">
+<thead>
+<tr>
+<th class="sort-icon header">{{text}}<a href="#"><img src="{{url}}"></a></th>
+<th class="sort-icon header" style="{{attr}}">{{text}}<a href="#"><img src="{{url}}"></a></th>
+<th style="{{attr}}" class="header">{{text}}</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>{{text}}</td>
+<td class="number">{{yen}}円</td>
+<td class="button"></td>
+</tr>
+<tr>
+<td>{{text}}</td>
+<td class="number">-{{yen}}円</td>
+<td class="button"></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+
+
+
+
+
+
+
+
+
+</div>
+</div>
+</div>
+<script charset="utf-8" nonce="" type="{{attr}}"></script>
+<script src="{{url}}" nonce=""></script>
+</div></div><script type="{{attr}}" id="" charset=""></script>
+<footer><div class="footer-contents-container"><div class="footer-contents-wrapper"><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li></ul></nav><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}/new">{{text}}</a></li></ul></nav><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}/{{id}}">{{text}}</a></li></ul></nav></div><div class="mf-logo"><img alt="" src="{{url}}" width="{{attr}}" height="{{attr}}"></div><p id="{{id}}">{{text}}
+</p></div></footer><div class="mf-is-visible-on-pc" id="{{id}}"><a href="{{url}}"><i class="icon-check"></i>{{text}}</a></div><div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal hide" id="{{id}}" role="dialog" style="{{attr}}" tabindex="{{attr}}">
+<div class="modal-header">
+<button aria-hidden="{{attr}}" class="close" data-dismiss="{{attr}}" type="button">{{text}}</button>
+<p>
+<span id="{{id}}"></span>
+</p>
+</div>
+<div class="modal-body">
+<p>
+{{text}}
+</p>
+<p>
+{{text}}
+<a href="/{{id}}/{{id}}">{{text}}</a></p>
+</div>
+</div>
+<script nonce=""></script><script id="" text="" charset="" type="{{attr}}" src="{{url}}" nonce=""></script>
+<div style="{{attr}}">
+<script type="{{attr}}"></script>
+<script type="{{attr}}" src="{{url}}"></script></div>
+</body></html>

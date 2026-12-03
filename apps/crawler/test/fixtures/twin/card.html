@@ -1,0 +1,425 @@
+<!DOCTYPE html><html class="accounts_controller show_action" lang="ja"><head><script type="{{attr}}" async="" src="{{url}}" nonce=""></script><script async="" src="{{url}}"></script><script nonce=""></script><meta charset="utf-8"><meta content="{{attr}}" name="viewport"><meta content="{{attr}}" http-equiv="{{attr}}">
+<title>{{text}}</title>
+<meta content="{{attr}}" name="{{attr}}">
+<link href="https://moneyforward.com/accounts/show/{{id}}?ignore_query={{id}}" rel="{{attr}}">
+<link href="{{url}}" rel="{{attr}}" type="{{attr}}">
+<link rel="{{attr}}" href="{{url}}" media="{{attr}}"><script src="{{url}}" nonce=""></script></head><body id="{{id}}"><div id="{{id}}"><div id="{{id}}"><div class="pfm-header" id="{{id}}"><header class="header-inner-container"><div class="upper-contents"><h1 class="logo"><a href="/"><img alt="{{attr}}" class="logo-image" src="{{url}}" width="{{attr}}" height="{{attr}}"></a></h1><nav class="right-nav"><ul class="menu-items nav-horizontal"><li class="menu-item nav-item"><div id="{{id}}">
+<form id="{{id}}" class="mf-floating-sub-account-box" action="/{{id}}/{{id}}" accept-charset="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><select name="group_id_hash" id="{{id}}"><option value="{{attr}}">{{text}}</option>
+<option selected="{{attr}}" value="{{attr}}">{{text}}</option>
+</select>
+</form></div>
+</li><li class="menu-item sp nav-item menu-customer-news"><div class="menu-customer-news-icon" id="{{id}}"><img src="{{url}}"><div class="menu-customer-news-icon-dot" id="{{id}}"></div></div><div class="customer-news-list" id="{{id}}"><div title="{{attr}}"><a class="customer-news-item " href="/{{id}}/{{id}}"><div class="customer-news-item-left"><img class="customer-news-icon" src="{{url}}"></div><div class="customer-news-item-right"><div class="customer-news-item-title">{{text}}</div><div class="customer-news-item-start-at">{{date:y年m月d日}}</div></div></a></div></div></li><li class="menu-item sp nav-item"><a href="/{{id}}/{{id}}">{{text}}</a></li><li class="menu-item nav-item"><a rel="{{attr}}" data-method="{{attr}}" href="/sign_out">{{text}}</a></li></ul></nav></div><div class="global-menu"><ul class="nav-horizontal"><li class="global-menu-item nav-item"><a href="/">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/cf">{{text}}</a><div class="dropdown-menu"><a href="/cf">{{text}}</a><a href="/cf/summary">{{text}}</a><a href="/cf/monthly">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a><div class="dropdown-menu"><a href="/{{id}}">{{text}}</a><a href="/{{id}}/edit">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/bs/portfolio">資産</a><div class="dropdown-menu"><a href="/bs/portfolio">{{text}}</a><a href="/bs/history">{{text}}</a><a href="/bs/liability">負債</a><a href="/bs/{{id}}">{{text}}</a></div></li><li class="global-menu-item nav-item"><a class="active" href="/accounts">{{text}}</a><div class="dropdown-menu"><a href="/accounts">{{text}}</a><a href="/accounts/{{id}}">{{text}}</a></div></li><li class="global-menu-item nav-item"><a href="/{{id}}/{{id}}/{{id}}">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a></li><li class="global-menu-item nav-item"><a href="/{{id}}">{{text}}</a><div class="dropdown-menu"><a href="/{{id}}">{{text}}</a><a href="/{{id}}/{{id}}">{{text}}</a></div></li></ul></div></header></div><div class="pfm-subnav" id="{{id}}">
+<ul class="nav-horizontal functions-menu-container">
+<li class="nav-item"><a class="active" href="/accounts">{{text}}</a></li>
+<li class="nav-item"><a href="/accounts/{{id}}">{{text}}</a></li>
+</ul>
+</div>
+<div class="hidden" id="{{id}}">
+<div class="container">
+<div class="row">
+<div class="span16 alert-margin">
+<div class="alert"></div>
+</div>
+</div>
+</div>
+</div>
+</div><div><script src="{{url}}" nonce=""></script>
+<div class="container" id="{{id}}">
+<div id="{{id}}">
+<div class="row">
+<div class="span16">
+<section class="accounts-form">
+<h1 class="show-title">{{text}}</h1>
+<h2>{{text}}</h2>
+<h1 class="heading-small">
+引き落とし予定額：未定
+</h1><h1 class="heading-small">{{text}}</h1><h1 class="heading-small">引き落とし予定額合計：
+{{yen}}円</h1><table class="table table-bordered" id="{{id}}">
+<thead>
+<tr>
+<th>名称</th>
+<th>種類</th>
+<th>{{text}}</th>
+<th>引き落とし予定額</th>
+</tr>
+</thead>
+<tbody>
+<tr class="">
+<td></td>
+<td>{{text}}</td>
+<td class="number">****-****-****-****</td>
+<td class="number">
+-
+</td>
+<td>
+-
+</td>
+</tr>
+<tr class="">
+<td></td>
+<td>{{text}}</td>
+<td class="number">****-****-****-{{yen}}</td>
+<td class="number">
+-{{yen}}円
+({{date:y/m/d}})
+</td>
+<td>
+-
+</td>
+</tr></tbody>
+</table>
+<section class="time-series clearfix">
+<div class="headline">
+<h1 class="heading-normal">{{text}}</h1>
+<input id="{{id}}" name="chart_type" type="hidden" value="{{attr}}">
+<div class="clearfix" id="{{id}}">
+<div class="graph_data clearfix mt10 m10">
+<div class="pull-right btn-group" data-toglle="{{attr}}">
+<a class="btn range-radio active" style="{{attr}}" data-remote="{{attr}}" href="/{{id}}/{{int}}?account_id_hash={{id}}&amp;include_lia={{id}}&amp;type={{id}}">{{int}}ヶ月</a>
+<a class="btn range-radio" style="{{attr}}" data-remote="{{attr}}" href="/{{id}}/{{int}}?account_id_hash={{id}}&amp;include_lia={{id}}&amp;type={{id}}">{{int}}ヶ月</a>
+<a class="btn range-radio" style="{{attr}}" data-remote="{{attr}}" href="/{{id}}/{{int}}?account_id_hash={{id}}&amp;include_lia={{id}}&amp;type={{id}}">{{int}}年</a>
+<a class="btn range-radio" style="{{attr}}" data-remote="{{attr}}" href="/{{id}}/{{id}}?account_id_hash={{id}}&amp;include_lia={{id}}&amp;type={{id}}">全期間</a>
+</div>
+</div>
+<div id="{{id}}" style="{{attr}}"><canvas width="{{attr}}" height="{{attr}}" style="{{attr}}"></canvas></div>
+</div>
+</div>
+</section>
+<script nonce="" type="{{attr}}"></script>
+
+<section id="{{id}}">
+<h2>{{text}}</h2>
+<div style="{{attr}}">
+<div class="pull-right"><span class="yyyy-mm-dd" style="{{attr}}">{{date:y-m-d}}</span>
+<button class="cf-new-btn btn modal-switch btn-warning" data-toggle="{{attr}}" href="#{{id}}" style="{{attr}}">
+<img src="{{url}}">
+手入力
+</button>
+</div>
+<script src="{{url}}" nonce=""></script>
+<form id="{{id}}" class="js-new-middle-category-form" style="{{attr}}" action="/{{id}}/{{id}}" accept-charset="{{attr}}" data-remote="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><input type="hidden" name="middle_category[name]" id="{{id}}" class="js-middle-category-name">
+<input type="hidden" name="middle_category[large_category_id]" id="{{id}}" value="{{attr}}" class="js-middle-category-large-category-id">
+<input type="hidden" name="middle_category[transaction_page]" id="{{id}}" value="{{attr}}" class="js-middle-category-transaction-page">
+<input type="hidden" name="middle_category[reload_type]" id="{{id}}" value="{{attr}}" class="js-middle-category-reload-type">
+</form>
+<div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal fade hide" id="{{id}}" role="dialog" style="{{attr}}">
+<form id="{{id}}" class="form-horizontal" action="/cf/{{id}}" accept-charset="{{attr}}" data-remote="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><input value="{{attr}}" type="hidden" name="user_asset_act[is_transfer]" id="{{id}}">
+<input value="{{attr}}" id="{{id}}" type="hidden" name="user_asset_act[is_income]">
+<div class="modal-header">
+<div area-hidden="{{attr}}" class="close" data-dismiss="{{attr}}" type="button">{{text}}</div>
+<h3>{{text}}</h3>
+</div>
+<div class="modal-body js-cf-edit-container pc" style="{{attr}}">
+<ul class="tab-menu"><li id="{{id}}"><label class="active">
+<input class="minus-payment active" type="radio" value="{{attr}}" checked="{{attr}}" name="user_asset_act[payment]" id="{{id}}" style="{{attr}}">
+{{text}}
+</label></li><li id="{{id}}"><label>
+<input class="plus-payment" type="radio" value="{{attr}}" name="user_asset_act[payment]" id="{{id}}" style="{{attr}}">
+{{text}}
+</label></li><li id="{{id}}"><label>
+<input class="transfer-payment" type="radio" value="{{attr}}" name="user_asset_act[payment]" id="{{id}}" style="{{attr}}">
+振替
+</label></li></ul>
+<div class="important-box" id="{{id}}">
+<div class="select-partner" id="{{id}}">
+<div class="control-group">
+<div class="left-column">
+{{text}}
+<span>
+{{text}}
+</span>
+</div>
+<div class="right-column">
+<span id="{{id}}">
+{{text}}
+<div id="{{id}}">
+<select name="user_asset_act[sub_account_id_hash_from]" id="{{id}}"><option selected="{{attr}}" value="{{attr}}">{{text}}</option>
+<option value="{{attr}}">{{text}}</option>
+</select>
+</div>
+</span>
+<p class="arrow">
+<i class="icon-arrow-down"></i>
+</p>
+<span id="{{id}}">
+{{text}}
+<div id="{{id}}">
+<select name="user_asset_act[sub_account_id_hash_to]" id="{{id}}"><option selected="{{attr}}" value="{{attr}}">{{text}}</option>
+<option value="{{attr}}">{{text}}</option>
+</select>
+</div>
+</span>
+<p class="attention" title="{{attr}}">
+<i class="icon-info-sign"></i>
+{{text}}
+</p>
+</div>
+</div>
+</div>
+<div class="control-group">
+<div class="left-column">日付</div>
+<div class="right-column">
+<input id="{{id}}" style="{{attr}}" title="{{attr}}" type="text" name="user_asset_act[updated_at]">
+<div id="{{id}}">
+<label for="{{attr}}">
+<input name="user_asset_act[recurring_flag]" type="hidden" value="{{attr}}"><input type="checkbox" value="{{attr}}" name="user_asset_act[recurring_flag]" id="{{id}}">
+{{text}}
+<input type="hidden" name="month" id="{{id}}" value="">
+</label>
+<div id="{{id}}">
+<label for="{{attr}}">
+{{text}}
+<select name="user_asset_act[recurring_frequency]" id="{{id}}"><option value="{{attr}}">{{text}}</option>
+<option value="{{attr}}">月末</option></select>
+</label>
+<label for="{{attr}}">
+{{text}}
+<input name="user_asset_act[recurring_limit_off_flag]" type="hidden" value="{{attr}}"><input type="checkbox" value="{{attr}}" checked="{{attr}}" name="user_asset_act[recurring_limit_off_flag]" id="{{id}}"></label>
+<label>
+<input disabled="{{attr}}" style="{{attr}}" type="text" name="user_asset_act[recurring_limit]" id="{{id}}">
+</label>
+<label>
+<input name="user_asset_act[recurring_rule_only_flag]" type="hidden" value="{{attr}}"><input type="checkbox" value="{{attr}}" name="user_asset_act[recurring_rule_only_flag]" id="{{id}}">
+{{text}}
+</label>
+</div>
+</div>
+</div>
+</div>
+<div class="control-group">
+<div class="left-column" id="{{id}}">
+{{text}}
+<br></div>
+<div class="left-column" id="{{id}}">{{text}}</div>
+<div class="right-column">
+<div class="input-prepend input-append">
+<span class="add-on plus-minus"></span>
+<input id="{{id}}" style="{{attr}}" type="text" name="user_asset_act[amount]">
+<span class="add-on">円</span>
+</div>
+<div id="{{id}}">
+<select name="user_asset_act[sub_account_id_hash]" id="{{id}}"><option value="{{attr}}">{{text}}</option>
+</select>
+</div>
+</div>
+</div>
+<div class="control-group" id="{{id}}">
+<div class="left-column">
+{{text}}
+<span>
+{{text}}
+</span>
+</div>
+<div class="right-column">
+<input class="h_l_ctg" type="hidden" name="user_asset_act[large_category_id]" id="{{id}}">
+<div class="btn-group btn_l_ctg">
+<a class="btn btn-small dropdown-toggle v_l_ctg btn-danger" data-toggle="{{attr}}" id="{{id}}" style="{{attr}}">
+{{text}}
+<span class="caret"></span>
+</a>
+</div>
+<input class="h_m_ctg" type="hidden" name="user_asset_act[middle_category_id]" id="{{id}}">
+<div class="btn-group btn_m_ctg" id="{{id}}">
+<a class="btn btn-small dropdown-toggle v_m_ctg" data-toggle="{{attr}}" id="{{id}}" style="{{attr}}">
+{{text}}
+<span class="caret"></span>
+</a>
+</div>
+<input id="{{id}}" placeholder="{{attr}}" type="text" name="user_asset_act[content]">
+
+</div>
+</div>
+</div>
+<div class="transfer-alert" id="{{id}}">
+<div class="alert alert-danger">{{text}}</div>
+</div>
+<div class="submit-box">
+<img style="{{attr}}" id="{{id}}" src="{{url}}">
+<input type="submit" name="commit" value="{{attr}}" class="btn btn-success" style="{{attr}}" id="{{id}}" data-disable-with="{{attr}}">
+</div>
+<div class="control-group confirmation">
+<div class="alert" id="{{id}}" style="{{attr}}"></div>
+</div>
+<div class="control-group confirmation">
+<div class="confirmation-in">
+{{text}}
+<br></div>
+</div>
+</div>
+</form><div id="{{id}}" style="{{attr}}"></div></div>
+<script nonce=""></script>
+
+</div>
+<p class="explain">
+{{text}}
+<br><a href="/cf/summary">{{text}}</a><a href="/cf/monthly">{{text}}</a></p>
+<div class="date_range account-in-out-header">
+<button class="btn fc-button fc-button-prev spec-fc-button-click-attached">
+&nbsp;{{text}}&nbsp;
+</button>
+<span class="fc-header-title">
+<h2>{{date:y/m/d}} - {{date:y/m/d}}</h2>
+</span>
+<button class="btn fc-button fc-button-next spec-fc-button-click-attached">
+&nbsp;{{text}}&nbsp;
+</button>
+<button class="btn fc-button fc-button-today spec-fc-button-click-attached">{{text}}</button>
+<div class="uikit-year-month-select-dropdown js-uikit-year-month-select-dropdown account-in-out-header-select-year-month-btn"><span class="uikit-year-month-select-dropdown-text">{{text}}</span><i class="uikit-year-month-select-dropdown-icon icon-sort-down"></i><div class="uikit-year-month-select-dropdown-block js-uikit-year-month-select-dropdown-block mf-is-none account-in-out-header-select-year-month-btn-year-block"><div class="uikit-year-month-select-dropdown-year-part">{{int}}<div class="uikit-year-month-select-dropdown-month-part account-in-out-header-select-year-month-btn-month-block"><a data-month="{{attr}}" data-year="{{attr}}" class="uikit-year-month-select-dropdown-link js-uikit-year-month-select-dropdown-link " href="#">{{int}}</a></div></div></div></div>
+</div>
+<script nonce=""></script>
+<script src="{{url}}" nonce=""></script>
+<section id="{{id}}">
+<div class="js-saving">
+<img src="{{url}}">
+<br>
+{{text}}
+</div>
+<div class="js-saved">
+<i class="icon-ok-circle"></i>
+<br>
+{{text}}
+</div>
+<div class="clearfix" id="{{id}}">
+<div id="{{id}}">
+<div id="{{id}}">
+<div class="transfer-switch-dialog js-transfer-switch-dialog is-hidden">
+<div class="transfer-switch-dialog-header">{{text}}</div>
+<p class="transfer-switch-dialog-action-msg js-transfer-switch-dialog-action-msg"></p>
+<div class="transfer-switch-dialog-footer">
+<a class="btn btn-default btn-footer js-transfer-switch-dialog-btn-cancel">キャンセル</a>
+<a class="btn btn-footer btn-proceed js-transfer-switch-dialog-btn-proceed" data-method="{{attr}}" data-remote="">{{text}}</a>
+</div>
+</div><div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal fade hide" id="{{id}}" role="dialog" tabindex="{{attr}}">
+<script src="{{url}}" nonce=""></script>
+<div id="{{id}}"></div>
+
+</div><table class="table table-hover table-autosort:1 table-autosort table-autofilter" id="cf-detail-table">
+<thead>
+<tr>
+<th class="calc" style="{{attr}}" title="" data-original-title="{{attr}}">
+{{text}}
+<br><i class="icon-question-sign"></i>
+</th>
+<th class="date table-sortable:string table-sortable table-sorted-desc" style="{{attr}}" title="{{attr}}">日付</th>
+<th class="note table-sortable:string table-sortable" style="{{attr}}" title="{{attr}}">内容</th>
+<th class="amnt table-sortable:numeric table-sortable" style="{{attr}}" title="{{attr}}">{{text}}</th>
+<th class="serv table-sortable:string table-sortable" style="{{attr}}" title="{{attr}}">保有金融機関</th>
+<th class="lctg table-filterable" title="" data-original-title="{{attr}}">
+大項目
+<i class="icon-question-sign"></i>
+<br>
+</th>
+<th class="mctg table-filterable" title="" data-original-title="{{attr}}">
+中項目
+<i class="icon-question-sign"></i>
+<br>
+</th>
+<th class="memo" style="{{attr}}" title="" data-original-title="{{attr}}">
+メモ
+<i class="icon-question-sign"></i>
+</th>
+<th class="calc" style="{{attr}}" title="" data-original-title="{{attr}}">
+振替
+<i class="icon-question-sign"></i>
+</th>
+<th class="delete" style="{{attr}}" title="" data-original-title="{{attr}}">
+削除
+<i class="icon-question-sign"></i>
+</th>
+</tr>
+</thead>
+<tbody class="list_body">
+
+
+</tbody>
+
+</table>
+</div>
+</div>
+</div>
+<p id="{{id}}">
+{{text}}
+</p>
+<div class="buttons clearfix">
+<h3 class="heading-normal">{{text}}</h3>
+<p>
+{{text}}
+</p>
+<span>
+<div class="dropdown download" id="{{id}}">
+<a class="btn dropdown-toggle" data-toggle="{{attr}}">
+<i class="icon-download-alt">&nbsp;&nbsp;ダウンロード</i>
+</a>
+<ul class="dropdown-menu">
+<li>
+<table id="{{id}}">
+<tbody><tr>
+<td>
+&nbsp;&nbsp;
+<img src="{{url}}">
+</td>
+<td>
+&nbsp;
+<span id="{{id}}">
+<a href="/cf/csv?account_id_hash={{id}}&amp;from={{date:y/m/d}}&amp;month={{date:m}}&amp;service_id={{int}}&amp;year={{date:yyyy}}">{{text}}</a>
+&nbsp;&nbsp;
+</span>
+</td>
+</tr>
+</tbody></table>
+</li>
+<li>
+<table id="{{id}}">
+<tbody><tr>
+<td>
+&nbsp;&nbsp;
+<img src="{{url}}">
+</td>
+<td>
+&nbsp;
+<span id="{{id}}">
+<a href="/cf/{{id}}?account_id_hash={{id}}&amp;from={{date:y/m/d}}&amp;month={{date:m}}&amp;service_id={{int}}&amp;year={{date:yyyy}}">{{text}}</a>
+&nbsp;&nbsp;
+</span>
+</td>
+</tr>
+</tbody></table>
+</li>
+</ul>
+</div>
+</span>
+</div>
+</section>
+
+<input value="{{attr}}" type="hidden" name="account[id_hash]" id="{{id}}">
+<input value="{{attr}}" type="hidden" name="service[id]" id="{{id}}">
+</section>
+</section>
+</div>
+</div>
+</div>
+<script src="{{url}}" nonce=""></script>
+</div>
+</div></div><script type="{{attr}}" id="" charset=""></script>
+<script id="" text="" charset="" type="{{attr}}" src="{{url}}" nonce=""></script>
+<footer><div class="footer-contents-container"><div class="footer-contents-wrapper"><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li></ul></nav><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}/new">{{text}}</a></li></ul></nav><nav><p>{{text}}</p><ul><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="{{url}}">{{text}}</a></li><li><a target="{{attr}}" rel="{{attr}}" class="link" href="/{{id}}/{{id}}">{{text}}</a></li></ul></nav></div><div class="mf-logo"><img alt="" src="{{url}}" width="{{attr}}" height="{{attr}}"></div><p id="{{id}}">{{text}}
+</p></div></footer><div class="mf-is-visible-on-pc" id="{{id}}"><a href="{{url}}"><i class="icon-check"></i>{{text}}</a></div><div aria-hidden="{{attr}}" aria-labelledby="{{attr}}" class="modal hide" id="{{id}}" role="dialog" style="{{attr}}" tabindex="{{attr}}">
+<div class="modal-header">
+<button aria-hidden="{{attr}}" class="close" data-dismiss="{{attr}}" type="button">{{text}}</button>
+<p>
+<span id="{{id}}"></span>
+</p>
+</div>
+<div class="modal-body">
+<p>
+{{text}}
+</p>
+<p>
+{{text}}
+<a href="/{{id}}/{{id}}">{{text}}</a></p>
+</div>
+</div>
+<script nonce=""></script><div style="{{attr}}">
+<script type="{{attr}}"></script>
+<script type="{{attr}}" src="{{url}}"></script></div>
+</body></html>
