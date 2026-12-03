@@ -8,8 +8,13 @@ import { LABELS } from "./skeleton.ts";
 // published template shows how MoneyForward marks up each kind of row but not
 // how many rows, accounts or cards the user has, nor which categories.
 //
+// - The date picker, which MoneyForward's scripts draw after the page loads
+//   and no parser reads, goes: its weekday headers repeat by design.
 // - Every text that names a category (the LABELS groups marked category)
 //   becomes {{text}}.
+// - The asset class tables of /bs/portfolio (table-depo, table-eq, ...),
+//   one section per class the user holds, fold into the first one, classed
+//   table-{{kind}} and with {{text}} in its header cells.
 // - In each table, a run of adjacent header cells of one shape (the asset
 //   history's category columns) keeps its first column only.
 // - Of the rows the parsers read, a row of the same kind as an earlier one is
@@ -17,7 +22,9 @@ import { LABELS } from "./skeleton.ts";
 //   parser reads its direction from (a transaction's amount, account and
 //   category cells), so rows that differ elsewhere still count as one.
 // - Among the children of any other element but a table row, a child whose
-//   shape matches an earlier sibling's is dropped.
+//   shape matches an earlier sibling's is dropped, and so is a text equal to
+//   an earlier sibling text. In a text, a run of one placeholder joined by
+//   list separators ({{text}}、{{text}}) becomes one.
 // - Pages read more than once (the cash flow months, the card pages) become
 //   one template whose rows are the union of theirs.
 //
@@ -29,7 +36,32 @@ import { LABELS } from "./skeleton.ts";
 
 type Merge = { container: string; children: string };
 type Rows = { rows: string; parts: string[] };
-type Page = { out: string; inputs: RegExp; merge?: Merge[]; rows?: Rows[] };
+type Page = { out: string; inputs: RegExp; merge?: Merge[]; rows?: Rows[]; fold?: true };
+
+// The class of the one asset table left on /bs/portfolio, which the fake
+// MoneyForward sets to each class it shows.
+export const ASSET_TABLE_CLASS = "table-{{kind}}";
+export const ASSET_TABLE = `table[class~="${ASSET_TABLE_CLASS}"]`;
+// Classes of MoneyForward's tables that name no asset class.
+const TABLE_CLASSES = new Set([
+  "table-bordered",
+  "table-condensed",
+  "table-striped",
+  "table-hover",
+  "table-det",
+  "table-autofilter",
+  "table-autosort",
+  "table-autosort:1",
+  "table-filterable",
+  "table-filtered",
+  "table-sortable",
+  "table-sortable:numeric",
+  "table-sortable:string",
+  "table-sorted-desc",
+  ASSET_TABLE_CLASS,
+]);
+// table-depo, table-eq, table-pns, ...: a table of one asset class.
+const isAssetClass = (token: string) => token.startsWith("table-") && !TABLE_CLASSES.has(token);
 
 export const PAGES: Page[] = [
   {
@@ -45,11 +77,8 @@ export const PAGES: Page[] = [
   {
     out: "portfolio.html",
     inputs: /^portfolio\.html$/,
-    rows: [
-      { rows: "table.table-depo > tbody > tr", parts: ["> td.number"] },
-      { rows: "table.table-eq > tbody > tr", parts: ["> td.number"] },
-      { rows: "table.table-mf > tbody > tr", parts: ["> td.number"] },
-    ],
+    fold: true,
+    rows: [{ rows: `${ASSET_TABLE} > tbody > tr`, parts: ["> td.number"] }],
   },
   { out: "history.html", inputs: /^history\.html$/ },
   {
@@ -91,6 +120,8 @@ const CATEGORY = new RegExp(
   "g",
 );
 const PLACEHOLDER = /\{\{[^{}]+\}\}/g;
+// One placeholder over and over, joined by nothing but list separators.
+const RUN = /(\{\{[^{}]+\}\})(?:[\s、,，・/／|｜]*\1)+/g;
 
 type Root = ReturnType<CheerioAPI["root"]>[number];
 type Node = Root["children"][number];
@@ -98,6 +129,8 @@ type Element = Extract<Node, { attribs: Record<string, string> }>;
 
 const isElement = (node: Node | Root): node is Element => "attribs" in node;
 const isText = (node: Node): node is Extract<Node, { data: string }> => node.nodeType === 3;
+const classesOf = (element: Element) => (element.attribs.class ?? "").split(/\s+/).filter(Boolean);
+const textKey = (data: string) => data.replace(/\s+/g, " ").trim();
 
 // Each category outside a placeholder becomes {{text}}.
 function hideCategories(data: string): string {
@@ -188,10 +221,46 @@ function collapseSiblings(node: Node): void {
   if (isElement(node) && node.name === "tr") return;
   const seen = new Set<string>();
   for (const child of node.children.slice()) {
+    if (isText(child)) {
+      child.data = child.data.replace(RUN, "$1");
+      const key = `text ${textKey(child.data)}`;
+      if (key === "text ") continue;
+      if (seen.has(key)) child.data = "";
+      else seen.add(key);
+      continue;
+    }
     if (!isElement(child)) continue;
     const shape = shapeOf(child);
     if (seen.has(shape)) removeWithTrailingSpace(child);
     else seen.add(shape);
+  }
+}
+
+// The section of each asset table after the first goes; the first stays as
+// the template of every asset class.
+function foldAssetTables($: CheerioAPI): void {
+  const tables = $("table")
+    .toArray()
+    .filter(isElement)
+    .filter((table) => classesOf(table).some(isAssetClass));
+  const [first, ...rest] = tables;
+  if (!first) return;
+  for (const table of rest) {
+    const section = $(table)
+      .parents("section")
+      .filter((_, candidate) => $(candidate).children("h1.heading-normal").length > 0)
+      .first();
+    (section.length > 0 ? section : $(table)).remove();
+  }
+  first.attribs.class = classesOf(first)
+    .map((token) => (isAssetClass(token) ? ASSET_TABLE_CLASS : token))
+    .join(" ");
+  for (const cell of $(first).find("th").toArray()) {
+    for (const text of $(cell).contents().toArray()) {
+      if (isText(text) && text.data.trim() !== "") {
+        text.data = text.data.replace(/\S(?:[\s\S]*\S)?/, "{{text}}");
+      }
+    }
   }
 }
 
@@ -229,7 +298,8 @@ export function minimize(
     others = [],
     merge = [],
     rows = [],
-  }: { others?: string[]; merge?: Merge[]; rows?: Rows[] } = {},
+    fold = false,
+  }: { others?: string[]; merge?: Merge[]; rows?: Rows[]; fold?: boolean } = {},
 ): string {
   const $ = load(html);
   for (const other of others) {
@@ -242,7 +312,9 @@ export function minimize(
       else target.append(extra);
     }
   }
+  $("div.datepicker").remove();
   for (const root of $.root()) hideAllCategories(root);
+  if (fold) foldAssetTables($);
   for (const table of $("table").toArray()) collapseColumns($, table);
   for (const spec of rows) collapseRows($, spec);
   for (const root of $.root()) collapseSiblings(root);
@@ -263,18 +335,26 @@ export function repeatedKinds(html: string, specs: Rows[]): string[] {
   });
 }
 
-// Elements with two children of one shape, or table rows with two adjacent
-// header cells of one shape. Empty for a minimized page.
+// Elements with two children of one shape or two equal texts, table rows
+// with two adjacent header cells of one shape, and texts that repeat a
+// placeholder. Empty for a minimized page.
 export function repeatedShapes(html: string): string[] {
   const $ = load(html);
   const repeated: string[] = [];
+  const run = new RegExp(RUN.source);
   for (const element of $("*").toArray().filter(isElement)) {
     const children = $(element).children().toArray().filter(isElement);
     const shapes = children.map((child) => shapeOf(child));
+    const texts = element.children
+      .filter(isText)
+      .map((text) => textKey(text.data))
+      .filter((text) => text !== "");
     const repeats =
-      element.name === "tr"
+      new Set(texts).size < texts.length ||
+      texts.some((text) => run.test(text)) ||
+      (element.name === "tr"
         ? shapes.some((shape, i) => i > 0 && children[i]?.name === "th" && shape === shapes[i - 1])
-        : new Set(shapes).size < shapes.length;
+        : new Set(shapes).size < shapes.length);
     if (repeats) {
       const id = element.attribs.id ? `#${element.attribs.id}` : "";
       const classes = (element.attribs.class ?? "").split(/\s+/).filter(Boolean);
@@ -284,14 +364,20 @@ export function repeatedShapes(html: string): string[] {
   return repeated;
 }
 
-// The category names a page's text still shows. Empty for a minimized page.
+// The category names a page's texts and attribute values still show, and
+// the classes of tables that name an asset class. Empty for a minimized page.
 export function shownCategories(html: string): string[] {
   const $ = load(html);
-  const texts = $("*")
-    .contents()
-    .toArray()
-    .flatMap((node) => (isText(node) ? [node.data.replace(PLACEHOLDER, "")] : []));
-  return [...new Set(texts.flatMap((text) => text.match(CATEGORY) ?? []))];
+  const elements = $("*").toArray().filter(isElement);
+  const texts = [
+    ...$("*")
+      .contents()
+      .toArray()
+      .flatMap((node) => (isText(node) ? [node.data] : [])),
+    ...elements.flatMap((element) => Object.values(element.attribs)),
+  ].map((text) => text.replace(PLACEHOLDER, ""));
+  const classes = elements.flatMap((element) => classesOf(element).filter(isAssetClass));
+  return [...new Set([...texts.flatMap((text) => text.match(CATEGORY) ?? []), ...classes])];
 }
 
 const label = (element: Element) =>
@@ -321,7 +407,12 @@ async function main([input, output]: string[]): Promise<void> {
         .map((name) => readFile(path.join(input, name), "utf8")),
     );
     if (first === undefined) throw new Error(`no input for ${page.out}`);
-    const html = minimize(first, { others: rest, merge: page.merge, rows: page.rows });
+    const html = minimize(first, {
+      others: rest,
+      merge: page.merge,
+      rows: page.rows,
+      fold: page.fold,
+    });
     await writeFile(path.join(output, page.out), html);
     console.log(`== ${page.out}\n${rowCounts(html).join("\n")}`);
   }

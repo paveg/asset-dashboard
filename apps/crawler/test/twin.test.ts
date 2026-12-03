@@ -60,6 +60,41 @@ describe("the twin's pages, read by the crawler's parsers", () => {
     });
   });
 
+  it("give back each deposit and holding", () => {
+    expect(result.snapshots).toEqual([
+      {
+        accountExternalId: "mf-bank-1",
+        category: "預金・現金",
+        amount: 500_000,
+        date: "2026-12-03",
+      },
+      { accountExternalId: "mf-sec-1", category: "預金・現金", amount: 30_000, date: "2026-12-03" },
+      {
+        accountExternalId: "mf-sec-1",
+        category: "株式(現物)",
+        amount: 120_000,
+        date: "2026-12-03",
+      },
+      { accountExternalId: "mf-sec-1", category: "投資信託", amount: 300_000, date: "2026-12-03" },
+    ]);
+    expect(result.holdingSnapshots).toEqual([
+      {
+        holdingExternalId: "mf-sec-1-株式-9999",
+        date: "2026-12-03",
+        value: 120_000,
+        cost: 150_000,
+        dailyChange: -1_500,
+      },
+      {
+        holdingExternalId: "mf-sec-1-投資信託-ツイン世界株ファンド",
+        date: "2026-12-03",
+        value: 300_000,
+        cost: 250_000,
+        dailyChange: 2_000,
+      },
+    ]);
+  });
+
   it("give back the withdrawal of the billed card only", () => {
     expect(result.cardWithdrawals).toEqual([
       {

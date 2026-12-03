@@ -13,6 +13,8 @@ import type { Scenario, Transaction } from "./scenario.ts";
 // - Every transfer is 計算対象外, as on the live site, and one has its other
 //   side 未設定.
 // - The 家計 group, selected at the start, shows only the bank.
+// - ツイン証券 holds cash, a fund and a stock.
+// - The salary, over 100,000, is the one income.
 
 export const LOGIN = { email: "twin@example.com", password: "twin-password", totp: "123456" };
 
@@ -129,6 +131,27 @@ export const day1: Scenario = {
     { accountId: "bank-1", name: "普通預金", balance: 500_000 },
     { accountId: "sec-1", name: "預り金", balance: 30_000 },
   ],
+  holdings: [
+    {
+      kind: "投資信託",
+      accountId: "sec-1",
+      name: "ツイン世界株ファンド",
+      quantity: 200_000,
+      value: 300_000,
+      dailyChange: 2_000,
+      gain: 50_000,
+    },
+    {
+      kind: "株式",
+      accountId: "sec-1",
+      code: "9999",
+      name: "ツイン商事",
+      quantity: 100,
+      value: 120_000,
+      dailyChange: -1_500,
+      gain: -30_000,
+    },
+  ],
   transactions,
   cards: { "card-a": "未定", "card-b": { amount: 25_000, date: "2026-12-28" } },
   liabilities: [
@@ -164,10 +187,14 @@ export const day1: Scenario = {
   },
 };
 
-// Friday: everything owed is paid off.
+// Friday: everything owed is paid off, and the user files the train fare
+// under 食費 instead.
 export const day2: Scenario = {
   ...day1,
   today: "2026-12-04",
+  transactions: day1.transactions.map((row) =>
+    row.id === "a-1201" && row.kind === "spending" ? { ...row, major: "食費", minor: "外食" } : row,
+  ),
   liabilities: [],
   history: {
     categories: CATEGORIES,
@@ -179,10 +206,12 @@ export const day2: Scenario = {
   },
 };
 
-// Monday: the ME session has expired; the ID session has not.
+// Monday: the ME session has expired; the ID session has not. ツインカードB's
+// withdrawal is gone from its page, as when the issuer takes it back.
 export const day3: Scenario = {
   ...day2,
   today: "2026-12-07",
+  cards: { "card-a": "未定" },
   liabilities: [
     {
       category: "クレジットカード利用残高",

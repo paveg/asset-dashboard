@@ -24,6 +24,17 @@ export type Transaction = {
 // A card's next withdrawal, or 未定 before the issuer has billed it.
 export type CardWithdrawal = { amount: number; date: string } | "未定";
 
+// A security held on a 証券 account, as /bs/portfolio lists it. gain is the
+// value less what it cost.
+export type Holding = {
+  accountId: string;
+  name: string;
+  quantity: number;
+  value: number;
+  dailyChange: number;
+  gain: number;
+} & ({ kind: "株式"; code: string } | { kind: "投資信託" });
+
 export type Liability = { category: string; name: string; institution: string; amount: number };
 
 // One row of /bs/history. amounts follow Scenario.history.categories.
@@ -37,6 +48,7 @@ export type Scenario = {
   accounts: Account[];
   // The 預金・現金 rows of /bs/portfolio: an account's balance by kind.
   deposits: { accountId: string; name: string; balance: number }[];
+  holdings: Holding[];
   transactions: Transaction[];
   // By card account id. A card left out reads 未定.
   cards: Record<string, CardWithdrawal>;

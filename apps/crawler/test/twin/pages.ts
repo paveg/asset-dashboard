@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { load, type Cheerio, type CheerioAPI } from "cheerio";
-import type { Account, Scenario, Transaction, TwinState } from "./scenario.ts";
+import { ASSET_TABLE, ASSET_TABLE_CLASS } from "../../scripts/minimize.ts";
+import type { Account, Holding, Scenario, Transaction, TwinState } from "./scenario.ts";
 
 // Renders the pages of the fake MoneyForward from the minimized templates in
 // test/fixtures/twin: each list is rebuilt by cloning the template row of the
@@ -315,39 +316,156 @@ export function renderCashFlow(
   return finish($, scenario.today, withScript ? PAGE_SCRIPT : "");
 }
 
-// The nearest enclosing section's own heading: the category of the table.
-function sectionHeading($: CheerioAPI, table: Selection): Selection {
-  return table
-    .parents("section")
-    .filter((_, section) => $(section).children("h1.heading-normal").length > 0)
-    .first()
-    .children("h1.heading-normal");
+// A cell of an asset table: text, an amount in yen (signed), or a figure
+// written as it is (a quantity, a rate).
+type AssetCell = { text: string } | { yen: number } | { figure: string };
+
+// The asset tables the crawler reads, by the class MoneyForward gives each
+// (table-depo, ...): the section heading and the columns before 変更 and 削除.
+// parse.ts finds a deposit's columns by header and a holding's by position.
+type AssetTable = { kind: string; heading: string; headers: string[] };
+const DEPOSITS: AssetTable = {
+  kind: "depo",
+  heading: "預金・現金",
+  headers: ["種類・名称", "残高", "保有金融機関"],
+};
+const HOLDINGS: Record<Holding["kind"], AssetTable> = {
+  株式: {
+    kind: "eq",
+    heading: "株式(現物)",
+    headers: [
+      "銘柄コード",
+      "銘柄名",
+      "保有数",
+      "平均取得単価",
+      "現在値",
+      "評価額",
+      "前日比",
+      "評価損益",
+      "評価損益率",
+      "保有金融機関",
+    ],
+  },
+  投資信託: {
+    kind: "mf",
+    heading: "投資信託",
+    headers: [
+      "銘柄名",
+      "保有数",
+      "平均取得単価",
+      "基準価額",
+      "評価額",
+      "前日比",
+      "評価損益",
+      "評価損益率",
+      "保有金融機関",
+    ],
+  },
+};
+const BUTTONS = ["変更", "削除"];
+
+function holdingCells(holding: Holding, institution: string): AssetCell[] {
+  const cost = holding.value - holding.gain;
+  const unit = (amount: number) => Math.round(amount / holding.quantity);
+  return [
+    ...(holding.kind === "株式" ? [{ text: holding.code }] : []),
+    { text: holding.name },
+    { figure: holding.quantity.toLocaleString("en-US") },
+    { yen: unit(cost) },
+    { yen: unit(holding.value) },
+    { yen: holding.value },
+    { yen: holding.dailyChange },
+    { yen: holding.gain },
+    { figure: `${((holding.gain / cost) * 100).toFixed(2)}%` },
+    { text: institution },
+  ];
 }
 
-// /bs/portfolio: the scenario's deposits under 預金・現金, and no holdings.
+// /bs/portfolio: a section per asset table the scenario fills, each built
+// from the one template section (minimize.ts folds MoneyForward's into it).
 export function renderPortfolio(scenario: Scenario, state: TwinState): string {
   const $ = template("portfolio.html");
-  const deposits = $("table.table-depo");
-  setText(sectionHeading($, deposits), "預金・現金");
-  setText(sectionHeading($, $("table.table-eq")), "株式(現物)");
-  setText(sectionHeading($, $("table.table-mf")), "投資信託");
-
-  const body = deposits.children("tbody");
-  const positive = body.children("tr").filter((_, row) => !$(row).text().includes("-"));
-  const negative = body.children("tr").filter((_, row) => $(row).text().includes("-"));
-  $("table.table-depo, table.table-eq, table.table-mf, table.table-pns").children("tbody").empty();
+  const table = $(ASSET_TABLE);
+  const section = table
+    .parents("section")
+    .filter((_, candidate) => $(candidate).children("h1.heading-normal").length > 0)
+    .first();
+  const header = table.find("thead tr").first();
+  const sortable = header.children("th").filter((_, cell) => $(cell).find("a").length > 0);
+  const plain = header.children("th").filter((_, cell) => $(cell).find("a").length === 0);
+  const rows = table.find("tbody tr");
+  const signed = (negative: boolean) =>
+    rows.filter((_, row) => $(row).find("td.number").text().includes("-") === negative);
+  const cellOf = (cell: AssetCell) => {
+    if ("text" in cell) {
+      const td = signed(false).children("td:not([class])").first().clone();
+      setText(td, cell.text);
+      return td;
+    }
+    const td = signed("yen" in cell && cell.yen < 0)
+      .children("td.number")
+      .first()
+      .clone();
+    if ("yen" in cell) put(td, "{{yen}}", yen(cell.yen));
+    else setText(td, cell.figure);
+    return td;
+  };
 
   const visible = new Set(visibleAccounts(scenario, state).map(({ id }) => id));
-  for (const deposit of scenario.deposits.filter(({ accountId }) => visible.has(accountId))) {
-    const row = (deposit.balance < 0 ? negative : positive).first().clone();
-    if (row.length === 0) throw new Error("twin: no deposit row of that sign");
-    const cells = row.children("td");
-    setText(cells.eq(0), deposit.name);
-    put(cells.filter(".number"), "{{yen}}", yen(deposit.balance));
-    setText(cells.filter(".nowrap"), accountName(scenario, deposit.accountId));
-    body.append(row);
+  const holdings = scenario.holdings.filter(({ accountId }) => visible.has(accountId));
+  const holdingLines = (kind: Holding["kind"]) =>
+    holdings
+      .filter((holding) => holding.kind === kind)
+      .map((holding) => ({
+        amount: holding.value,
+        cells: holdingCells(holding, accountName(scenario, holding.accountId)),
+      }));
+  // Each table with its rows: their cells and what each adds to the 合計.
+  const tables = [
+    {
+      ...DEPOSITS,
+      lines: scenario.deposits
+        .filter(({ accountId }) => visible.has(accountId))
+        .map((deposit) => ({
+          amount: deposit.balance,
+          cells: [
+            { text: deposit.name },
+            { yen: deposit.balance },
+            { text: accountName(scenario, deposit.accountId) },
+          ],
+        })),
+    },
+    { ...HOLDINGS.株式, lines: holdingLines("株式") },
+    { ...HOLDINGS.投資信託, lines: holdingLines("投資信託") },
+  ];
+
+  for (const { kind, heading, headers, lines } of tables) {
+    if (lines.length === 0) continue;
+    const copy = section.clone();
+    setText(copy.children("h1.heading-normal"), heading);
+    const total = lines.reduce((sum, { amount }) => sum + amount, 0);
+    put(copy.find("h1.heading-small"), "{{yen}}", yen(total));
+    const asset = copy.find(ASSET_TABLE);
+    setAttribute(asset, "class", ASSET_TABLE_CLASS, `table-${kind}`);
+    const headerRow = asset.find("thead tr").first().empty();
+    for (const label of headers) headerRow.append(setTextOf(sortable.first().clone(), label));
+    for (const label of BUTTONS) headerRow.append(setTextOf(plain.first().clone(), label));
+    const body = asset.children("tbody").empty();
+    for (const { cells } of lines) {
+      const row = signed(false).first().clone().empty();
+      for (const cell of cells) row.append(cellOf(cell));
+      BUTTONS.forEach(() => row.append(signed(false).children("td.button").first().clone()));
+      body.append(row);
+    }
+    section.before(copy);
   }
+  section.remove();
   return finish($, scenario.today, PAGE_SCRIPT);
+}
+
+function setTextOf(selection: Selection, value: string): Selection {
+  setText(selection, value);
+  return selection;
 }
 
 // /bs/history: a column per category and a row per date.

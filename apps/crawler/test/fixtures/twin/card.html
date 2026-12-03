@@ -1,10 +1,9 @@
 <!DOCTYPE html><html class="accounts_controller show_action" lang="ja"><head><script type="{{attr}}" async="" src="{{url}}" nonce=""></script><script async="" src="{{url}}"></script><script nonce=""></script><meta charset="utf-8"><meta content="{{attr}}" name="viewport"><meta content="{{attr}}" http-equiv="{{attr}}">
 <title>{{text}}</title>
-<meta content="{{attr}}" name="apple-itunes-app">
+<meta content="{{attr}}" name="{{attr}}">
 <link href="https://moneyforward.com/accounts/show/{{id}}?ignore_query={{id}}" rel="{{attr}}">
 <link href="{{url}}" rel="{{attr}}" type="{{attr}}">
-<link rel="{{attr}}" href="{{url}}" media="{{attr}}"><script src="{{url}}" nonce=""></script><meta name="csrf-param" content="{{attr}}">
-<meta name="csrf-token" content="{{attr}}"></head><body id="{{id}}"><div id="{{id}}"><div id="{{id}}"><div class="pfm-header" id="{{id}}"><header class="header-inner-container"><div class="upper-contents"><h1 class="logo"><a href="/"><img alt="{{attr}}" class="logo-image" src="{{url}}" width="{{attr}}" height="{{attr}}"></a></h1><nav class="right-nav"><ul class="menu-items nav-horizontal"><li class="menu-item nav-item"><div id="{{id}}">
+<link rel="{{attr}}" href="{{url}}" media="{{attr}}"><script src="{{url}}" nonce=""></script></head><body id="{{id}}"><div id="{{id}}"><div id="{{id}}"><div class="pfm-header" id="{{id}}"><header class="header-inner-container"><div class="upper-contents"><h1 class="logo"><a href="/"><img alt="{{attr}}" class="logo-image" src="{{url}}" width="{{attr}}" height="{{attr}}"></a></h1><nav class="right-nav"><ul class="menu-items nav-horizontal"><li class="menu-item nav-item"><div id="{{id}}">
 <form id="{{id}}" class="mf-floating-sub-account-box" action="/{{id}}/{{id}}" accept-charset="{{attr}}" method="{{attr}}"><input type="hidden" name="authenticity_token" value="{{attr}}"><select name="group_id_hash" id="{{id}}"><option value="{{attr}}">{{text}}</option>
 <option selected="{{attr}}" value="{{attr}}">{{text}}</option>
 </select>
@@ -175,9 +174,7 @@
 </label>
 <label for="{{attr}}">
 {{text}}
-<input name="user_asset_act[recurring_limit_off_flag]" type="hidden" value="{{attr}}"><input type="checkbox" value="{{attr}}" checked="{{attr}}" name="user_asset_act[recurring_limit_off_flag]" id="{{id}}">
-{{text}}
-</label>
+<input name="user_asset_act[recurring_limit_off_flag]" type="hidden" value="{{attr}}"><input type="checkbox" value="{{attr}}" checked="{{attr}}" name="user_asset_act[recurring_limit_off_flag]" id="{{id}}"></label>
 <label>
 <input disabled="{{attr}}" style="{{attr}}" type="text" name="user_asset_act[recurring_limit]" id="{{id}}">
 </label>
@@ -192,15 +189,8 @@
 <div class="control-group">
 <div class="left-column" id="{{id}}">
 {{text}}
-<br>
-{{text}}
-</div>
-<div class="left-column" id="{{id}}">
-{{text}}金額
-<br>
-{{text}}
-</div>
-<div class="left-column" id="{{id}}">振替金額</div>
+<br></div>
+<div class="left-column" id="{{id}}">{{text}}</div>
 <div class="right-column">
 <div class="input-prepend input-append">
 <span class="add-on plus-minus"></span>
@@ -253,9 +243,7 @@
 <div class="control-group confirmation">
 <div class="confirmation-in">
 {{text}}
-<br>
-{{text}}
-</div>
+<br></div>
 </div>
 </div>
 </form><div id="{{id}}" style="{{attr}}"></div></div>
@@ -264,17 +252,7 @@
 </div>
 <p class="explain">
 {{text}}
-<br>
-{{text}}
-
-{{text}}
-
-{{text}}
-<a href="/cf/summary">{{text}}</a>
-{{text}}
-<a href="/cf/monthly">{{text}}</a>
-{{text}}
-</p>
+<br><a href="/cf/summary">{{text}}</a><a href="/cf/monthly">{{text}}</a></p>
 <div class="date_range account-in-out-header">
 <button class="btn fc-button fc-button-prev spec-fc-button-click-attached">
 &nbsp;{{text}}&nbsp;
@@ -320,13 +298,11 @@
 <tr>
 <th class="calc" style="{{attr}}" title="" data-original-title="{{attr}}">
 {{text}}
-<br>
-{{text}}
-<i class="icon-question-sign"></i>
+<br><i class="icon-question-sign"></i>
 </th>
 <th class="date table-sortable:string table-sortable table-sorted-desc" style="{{attr}}" title="{{attr}}">日付</th>
 <th class="note table-sortable:string table-sortable" style="{{attr}}" title="{{attr}}">内容</th>
-<th class="amnt table-sortable:numeric table-sortable" style="{{attr}}" title="{{attr}}">金額（円）</th>
+<th class="amnt table-sortable:numeric table-sortable" style="{{attr}}" title="{{attr}}">{{text}}</th>
 <th class="serv table-sortable:string table-sortable" style="{{attr}}" title="{{attr}}">保有金融機関</th>
 <th class="lctg table-filterable" title="" data-original-title="{{attr}}">
 大項目
@@ -440,12 +416,10 @@
 </p>
 <p>
 {{text}}
-<a href="/{{id}}/{{id}}">{{text}}</a>
-{{text}}
-</p>
+<a href="/{{id}}/{{id}}">{{text}}</a></p>
 </div>
 </div>
-<script nonce=""></script><div class="datepicker dropdown-menu"><div class="datepicker-days" style="{{attr}}"><table class=" table-condensed" id="{{id}}"><thead><tr><th class="prev">{{text}}</th><th colspan="5" class="switch">{{int}}月 {{int}}</th><th class="next">{{text}}</th></tr><tr><th class="dow">日</th><th class="dow">月</th><th class="dow">火</th><th class="dow">水</th><th class="dow">木</th><th class="dow">金</th><th class="dow">土</th></tr></thead><tbody><tr><td class="day  old">{{int}}</td><td class="day  old">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day  active">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td></tr><tr><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td></tr><tr><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day ">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td></tr><tr><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td><td class="day  new">{{int}}</td></tr></tbody></table></div><div class="datepicker-months" style="{{attr}}"><table class="table-condensed" id="{{id}}"><thead><tr><th class="prev">{{text}}</th><th colspan="5" class="switch">{{int}}</th><th class="next">{{text}}</th></tr></thead><tbody><tr><td colspan="7"><span class="month">{{int}}月</span><span class="month active">{{int}}月</span></td></tr></tbody></table></div><div class="datepicker-years" style="{{attr}}"><table class="table-condensed" id="{{id}}"><thead><tr><th class="prev">{{text}}</th><th colspan="5" class="switch">{{date:y-m}}{{int}}</th><th class="next">{{text}}</th></tr></thead><tbody><tr><td colspan="7"><span class="year old">{{int}}</span><span class="year">{{int}}</span><span class="year active">{{int}}</span></td></tr></tbody></table></div></div><div style="{{attr}}">
+<script nonce=""></script><div style="{{attr}}">
 <script type="{{attr}}"></script>
 <script type="{{attr}}" src="{{url}}"></script></div>
 </body></html>

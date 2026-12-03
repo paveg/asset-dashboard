@@ -205,3 +205,66 @@ describe("skeleton keeps no data", () => {
     }
   });
 });
+
+const body = (html: string) => /<body>([\s\S]*)<\/body>/.exec(skeleton(html))?.[1] ?? "";
+
+describe("skeleton keeps no data made of labels or markup", () => {
+  // Each is a label, a run of labels or labels around a value, which a name,
+  // a memo or a shop can be.
+  it.each([
+    "水木",
+    "金土日",
+    "金本",
+    "日本円",
+    "金",
+    "キャンセル 12/25 メモ",
+    "食費、日用品、交通費",
+  ])("%s, as a whole text, becomes {{text}}", (data) => {
+    expect(body(`<p>${data}</p>`)).toBe("<p>{{text}}</p>");
+  });
+
+  it("keeps a label, a label MoneyForward prints around a value, and values alone", () => {
+    expect(body("<p>未設定</p><p>合計：-1,234円</p><p>2026/11/30</p><p>-1,234円</p>")).toBe(
+      "<p>未設定</p><p>合計：-{{yen}}円</p><p>{{date:y/m/d}}</p><p>-{{yen}}円</p>",
+    );
+  });
+
+  it.each(["a1b2c3d4e5f6g7h8", "account-ab12cd34ef56", "x9k2m4n8p1q3", "row-55667788"])(
+    "drops the class hash %s",
+    (hash) => {
+      expect(body(`<div class="account ${hash} fc-day12">x</div>`)).toBe(
+        '<div class="account {{id}} fc-day12">{{text}}</div>',
+      );
+    },
+  );
+
+  it.each(["AbCdEf_xyz", "taro.yamada@example.com", "user[Taro]"])("drops the name %s", (name) => {
+    expect(body(`<input name="${name}"><input name="user_asset_det[value]">`)).toBe(
+      '<input name="{{attr}}"><input name="user_asset_det[value]">',
+    );
+  });
+
+  it("drops a span that counts rows or columns of data", () => {
+    expect(body('<table><tr><td rowspan="17">x</td><td colspan="12">x</td></tr></table>')).toBe(
+      '<table><tbody><tr><td rowspan="{{attr}}">{{text}}</td><td colspan="{{attr}}">{{text}}</td></tr></tbody></table>',
+    );
+  });
+
+  it("drops attribute names and elements it does not know", () => {
+    expect(body('<p data-yamada-taro="1" title="x">x</p><yamada-taro>x</yamada-taro>')).toBe(
+      '<p title="{{attr}}">{{text}}</p>',
+    );
+  });
+
+  it.each([
+    "card-detail.html",
+    "cash-flow-2026-11.html",
+    "history.html",
+    "home.html",
+    "liability.html",
+    "portfolio.html",
+  ])("%s comes out the same when put through twice", (name) => {
+    const once = skeleton(fixture(name));
+    expect(skeleton(once)).toBe(once);
+  });
+});
