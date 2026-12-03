@@ -1,4 +1,5 @@
 import { useElementSize } from "@mantine/hooks";
+import { useId } from "react";
 import {
   LABEL,
   labelFits,
@@ -11,7 +12,8 @@ import { formatPercent, formatYen } from "../money.ts";
 import { Tip } from "../ui.tsx";
 
 const HEIGHT = 280;
-const COLUMN_GAP = 4;
+const COLUMN_GAP = 24;
+const CORNER = 8;
 // A line between blocks, drawn over their shared edge so it takes no height
 // from either.
 const SEPARATOR = 1;
@@ -33,7 +35,7 @@ export function BalanceChart({ columns }: { columns: Columns }) {
     .join("。");
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-1 text-[13px] text-muted">
+      <div className="grid grid-cols-2 gap-6 text-[13px] text-muted">
         {sides.map(({ title }) => (
           <span key={title}>{title}</span>
         ))}
@@ -43,7 +45,7 @@ export function BalanceChart({ columns }: { columns: Columns }) {
           viewBox={`0 0 ${width} ${HEIGHT}`}
           role="img"
           aria-label={`バランスシート。${summary}`}
-          className="block w-full overflow-hidden rounded-lg"
+          className="block w-full"
           style={{ height: HEIGHT }}
         >
           {width > 0 &&
@@ -57,7 +59,7 @@ export function BalanceChart({ columns }: { columns: Columns }) {
             ))}
         </svg>
       </div>
-      <div className="grid grid-cols-2 gap-1">
+      <div className="grid grid-cols-2 gap-6">
         {sides.map(({ title, blocks }) => (
           <ul key={title} className="m-0 flex list-none flex-col gap-1 p-0 text-xs text-muted">
             {blocks.map((block) => (
@@ -82,8 +84,12 @@ export function BalanceChart({ columns }: { columns: Columns }) {
 }
 
 function Column({ placed, x, width }: { placed: Placed[]; x: number; width: number }) {
+  const clip = useId();
   return (
-    <g>
+    <g clipPath={`url(#${clip})`}>
+      <clipPath id={clip}>
+        <rect x={x} width={width} height={HEIGHT} rx={CORNER} />
+      </clipPath>
       {placed.map(({ block, y, height }) => (
         <BlockMark key={block.label} block={block} x={x} y={y} width={width} height={height} />
       ))}
