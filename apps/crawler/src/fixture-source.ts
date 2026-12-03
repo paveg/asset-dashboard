@@ -280,6 +280,18 @@ export const fixtureSource: Source = {
       holdingSnapshots: holdingSnapshots.map(({ kind: _kind, ...snapshot }) => snapshot),
       cardWithdrawals,
       assetHistory: [...assetHistory.values()],
+      liabilities: {
+        date: FETCHED_AT.slice(0, 10),
+        items: [
+          {
+            category: "クレジットカード利用残高",
+            name: "ご利用残高",
+            institution: "サンプルカード",
+            amount: 86_400,
+          },
+          { category: "その他", name: "ローン", institution: "サンプル銀行", amount: 1_850_000 },
+        ],
+      },
     });
   },
 };

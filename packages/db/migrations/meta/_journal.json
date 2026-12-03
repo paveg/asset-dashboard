@@ -43,6 +43,13 @@
       "when": 1796286323152,
       "tag": "0005_asset_history",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796294335759,
+      "tag": "0006_liability_snapshots",
+      "breakpoints": true
     }
   ]
 }

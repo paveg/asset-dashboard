@@ -5,6 +5,7 @@ const TABLES = [
   "recurring_flows",
   "card_settlement_accounts",
   "asset_history",
+  "liability_snapshots",
   "card_withdrawals",
   "holding_snapshots",
   "holdings",

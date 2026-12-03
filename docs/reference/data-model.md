@@ -8,10 +8,10 @@ D1 のテーブルと、それぞれに書き込むコードの一覧です。
 どのテーブルも、書き込む経路は 1 つだけです。
 理由は[設計の背景](../explanation/design.md)に書いています。
 
-| テーブル                                                                                                            | 書き込む経路                                                              |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals`, `asset_history` | `POST /api/ingest` (`packages/db/src/repositories/save-scrape-result.ts`) |
-| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors`                                     | 設定ルート (`packages/db/src/repositories/forecast-config.ts`)            |
+| テーブル                                                                                                                                   | 書き込む経路                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals`, `asset_history`, `liability_snapshots` | `POST /api/ingest` (`packages/db/src/repositories/save-scrape-result.ts`) |
+| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors`                                                            | 設定ルート (`packages/db/src/repositories/forecast-config.ts`)            |
 
 読み取りルートは `packages/db/src/queries/` の関数を使います。
 
@@ -51,6 +51,15 @@ D1 のテーブルと、それぞれに書き込むコードの一覧です。
 - `asset_snapshots` は crawler が取った日の口座ごとの残高なので、crawler を動かし始めた日より前はありません。`asset_history` は MoneyForward が持っている分だけさかのぼれます。
 - 取り込みでは、結果にある日付の行をいったん消してから入れ直します。その日付で結果にない分類は消え、結果にない日付の行はそのまま残ります。
 - 直近の日付は日ごと、それより前は月末だけです。前月の日ごとの行は、次の月になってもそのまま残ります。
+
+## `liability_snapshots`
+
+- MoneyForward の負債の一覧に載っている、カードの利用残高やローンの残高です。1 日 1 行で、主キーは `date` です。`items` に、その日の一覧の全行 (種類、名称、金融機関、残高) をページの順に JSON で入れます。
+- MoneyForward には負債の推移がなく、見られるのはその時点の残高だけです。そこで crawler を動かした日 (JST) ごとに一覧をまるごと保存します。履歴は crawler を動かし始めた日から積み上がります。
+- 一覧が空なら `items` が空の行を保存します。負債がなくなった日として残すためで、行を作らないと前の日の負債が残って見えます。
+- 種類、名称、金融機関がすべて同じ負債も、別の行としてそのまま入れます。同じ発行元の 2 枚のカードが、どちらも「ご利用残高」と表示されることがあるためです。
+- 取り込みでは、結果にある日付の行を一覧ごと置き換えます。その日のうちに返済して一覧から消えた負債は、その日の行からも消えます。結果に一覧がなければ (`liabilities` が `null`)、何も変えません。
+- カードの利用残高はその時点の残高です。現金の残高予測は引き落としの見込みで支払いを数えるので、この表は読みません。
 
 ## `balance_floors`
 

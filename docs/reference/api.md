@@ -31,6 +31,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 | `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
 | `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
 | `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`)。MoneyForward の資産推移 (`asset_history`) から作ります。                                         |
+| `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                        |
 | `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
 
 `GET /api/cash-forecast` の期間は次のとおりです。
@@ -50,6 +51,13 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 - 資産推移に載っている月を、古い順にすべて返します。`months` (1 から 1200 の整数) を付けると、直近 `months` か月分だけです。
 - 各月の値は、その月で最も新しい日付 (`date`) の分類をすべて足した額です。今月なら最後に取得した日、過去の月なら月末です。
+
+`GET /api/balance-sheet` は次のとおりです。
+
+- `assets` は資産推移 (`asset_history`) の最も新しい日付の、分類ごとの額です。
+- `liabilities` は負債 (`liability_snapshots`) の最も新しい日付の一覧を、種類 (`category`) ごとにまとめたものです。各行は名称 (`name`)、金融機関 (`institution`)、残高 (`amount`) です。その日の一覧が空なら、`date` はその日で `total` は 0 です。
+- 資産と負債は取得のしかたが違うので、それぞれに自分の `date` があります。データがない側は `date` が `null`、`total` が 0 です。
+- `netWorth` は資産の合計から負債の合計を引いた額です。
 
 ### 設定の書き込み
 
@@ -101,7 +109,8 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
 取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` にします。省くと 400 です。省いた取引を `null` として上書きすると、保存済みの相手の口座が消え、推定した引き落とし口座も消えるためです。
-成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落とし、資産推移の件数を返します。
+`liabilities` はその日の負債の一覧 (`date` と `items`) で、一覧が空でも送ります。一覧を送らないリクエストでは `null` にし、保存済みの一覧はそのまま残ります。
+成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落とし、資産推移、負債の件数を返します。負債の件数は一覧の行数で、`null` のときは 0 です。
 保存の決まりは[データモデル](data-model.md)にあります。
 
 ## エラー

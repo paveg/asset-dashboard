@@ -10,6 +10,7 @@ import {
   cardWithdrawals,
   holdings,
   holdingSnapshots,
+  liabilitySnapshots,
   transactions,
 } from "../schema.ts";
 import type { ScrapeResult } from "../types.ts";
@@ -21,7 +22,8 @@ const D1_MAX_BOUND_PARAMETERS = 100;
 // its statement, so a statement whose date moves keeps one row. For each card
 // in accounts, a stored statement dated on or after fetchedAt's date in JST
 // that the result leaves out is deleted. Each asset history date the result
-// lists replaces that date's stored categories whole.
+// lists replaces that date's stored categories whole. A liability list
+// replaces the stored list of its date, even when it is empty.
 export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
   const transactionRows = result.transactions.map(
     ({ accountExternalId, counterpartAccountExternalId, ...row }) => ({
@@ -156,6 +158,17 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
     ...chunkByBoundParameters(result.assetHistory).map((rows) =>
       db.insert(assetHistory).values(rows),
     ),
+    ...(result.liabilities === null
+      ? []
+      : [
+          db
+            .insert(liabilitySnapshots)
+            .values(result.liabilities)
+            .onConflictDoUpdate({
+              target: liabilitySnapshots.date,
+              set: { items: excluded(liabilitySnapshots.items) },
+            }),
+        ]),
   ];
 
   const [first, ...rest] = statements;

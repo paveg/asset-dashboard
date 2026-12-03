@@ -10,6 +10,7 @@ import {
   parseAssetHistory,
   parseCardWithdrawals,
   parseCashFlowPage,
+  parseLiabilities,
   parsePortfolio,
   type HoldingRow,
 } from "./parse.ts";
@@ -21,6 +22,7 @@ export type RawPages = {
   home: string;
   portfolio: string;
   history: string;
+  liability: string;
   cashFlowMonths: string[];
   cardDetails: { mfId: string; html: string }[];
 };
@@ -227,6 +229,7 @@ export function buildScrapeResult(
     })),
     cardWithdrawals,
     assetHistory: [...assetHistory.values()].flat(),
+    liabilities: { date: today, items: parseLiabilities(pages.liability) },
   });
   return { result, skipped };
 }

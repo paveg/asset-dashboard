@@ -43,6 +43,11 @@ type CardWithdrawalInput = {
 
 type AssetHistoryInput = { date: string; category: string; amount: number };
 
+type LiabilitiesInput = {
+  date: string;
+  items: { category: string; name: string; institution: string; amount: number }[];
+} | null;
+
 export const ACCOUNTS = [
   { externalId: "bank", name: "Main", institution: "Test Bank", type: "bank" },
   { externalId: "savings", name: "Savings", institution: "Other Bank", type: "bank" },
@@ -60,6 +65,7 @@ export function scrapeResult({
   holdingSnapshots = [],
   cardWithdrawals = [],
   assetHistory = [],
+  liabilities = null,
 }: {
   fetchedAt?: string;
   accounts?: readonly (typeof ACCOUNTS)[number][];
@@ -69,6 +75,7 @@ export function scrapeResult({
   holdingSnapshots?: HoldingSnapshotInput[];
   cardWithdrawals?: CardWithdrawalInput[];
   assetHistory?: AssetHistoryInput[];
+  liabilities?: LiabilitiesInput;
 }): ScrapeResult {
   return v.parse(scrapeResultSchema, {
     fetchedAt,
@@ -95,5 +102,6 @@ export function scrapeResult({
       ...withdrawal,
     })),
     assetHistory,
+    liabilities,
   });
 }

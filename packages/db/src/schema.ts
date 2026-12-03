@@ -11,6 +11,7 @@ import {
 import {
   ACCOUNT_TYPES,
   type IsoDate,
+  type LiabilityItem,
   type WithdrawalMonthOffset,
   type YearMonth,
   type Yen,
@@ -108,6 +109,15 @@ export const assetHistory = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.date, table.category] })],
 );
+
+// The liability list MoneyForward showed on a date (card balances, loans),
+// whole, in page order. The page shows only the present, so the crawler stores
+// one list per run date and the history starts with the first run. A list with
+// no items says nothing was owed that day.
+export const liabilitySnapshots = sqliteTable("liability_snapshots", {
+  date: text("date").$type<IsoDate>().primaryKey(),
+  items: text("items", { mode: "json" }).$type<LiabilityItem[]>().notNull(),
+});
 
 // User config tables. The config routes are their only writer.
 

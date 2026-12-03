@@ -68,6 +68,14 @@ export type AssetHistoryRow = {
   categories: { category: string; amount: number }[];
 };
 
+// One row of /bs/liability's detail table.
+export type LiabilityRow = {
+  category: string;
+  name: string;
+  institution: string;
+  amount: number;
+};
+
 const ACCOUNT_PATH = /\/accounts\/(?:show(?:_manual)?|edit)\/([^/?#]+)/;
 
 // The top page's sidebar lists every registered account under a heading for
@@ -330,6 +338,74 @@ export function parseAssetHistory(html: string): AssetHistoryRow[] {
       }
       return { date, categories };
     });
+}
+
+const LIABILITY_COLUMNS = {
+  category: "種類",
+  name: "名称・説明",
+  amount: "残高",
+  institution: "保有金融機関",
+} as const;
+
+// /bs/liability shows only the present. Its first table.table-bordered sums
+// the liabilities by kind (label, amount, share); the one table-det under it
+// lists each one. The detail rows must add up to the summary.
+export function parseLiabilities(html: string): LiabilityRow[] {
+  const $ = load(html);
+  const summary = $("table.table-bordered").not(".table-det").first();
+  const details = $("table.table-det");
+  if (summary.length === 0) throw new PageShapeError("liability summary table not found");
+  if (details.length !== 1) {
+    throw new PageShapeError(`expected one liability detail table, found ${details.length}`);
+  }
+  const detail = details.first();
+
+  const summaryTotal = summary
+    .find("tr")
+    .toArray()
+    .filter((row) => $(row).children("td").length > 0)
+    .reduce((total, row, index) => {
+      const amount = parseYen(text($(row).children("th, td").eq(1).text()));
+      if (amount === null) throw new PageShapeError(`liability summary row ${index + 1}: amount`);
+      return total + amount;
+    }, 0);
+
+  const [header, ...rows] = detail.find("tr").toArray();
+  const headers = $(header)
+    .children("th, td")
+    .toArray()
+    .map((cell) => text($(cell).text()));
+  const columns = {
+    category: headers.indexOf(LIABILITY_COLUMNS.category),
+    name: headers.indexOf(LIABILITY_COLUMNS.name),
+    amount: headers.indexOf(LIABILITY_COLUMNS.amount),
+    institution: headers.indexOf(LIABILITY_COLUMNS.institution),
+  };
+  if (Object.values(columns).some((column) => column < 0)) {
+    throw new PageShapeError("liability detail: headers not recognized");
+  }
+
+  const liabilities = rows.map((row, index): LiabilityRow => {
+    const where = `liability row ${index + 1}`;
+    const cells = $(row).children("th, td");
+    const cell = (column: number) => text(cells.eq(column).text());
+    const amount = parseYen(cell(columns.amount));
+    if (amount === null) throw new PageShapeError(`${where}: amount not readable`);
+    const liability = {
+      category: cell(columns.category),
+      name: cell(columns.name),
+      institution: cell(columns.institution),
+      amount,
+    };
+    if (!liability.category || !liability.name || !liability.institution) {
+      throw new PageShapeError(`${where}: a label is empty`);
+    }
+    return liability;
+  });
+  if (liabilities.reduce((total, { amount }) => total + amount, 0) !== summaryTotal) {
+    throw new PageShapeError("liability details do not add up to the summary");
+  }
+  return liabilities;
 }
 
 // "2026-12-03" is that day; "2013-11月末" is the last day of 2013-11.

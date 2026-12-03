@@ -49,6 +49,23 @@ const wellFormed = {
     { date: "2026-12-01", category: "預金・現金", amount: 500_000 },
     { date: "2026-12-01", category: "投資信託", amount: 0 },
   ],
+  liabilities: {
+    date: "2026-12-03",
+    items: [
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "Card A",
+        amount: 0,
+      },
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "Card B",
+        amount: 12_000,
+      },
+    ],
+  },
 };
 
 function withTransaction(override: Partial<typeof transaction>) {
@@ -78,6 +95,21 @@ describe("scrapeResultSchema", () => {
 
   it("accepts a well-formed result", () => {
     expect(v.safeParse(scrapeResultSchema, wellFormed).success).toBe(true);
+  });
+
+  // Two cards from one issuer can both read ご利用残高 with the same
+  // institution, and the page is still valid.
+  it("accepts two liabilities that share every label", () => {
+    const [card] = wellFormed.liabilities.items;
+    const liabilities = { date: "2026-12-03", items: [card, { ...card, amount: 1 }] };
+    expect(v.safeParse(scrapeResultSchema, { ...wellFormed, liabilities }).success).toBe(true);
+  });
+
+  it.each([
+    ["an empty liability list", { date: "2026-12-03", items: [] }],
+    ["no liability list", null],
+  ])("accepts %s", (_, liabilities) => {
+    expect(v.safeParse(scrapeResultSchema, { ...wellFormed, liabilities }).success).toBe(true);
   });
 
   it.each([
@@ -114,6 +146,17 @@ describe("scrapeResultSchema", () => {
       "an asset history date that does not exist",
       { ...wellFormed, assetHistory: [{ date: "2013-11-31", category: "預金・現金", amount: 1 }] },
     ],
+    [
+      "a liability without an institution",
+      {
+        ...wellFormed,
+        liabilities: {
+          ...wellFormed.liabilities,
+          items: [{ ...wellFormed.liabilities.items[0], institution: "" }],
+        },
+      },
+    ],
+    ["a liability list without a date", { ...wellFormed, liabilities: { items: [] } }],
     ["a fetchedAt offset without minutes", { ...wellFormed, fetchedAt: "2026-12-01T00:00:00+09" }],
     [
       "a fetchedAt on a date that does not exist",

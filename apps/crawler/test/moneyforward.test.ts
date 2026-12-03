@@ -6,6 +6,7 @@ import {
   parseAssetHistory,
   parseCardWithdrawals,
   parseCashFlowPage,
+  parseLiabilities,
   parseYen,
 } from "../src/moneyforward/parse.ts";
 
@@ -16,6 +17,7 @@ const pages: RawPages = {
   home: fixture("home.html"),
   portfolio: fixture("portfolio.html"),
   history: fixture("history.html"),
+  liability: fixture("liability.html"),
   cashFlowMonths: [
     fixture("cash-flow-2026-11.html"),
     fixture("cash-flow-2026-01-custom-start.html"),
@@ -246,6 +248,64 @@ describe("buildScrapeResult", () => {
     expect(early.skipped.historyDatesAfterToday).toBe(1);
   });
 
+  it("lists every liability under the JST date of the scrape", () => {
+    expect(result.liabilities).toEqual({
+      date: "2026-12-02",
+      items: [
+        {
+          category: "クレジットカード利用残高",
+          name: "ご利用残高",
+          institution: "サンプルカード",
+          amount: 0,
+        },
+        {
+          category: "クレジットカード利用残高",
+          name: "現在のご利用額",
+          institution: "テストカード",
+          amount: 48_120,
+        },
+        {
+          category: "クレジットカード利用残高",
+          name: "ご利用残高",
+          institution: "テストカード ゴールド",
+          amount: 14_220,
+        },
+        { category: "その他", name: "ローン", institution: "サンプル銀行", amount: 2_024_000 },
+      ],
+    });
+  });
+
+  it("keeps an empty liability list, so the run says nothing is owed", () => {
+    const empty = liabilityPage("", "");
+    expect(
+      buildScrapeResult({ ...pages, liability: empty }, FETCHED_AT).result.liabilities,
+    ).toEqual({ date: "2026-12-02", items: [] });
+  });
+
+  it("keeps two liabilities that share every label", () => {
+    const twin = cardRow("500円");
+    const page = liabilityPage(
+      twin + twin,
+      "<tr><th>クレジットカード利用残高</th><td>1,000円</td><td>100%</td></tr>",
+    );
+    expect(
+      buildScrapeResult({ ...pages, liability: page }, FETCHED_AT).result.liabilities?.items,
+    ).toEqual([
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "A Card",
+        amount: 500,
+      },
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "A Card",
+        amount: 500,
+      },
+    ]);
+  });
+
   it("reads the card's next withdrawal and bills it to the month before", () => {
     expect(result.cardWithdrawals).toEqual([
       {
@@ -398,5 +458,59 @@ describe("parseAssetHistory", () => {
     ],
   ])("throws PageShapeError on %s", (_, html) => {
     expect(() => parseAssetHistory(html)).toThrow(PageShapeError);
+  });
+});
+
+function liabilityPage(
+  rows: string,
+  summary = "<tr><th>クレジットカード利用残高</th><td>1,000円</td><td>100%</td></tr>",
+  headers = ["種類", "名称・説明", "残高", "保有金融機関", "変更", "削除"],
+) {
+  return `<table class="table table-bordered"><tbody>${summary}</tbody></table>
+    <table class="table table-bordered table-det"><thead><tr>${headers
+      .map((header) => `<th>${header}</th>`)
+      .join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+const cardRow = (amount: string) =>
+  `<tr><td>クレジットカード利用残高</td><td>ご利用残高</td><td>${amount}</td><td>A Card</td><td></td><td></td></tr>`;
+
+describe("parseLiabilities", () => {
+  it("finds the columns by their header, not their position", () => {
+    expect(
+      parseLiabilities(
+        liabilityPage(
+          "<tr><td>B Card</td><td>1,000円</td><td>現在のご利用額</td><td>クレジットカード利用残高</td></tr>",
+          undefined,
+          ["保有金融機関", "残高", "名称・説明", "種類"],
+        ),
+      ),
+    ).toEqual([
+      {
+        category: "クレジットカード利用残高",
+        name: "現在のご利用額",
+        institution: "B Card",
+        amount: 1_000,
+      },
+    ]);
+  });
+
+  it.each([
+    ["no detail table", '<table class="table table-bordered"></table>'],
+    [
+      "a second detail table",
+      liabilityPage(cardRow("1,000円")) +
+        liabilityPage(cardRow("0円")).replace(/^<table[\s\S]*?<\/table>/, ""),
+    ],
+    ["a header without 残高", liabilityPage(cardRow("1,000円"), undefined, ["種類", "名称・説明"])],
+    ["an unreadable amount", liabilityPage(cardRow("-"))],
+    ["an empty institution", liabilityPage(cardRow("1,000円").replace("A Card", ""))],
+    ["details that miss the summary", liabilityPage(cardRow("900円"))],
+    [
+      "an unreadable summary amount",
+      liabilityPage(cardRow("1,000円"), "<tr><th>その他の負債</th><td>-</td><td></td></tr>"),
+    ],
+  ])("throws PageShapeError on %s", (_, html) => {
+    expect(() => parseLiabilities(html)).toThrow(PageShapeError);
   });
 });

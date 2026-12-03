@@ -79,6 +79,7 @@ const scrapeResult = {
   holdingSnapshots: [],
   cardWithdrawals: [],
   assetHistory: [],
+  liabilities: null,
 };
 
 describe("reads", () => {
@@ -121,6 +122,7 @@ describe("ingest", () => {
       holdingSnapshots: 0,
       cardWithdrawals: 0,
       assetHistory: 0,
+      liabilities: 0,
     });
 
     const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
@@ -294,6 +296,18 @@ const householdScrape = {
     { date: "2026-11-30", category: "預金・現金", amount: 1_120_000 },
     { date: "2026-11-30", category: "投資信託", amount: 1_000_000 },
   ],
+  liabilities: {
+    date: "2026-12-01",
+    items: [
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "Main Card",
+        amount: 52_000,
+      },
+      { category: "その他", name: "ローン", institution: "Bank A", amount: 1_500_000 },
+    ],
+  },
 };
 
 describe("cash forecast", () => {
@@ -861,6 +875,38 @@ describe("investments and history", () => {
     expect(await (await asUser("/api/net-worth-history?months=1")).json()).toEqual([
       { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
     ]);
+  });
+
+  it("nets the latest assets against the latest liabilities", async () => {
+    await ingest(householdScrape);
+
+    expect(await (await asUser("/api/balance-sheet")).json()).toEqual({
+      assets: {
+        date: "2026-11-30",
+        total: 2_120_000,
+        byCategory: [
+          { category: "預金・現金", amount: 1_120_000 },
+          { category: "投資信託", amount: 1_000_000 },
+        ],
+      },
+      liabilities: {
+        date: "2026-12-01",
+        total: 1_552_000,
+        byCategory: [
+          {
+            category: "その他",
+            total: 1_500_000,
+            items: [{ name: "ローン", institution: "Bank A", amount: 1_500_000 }],
+          },
+          {
+            category: "クレジットカード利用残高",
+            total: 52_000,
+            items: [{ name: "ご利用残高", institution: "Main Card", amount: 52_000 }],
+          },
+        ],
+      },
+      netWorth: 568_000,
+    });
   });
 
   it.each(["0", "121", "abc", "1.5"])("rejects investment months=%s with 400", async (months) => {
