@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { resetDatabase } from "@asset-dashboard/db/test/reset-database";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp, type Bindings } from "./app.ts";
 
 const issuer = "https://team.cloudflareaccess.com";
@@ -180,8 +180,28 @@ describe("ingest", () => {
       cardWithdrawals: 0,
       assetHistory: 0,
       liabilities: 0,
+      deletionSkipped: [],
     });
 
+    const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
+    expect(await summary.json()).toMatchObject({ income: 300_000 });
+  });
+
+  it("reports and logs a month whose page lists none of its stored rows, and keeps them", async () => {
+    const november = { start: "2026-11-01", end: "2026-11-30" };
+    const cashFlowCoverage = { accountExternalIds: ["bank"], periods: [november] };
+    await ingest({ ...scrapeResult, cashFlowCoverage });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await send("/api/ingest", {
+      method: "POST",
+      token: await sign(ingestClaims),
+      body: { ...scrapeResult, transactions: [], cashFlowCoverage },
+    });
+    const counts = { ...november, stored: 1, missing: 1, listed: 0 };
+    expect(await response.json()).toMatchObject({ deletionSkipped: [counts] });
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ event: "deletion-skipped", ...counts })]]);
+    warn.mockRestore();
     const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
     expect(await summary.json()).toMatchObject({ income: 300_000 });
   });
@@ -1043,6 +1063,10 @@ const copyAccounts = {
     account("suica", "モバイルSuica", "モバイルSuica", "emoney"),
     account("points", "Tポイント", "Tポイント", "point"),
     account("wallet", "財布", "財布", "wallet"),
+    // Registered under a bank's and a card's name. /cf rows naming those go
+    // to the bank and the card, so these two have none and no coverage.
+    account("bank-a-points", "普通預金", "A銀行ポイント", "point"),
+    account("card-main-prepaid", "メインカード", "Aカードプリペイド", "emoney"),
   ],
 };
 
@@ -1216,11 +1240,22 @@ const copyScrape = {
   accounts: [...copyAccounts.legacy, ...copyAccounts.added],
   transactions: [...keptRows("suica", true), ...addedRows],
   cashFlowCoverage: {
-    accountExternalIds: [...copyAccounts.legacy, ...copyAccounts.added].map(
-      (row) => row.externalId,
-    ),
+    accountExternalIds: [...copyAccounts.legacy, ...copyAccounts.added]
+      .map((row) => row.externalId)
+      .filter((externalId) => !["bank-a-points", "card-main-prepaid"].includes(externalId)),
     periods: [{ start: "2026-09-01", end: "2026-12-31" }],
   },
+};
+
+// An earlier run of the copy saw two rows MoneyForward has since deleted.
+const copyScrapeWithDeletedRows = {
+  ...copyScrape,
+  fetchedAt: "2026-12-08T00:00:00Z",
+  transactions: [
+    ...copyScrape.transactions,
+    spending("deleted-salary", "bank-a", "2026-11-24", 50_000, SALARY, "給与"),
+    spending("deleted-dinner", "card-main", "2026-11-21", -8_000, FOOD, "レストラン"),
+  ],
 };
 
 const FIGURE_ROUTES = [
@@ -1238,9 +1273,9 @@ const FIGURE_ROUTES = [
 
 // Every figure, before and after the card gets a billing rule, so the
 // derived settlement bank and the card estimates both show.
-async function figuresOf(scrape: unknown) {
+async function figuresOf(...scrapes: unknown[]) {
   await resetDatabase(env.DB);
-  await ingest(scrape);
+  for (const scrape of scrapes) await ingest(scrape);
   const read = async (route: string) => [route, await (await asUser(route)).json()] as const;
   const before = Object.fromEntries(await Promise.all(FIGURE_ROUTES.map(read)));
   const configured = await asUser("/api/card-settlements/card-main", {
@@ -1272,11 +1307,13 @@ async function transactionIds(query: string) {
 }
 
 describe("the copy of MoneyForward's 明細", () => {
-  it("leaves every figure as it was without the 計算対象外 rows and the other account types", async () => {
+  it("leaves every figure as it was without the 計算対象外 rows, the other account types and the deleted rows", async () => {
     const legacy = await figuresOf(legacyScrape);
     const copy = await figuresOf(copyScrape);
+    const copyAfterDeletion = await figuresOf(copyScrapeWithDeletedRows, copyScrape);
 
     expect(copy).toEqual(legacy);
+    expect(copyAfterDeletion).toEqual(legacy);
     // The forecast holds each kind of flow the added rows could disturb.
     expect(legacy.after["/api/cash-forecast"]).toMatchObject({
       total: {
@@ -1287,10 +1324,13 @@ describe("the copy of MoneyForward's 明細", () => {
         ),
       },
     });
-    // And the copy holds the added rows.
-    expect(await transactionIds("month=2026-11&includeExcluded=true")).toEqual(
+    // And the copy holds the added rows, but not the deleted ones.
+    const november = await transactionIds("month=2026-11&includeExcluded=true");
+    expect(november).toEqual(
       expect.arrayContaining(["ex-salary", "ex-mortgage", "ex-card", "suica-1", "points-1"]),
     );
+    expect(november).not.toContain("deleted-salary");
+    expect(november).not.toContain("deleted-dinner");
   });
 });
 

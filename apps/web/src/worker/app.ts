@@ -283,7 +283,10 @@ export function createApp(
       if (!result.success) {
         return c.json({ error: "invalid scrape result", issues: v.flatten(result.issues) }, 400);
       }
-      await saveScrapeResult(createDb(c.env.DB), result.output);
+      const { deletionSkipped } = await saveScrapeResult(createDb(c.env.DB), result.output);
+      for (const counts of deletionSkipped) {
+        console.warn(JSON.stringify({ event: "deletion-skipped", ...counts }));
+      }
       return c.json({
         accounts: result.output.accounts.length,
         transactions: result.output.transactions.length,
@@ -293,6 +296,7 @@ export function createApp(
         cardWithdrawals: result.output.cardWithdrawals.length,
         assetHistory: result.output.assetHistory.length,
         liabilities: result.output.liabilities?.items.length ?? 0,
+        deletionSkipped,
       });
     })
     .all("/api/*", (c) => c.json({ error: "not found" }, 404))

@@ -6,8 +6,8 @@ type Period = ScrapeResult["cashFlowCoverage"]["periods"][number];
 // One ingest request per calendar month that has a transaction or that a /cf
 // period read covers, newest first, so each POST stays small. Each part
 // carries the month's transactions and the read periods cut to the month, so
-// the transactions it deletes are of that month alone, and a month whose rows
-// are all gone still gets a part. Every part carries all accounts and card
+// the transactions it marks missing are of that month alone, and a month whose
+// rows are all gone still gets a part. Every part carries all accounts and card
 // withdrawals: ingest deletes a card's upcoming withdrawals that a result
 // naming the card leaves out. The newest part also carries the snapshots,
 // holdings, asset history, and liabilities, so each lands once per run.

@@ -187,10 +187,12 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 `POST /api/ingest` は crawler が送る `ScrapeResult` を保存します。
 型は `packages/db/src/types.ts` の `scrapeResultSchema` です。
 取引の `counterpartAccountExternalId` は振替の相手の口座で、結果の `accounts` にある口座を指定します。相手が分からなければ `null` にします。省くと 400 です。省いた取引を `null` として上書きすると、保存済みの相手の口座が消え、推定した引き落とし口座も消えるためです。
-取引の `excluded` は MoneyForward の計算対象外です。省くと `false` です。
-`cashFlowCoverage` は、結果が `/cf` の行をすべて載せている期間 (`periods`) と口座 (`accountExternalIds`) です。この期間とこの口座の保存済みの取引のうち、結果にないものを消します。省くと、取引は何も消しません。
+取引の `excluded` は MoneyForward の計算対象外です。省くと、保存済みの取引の値は変えず、新しい取引は `false` にします。`excluded` のない古い crawler が、計算対象外の振替を数える取引に戻さないためです。
+`cashFlowCoverage` は、結果が `/cf` の行をすべて載せている期間 (`periods`) と口座 (`accountExternalIds`) です。この期間とこの口座の保存済みの取引のうち、結果にないものを明細と集計から外します。省くと、どの取引も外しません。
+ページが途中までしか表示されなかったように見える期間は、外さずに応答の `deletionSkipped` に入れます。決まりは[データモデル](data-model.md#transactions)にあります。
 `liabilities` はその日の負債の一覧 (`date` と `items`) で、一覧が空でも送ります。一覧を送らないリクエストでは `null` にし、保存済みの一覧はそのまま残ります。
 成功すると、保存した口座、取引、スナップショット、保有銘柄、保有銘柄のスナップショット、カード引き落とし、資産推移、負債の件数を返します。負債の件数は一覧の行数で、`null` のときは 0 です。
+`deletionSkipped` は外さなかった期間ごとの `start`、`end` と件数です。`stored` は期間の表示中の取引、`missing` はそのうち結果にないもの、`listed` は結果にある期間の取引の件数です。
 保存の決まりは[データモデル](data-model.md)にあります。
 
 ## エラー

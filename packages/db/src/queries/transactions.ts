@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "../index.ts";
 import { accounts, transactions } from "../schema.ts";
 import type { TransactionFilter, TransactionKind, TransactionList, YearMonth } from "../types.ts";
-import { countedTransaction } from "./counted.ts";
+import { countedTransaction, listedTransaction } from "./counted.ts";
 
 const KIND: Record<TransactionKind, SQL | undefined> = {
   income: and(eq(transactions.isTransfer, false), sql`${transactions.amount} > 0`),
@@ -44,7 +44,7 @@ export async function listTransactions(
         filter.q === undefined
           ? undefined
           : sql`instr(lower(${transactions.description}), lower(${filter.q})) > 0`,
-        filter.includeExcluded ? undefined : countedTransaction,
+        filter.includeExcluded ? listedTransaction : countedTransaction,
       ),
     )
     .orderBy(desc(transactions.date), desc(transactions.id));

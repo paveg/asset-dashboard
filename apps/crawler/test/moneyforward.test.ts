@@ -178,15 +178,34 @@ describe("buildScrapeResult", () => {
     });
   });
 
-  it("leaves an account whose name another shares out of the coverage", () => {
-    const twinName = pages.home.replace("テストポイント", "テスト銀行");
-    const { result: shared } = buildScrapeResult({ ...pages, home: twinName }, FETCHED_AT);
+  // A point account registered under a bank's or a card's name must not take
+  // the bank's 明細 or the card's transfers away from the totals.
+  it.each(["テスト銀行", "テストカード"])(
+    "files a row naming %s under that account when an account of another type shares the name",
+    (name) => {
+      const home = pages.home.replace("テストポイント", name);
+      const { result: shared } = buildScrapeResult({ ...pages, home }, FETCHED_AT);
+      expect(shared.transactions).toEqual(result.transactions);
+      expect(shared.cashFlowCoverage.accountExternalIds).toEqual([
+        "mf-bankAAA111",
+        "mf-bankBBB222",
+        "mf-cardCCC333",
+        "mf-secDDD444",
+      ]);
+    },
+  );
+
+  it("files no row under either of two bank, card or securities accounts that share a name", () => {
+    const home = pages.home.replace("ネットテスト銀行", "テスト銀行");
+    const { result: shared } = buildScrapeResult({ ...pages, home }, FETCHED_AT);
+    const accountIds = shared.transactions.map((row) => row.accountExternalId);
+    expect(accountIds).not.toContain("mf-bankAAA111");
+    expect(accountIds).not.toContain("mf-bankBBB222");
     expect(shared.cashFlowCoverage.accountExternalIds).toEqual([
-      "mf-bankBBB222",
       "mf-cardCCC333",
       "mf-secDDD444",
+      "mf-pointEEE555",
     ]);
-    expect(shared.transactions.map((row) => row.accountExternalId)).not.toContain("mf-bankAAA111");
   });
 
   it("sums each account's portfolio rows by category on the JST date of the scrape", () => {

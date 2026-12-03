@@ -106,9 +106,6 @@ export function buildScrapeResult(
     };
   });
 
-  // Rows on /cf name their account only by its registered name.
-  const byName = byUniqueName(accounts);
-
   // The balances, holdings and card withdrawals are read for the counted
   // accounts only, as the totals and the forecast read them.
   const counted = accounts.filter((account) => COUNTED.has(account.type));
@@ -118,6 +115,16 @@ export function buildScrapeResult(
     if (mfId) return countedIds.has(externalIdOf(mfId)) ? externalIdOf(mfId) : null;
     return countedByName.get(name) ?? null;
   };
+
+  // Rows on /cf name their account only by its registered name. A name finds
+  // the counted account as it did before the other accounts were kept, and
+  // an other account only when no counted account bears the name, so a point
+  // account named like a bank takes none of the bank's rows.
+  const byName = new Map(countedByName);
+  const otherByName = byUniqueName(accounts.filter((account) => !COUNTED.has(account.type)));
+  for (const [name, externalId] of otherByName) {
+    if (!byName.has(name)) byName.set(name, externalId);
+  }
 
   const transactions = new Map<string, Input["transactions"][number]>();
   const periods = new Map<string, { start: string; end: string }>();
@@ -146,7 +153,7 @@ export function buildScrapeResult(
     }
   }
   // Every row of a period read is in transactions, except those of an
-  // account whose name another account shares.
+  // account its name does not find.
   const cashFlowCoverage = {
     accountExternalIds: [...byName.values()].filter((id) => id !== null),
     periods: [...periods.values()],

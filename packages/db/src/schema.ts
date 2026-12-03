@@ -43,6 +43,11 @@ export const transactions = sqliteTable("transactions", {
   excluded: integer("excluded", { mode: "boolean" }).notNull().default(false),
   // The other side of a transfer, when the source names a known account.
   counterpartAccountId: integer("counterpart_account_id").references(() => accounts.id),
+  // When a run first read the row's month without it: gone from
+  // MoneyForward, or re-dated into a month not read since. Null while
+  // MoneyForward lists it. A row with a value is in neither the 明細 list nor
+  // any figure, and a run that lists it again clears the value.
+  missingSince: text("missing_since"),
 });
 
 export const assetSnapshots = sqliteTable(

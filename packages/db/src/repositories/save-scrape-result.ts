@@ -1,4 +1,4 @@
-import { and, between, gte, inArray, sql } from "drizzle-orm";
+import { and, between, count, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { jstDateOf } from "../domain/calendar.ts";
@@ -17,19 +17,50 @@ import type { ScrapeResult } from "../types.ts";
 
 const D1_MAX_BOUND_PARAMETERS = 100;
 
+const MAX_MISSING_ROWS = 3;
+const MAX_MISSING_SHARE = 0.2;
+
+type Period = ScrapeResult["cashFlowCoverage"]["periods"][number];
+
+// A covered period's transactions of the covered accounts: those stored and
+// shown, those of them the result leaves out, and those the result lists.
+export type PeriodCounts = Period & { stored: number; missing: number; listed: number };
+
+// A page that lists no row of its period, or leaves out more of the period's
+// shown rows than max(MAX_MISSING_ROWS, MAX_MISSING_SHARE of them), more
+// likely rendered short than MoneyForward lost the rows.
+function looksShort({ stored, missing, listed }: PeriodCounts): boolean {
+  return (
+    missing > 0 &&
+    (listed === 0 || missing > Math.max(MAX_MISSING_ROWS, stored * MAX_MISSING_SHARE))
+  );
+}
+
 // Saves the result in one D1 batch, so it lands whole or not at all. Saving
 // the same result again leaves the same rows. A card withdrawal is keyed by
 // its statement, so a statement whose date moves keeps one row. For each card
 // in accounts, a stored statement dated on or after fetchedAt's date in JST
 // that the result leaves out is deleted. Each asset history date the result
 // lists replaces that date's stored categories whole. A liability list
-// replaces the stored list of its date, even when it is empty. Within each
-// period of cashFlowCoverage, a stored transaction of a covered account that
-// the result leaves out is deleted; no other transaction is.
-export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<void> {
+// replaces the stored list of its date, even when it is empty.
+//
+// No transaction is deleted. Within each period of cashFlowCoverage, a stored
+// transaction of a covered account that the result leaves out is marked
+// missing, unless the period looksShort: such a period marks nothing and is
+// returned in deletionSkipped. A transaction the result lists is shown again.
+// A transaction without excluded keeps its stored flag.
+export async function saveScrapeResult(
+  db: Db,
+  result: ScrapeResult,
+): Promise<{ deletionSkipped: PeriodCounts[] }> {
+  const storedExcluded = await excludedOf(
+    db,
+    result.transactions.filter((row) => row.excluded === undefined).map((row) => row.externalId),
+  );
   const transactionRows = result.transactions.map(
     ({ accountExternalId, counterpartAccountExternalId, ...row }) => ({
       ...row,
+      excluded: row.excluded ?? storedExcluded.get(row.externalId) ?? false,
       accountId: accountIdOf(accountExternalId),
       counterpartAccountId:
         counterpartAccountExternalId === null ? null : accountIdOf(counterpartAccountExternalId),
@@ -62,6 +93,28 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
   // D1's limit on bound parameters.
   const listedTransactions = JSON.stringify(result.transactions.map((row) => row.externalId));
   const coveredAccounts = JSON.stringify(result.cashFlowCoverage.accountExternalIds);
+  const shownIn = ({ start, end }: Period) =>
+    and(
+      isNull(transactions.missingSince),
+      between(transactions.date, start, end),
+      sql`${transactions.accountId} in (select ${accounts.id} from ${accounts} where ${accounts.externalId} in (select value from json_each(${coveredAccounts})))`,
+    );
+  const unlisted = sql`${transactions.externalId} not in (select value from json_each(${listedTransactions}))`;
+
+  const covered = new Set(result.cashFlowCoverage.accountExternalIds);
+  const periods = await Promise.all(
+    result.cashFlowCoverage.periods.map(async (period): Promise<PeriodCounts> => {
+      const [stored] = await db
+        .select({ count: count(), missing: sql<number>`count(*) filter (where ${unlisted})` })
+        .from(transactions)
+        .where(shownIn(period));
+      const listed = result.transactions.filter(
+        (row) =>
+          covered.has(row.accountExternalId) && row.date >= period.start && row.date <= period.end,
+      ).length;
+      return { ...period, stored: stored?.count ?? 0, missing: stored?.missing ?? 0, listed };
+    }),
+  );
 
   const statements: BatchItem<"sqlite">[] = [
     ...chunkByBoundParameters(result.accounts).map((rows) =>
@@ -77,17 +130,14 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
           },
         }),
     ),
-    ...result.cashFlowCoverage.periods.map(({ start, end }) =>
-      db
-        .delete(transactions)
-        .where(
-          and(
-            between(transactions.date, start, end),
-            sql`${transactions.accountId} in (select ${accounts.id} from ${accounts} where ${accounts.externalId} in (select value from json_each(${coveredAccounts})))`,
-            sql`${transactions.externalId} not in (select value from json_each(${listedTransactions}))`,
-          ),
-        ),
-    ),
+    ...periods
+      .filter((period) => !looksShort(period))
+      .map((period) =>
+        db
+          .update(transactions)
+          .set({ missingSince: result.fetchedAt })
+          .where(and(shownIn(period), unlisted)),
+      ),
     ...chunkByBoundParameters(transactionRows).map((rows) =>
       db
         .insert(transactions)
@@ -104,6 +154,8 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
             isTransfer: excluded(transactions.isTransfer),
             excluded: excluded(transactions.excluded),
             counterpartAccountId: excluded(transactions.counterpartAccountId),
+            // Raw, as a plain null would bind one parameter past the limit.
+            missingSince: sql`null`,
           },
         }),
     ),
@@ -192,6 +244,20 @@ export async function saveScrapeResult(db: Db, result: ScrapeResult): Promise<vo
 
   const [first, ...rest] = statements;
   if (first) await db.batch([first, ...rest]);
+  return { deletionSkipped: periods.filter(looksShort) };
+}
+
+// The stored 計算対象外 flag of each transaction stored under these ids. A
+// crawler that predates the flag leaves it out of every row.
+async function excludedOf(db: Db, externalIds: string[]): Promise<Map<string, boolean>> {
+  if (externalIds.length === 0) return new Map();
+  const rows = await db
+    .select({ externalId: transactions.externalId, excluded: transactions.excluded })
+    .from(transactions)
+    .where(
+      sql`${transactions.externalId} in (select value from json_each(${JSON.stringify(externalIds)}))`,
+    );
+  return new Map(rows.map((row) => [row.externalId, row.excluded]));
 }
 
 function accountIdOf(accountExternalId: string) {

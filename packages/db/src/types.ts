@@ -94,9 +94,10 @@ export const scrapeResultSchema = v.pipe(
         categoryMinor: v.nullable(nonEmpty),
         description: v.string(),
         isTransfer: v.boolean(),
-        // MoneyForward's 計算対象外: left out of its totals. Optional so a
-        // crawler that predates it still ingests.
-        excluded: v.optional(v.boolean(), false),
+        // MoneyForward's 計算対象外: left out of its totals. Absent from a
+        // crawler that predates it, which leaves a stored row's flag as it
+        // is and stores a new row as counted.
+        excluded: v.optional(v.boolean()),
         // The other side of a transfer, when it is a known account.
         counterpartAccountExternalId: v.nullable(nonEmpty),
       }),
