@@ -1,5 +1,11 @@
 import { createDb } from "@asset-dashboard/db";
-import { addDays, endOfMonth, jstDateOf, monthsBetween } from "@asset-dashboard/db/domain/calendar";
+import {
+  addDays,
+  dayInMonth,
+  endOfMonth,
+  jstDateOf,
+  monthsBetween,
+} from "@asset-dashboard/db/domain/calendar";
 import { getBalanceSheet } from "@asset-dashboard/db/queries/balance-sheet";
 import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
 import {
@@ -76,8 +82,26 @@ const cashflowRangeSchema = v.pipe(
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1));
 
+const MAX_TRANSACTION_DAYS = 366;
+
+// A month, or a range of days from through to, never both.
+const transactionPeriodSchema = v.pipe(
+  v.union([
+    v.object({ month: yearMonthSchema, from: v.undefined(), to: v.undefined() }),
+    v.object({ month: v.undefined(), from: isoDateSchema, to: isoDateSchema }),
+  ]),
+  v.transform((period) =>
+    period.month === undefined
+      ? { from: period.from, to: period.to }
+      : { from: dayInMonth(period.month, 1), to: endOfMonth(dayInMonth(period.month, 1)) },
+  ),
+  v.check(
+    ({ from, to }) => from <= to && to <= addDays(from, MAX_TRANSACTION_DAYS),
+    `to must be on or after from and within ${MAX_TRANSACTION_DAYS} days of it`,
+  ),
+);
+
 const transactionFilterSchema = v.object({
-  month: yearMonthSchema,
   account: v.optional(nonEmpty),
   category: v.optional(nonEmpty),
   kind: v.optional(v.picklist(TRANSACTION_KINDS)),
@@ -178,17 +202,20 @@ export function createApp(
       return c.json(await getCashflow(createDb(c.env.DB), range.output.from, range.output.to));
     })
     .get("/api/transactions", requireUser, async (c) => {
-      const filter = v.safeParse(transactionFilterSchema, c.req.query());
-      if (!filter.success) {
+      const { month, from, to, ...query } = c.req.query();
+      const period = v.safeParse(transactionPeriodSchema, { month, from, to });
+      const filter = v.safeParse(transactionFilterSchema, query);
+      if (!period.success || !filter.success) {
         return c.json(
           {
-            error:
-              "month must be YYYY-MM, kind income, expense or transfer, q at most 100 characters, includeExcluded true or false",
+            error: `month must be YYYY-MM, or from and to YYYY-MM-DD within ${MAX_TRANSACTION_DAYS} days, not both; kind income, expense or transfer, q at most 100 characters, includeExcluded true or false`,
           },
           400,
         );
       }
-      return c.json(await listTransactions(createDb(c.env.DB), filter.output));
+      return c.json(
+        await listTransactions(createDb(c.env.DB), { ...period.output, ...filter.output }),
+      );
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
     .get("/api/balance-sheet", requireUser, async (c) =>

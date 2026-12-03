@@ -27,7 +27,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 | ルート                                                 | 返す内容                                                                                                                     |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、分類ごとの金額 (`byCategory`)。振替 (`isTransfer`) は含めません。`month` は必須です。            |
-| `GET /api/transactions?month=YYYY-MM`                  | その月の明細。全種類の口座の取引を新しい順に返します。中身は下に書きます。                                                   |
+| `GET /api/transactions?month=YYYY-MM`                  | その月か、`from` から `to` までの明細。全種類の口座の取引を新しい順に返します。中身は下に書きます。                          |
 | `GET /api/cashflow?from=YYYY-MM&to=YYYY-MM`            | `from` から `to` までの月ごとの収入、支出、差額。中身は下に書きます。                                                        |
 | `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
 | `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
@@ -60,7 +60,8 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 | クエリ            | 意味                                                                                                            |
 | ----------------- | --------------------------------------------------------------------------------------------------------------- |
-| `month`           | 必須。`YYYY-MM` の暦月です。                                                                                    |
+| `month`           | `YYYY-MM` の暦月です。`month` か、`from` と `to` の組のどちらかが必須です。                                     |
+| `from`, `to`      | `YYYY-MM-DD` の日付で、その 2 日を含む期間です。`to` は `from` 以降で、`from` から 366 日以内にします。         |
 | `account`         | その口座 (`externalId`) の取引だけにします。                                                                    |
 | `category`        | その大分類 (`categoryMajor`) の取引だけにします。                                                               |
 | `kind`            | `income` は振替でない入金、`expense` は振替でない出金、`transfer` は振替だけにします。                          |
@@ -70,11 +71,14 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - 既定では、計算対象外の取引のうち振替でないものを除きます。振替は計算対象外でも返します。MoneyForward では振替のほとんどが計算対象外で、除くと振替が見えなくなるためです。
 - 口座の種類は問いません。電子マネーやポイントの取引も返します。
 - 日付の新しい順に並べます。
+- `month` と `from`・`to` を両方付けたとき、`from` か `to` の片方だけのときは 400 です。
 
 ```json
 {
-  "month": "2026-11",
+  "from": "2026-11-01",
+  "to": "2026-11-30",
   "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+  "fetchedAt": "2026-12-03T15:52:00.000Z",
   "transactions": [
     {
       "externalId": "mf-...",
@@ -93,7 +97,9 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 ```
 
 - `account` は取引の口座で、`counterpart` は振替の相手の口座です。相手が分からなければ `null` です。`type` の値は[データモデル](data-model.md#accounts)にあります。
-- `moneyforwardUrl` は MoneyForward の `/cf` でその月を開く URL です。形は `/cf` の CSV ダウンロードのリンクにならっています。実際の MoneyForward で開けるかはまだ確かめていません。
+- `from` と `to` は返した期間です。`month` で頼んだときは、その月の 1 日と末日です。
+- `moneyforwardUrl` は MoneyForward の `/cf` で `from` の月を開く URL です。形は `/cf` の CSV ダウンロードのリンクにならっています。実際の MoneyForward で開けるかはまだ確かめていません。
+- `fetchedAt` は、保存した取り込みのうち最も新しいものを MoneyForward から読んだ時刻です。UTC の ISO 8601 で、取り込みがまだなければ `null` です。期間とは関係なく、写しがいつの時点のものかを表します。
 
 `GET /api/cash-forecast` の期間は次のとおりです。
 

@@ -10,6 +10,7 @@ import {
   cardWithdrawals,
   holdings,
   holdingSnapshots,
+  ingests,
   liabilitySnapshots,
   transactions,
 } from "../schema.ts";
@@ -42,7 +43,8 @@ function looksShort({ stored, missing, listed }: PeriodCounts): boolean {
 // in accounts, a stored statement dated on or after fetchedAt's date in JST
 // that the result leaves out is deleted. Each asset history date the result
 // lists replaces that date's stored categories whole. A liability list
-// replaces the stored list of its date, even when it is empty.
+// replaces the stored list of its date, even when it is empty. fetchedAt is
+// kept, in UTC, as when the copy was read.
 //
 // No transaction is deleted. Within each period of cashFlowCoverage, a stored
 // transaction of a covered account that the result leaves out is marked
@@ -240,6 +242,10 @@ export async function saveScrapeResult(
               set: { items: excluded(liabilitySnapshots.items) },
             }),
         ]),
+    db
+      .insert(ingests)
+      .values({ fetchedAt: new Date(result.fetchedAt).toISOString() })
+      .onConflictDoNothing(),
   ];
 
   const [first, ...rest] = statements;

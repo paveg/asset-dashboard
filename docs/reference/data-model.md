@@ -8,10 +8,10 @@ D1 のテーブルと、それぞれに書き込むコードの一覧です。
 どのテーブルも、書き込む経路は 1 つだけです。
 理由は[設計の背景](../explanation/design.md)に書いています。
 
-| テーブル                                                                                                                                   | 書き込む経路                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals`, `asset_history`, `liability_snapshots` | `POST /api/ingest` (`packages/db/src/repositories/save-scrape-result.ts`) |
-| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors`                                                            | 設定ルート (`packages/db/src/repositories/forecast-config.ts`)            |
+| テーブル                                                                                                                                              | 書き込む経路                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `accounts`, `transactions`, `asset_snapshots`, `holdings`, `holding_snapshots`, `card_withdrawals`, `asset_history`, `liability_snapshots`, `ingests` | `POST /api/ingest` (`packages/db/src/repositories/save-scrape-result.ts`) |
+| `card_settlement_accounts`, `recurring_flows`, `manual_flows`, `balance_floors`                                                                       | 設定ルート (`packages/db/src/repositories/forecast-config.ts`)            |
 
 読み取りルートは `packages/db/src/queries/` の関数を使います。
 
@@ -68,6 +68,12 @@ D1 のテーブルと、それぞれに書き込むコードの一覧です。
 - 取り込みのたびに、引き落とし日 (`date`)、金額 (`amount`)、確定済みか (`confirmed`) を上書きします。引き落とし日が変わっても、元の日付が過ぎていても、1 件の請求は 1 行のままです。
 - 結果の `accounts` に入っているカードについては、`fetchedAt` を JST にした日付以降の引き落としのうち、結果にないものを消します。それより前の引き落としは残ります。
 - 結果の `accounts` に入っていないカードの引き落としは変えません。
+
+## `ingests`
+
+- 取り込んだ結果ごとに、その `fetchedAt` を UTC に直して 1 行持ちます。同じ結果を何度送っても 1 行です。
+- 最も新しい行が、明細の写しがいつの時点のものかを表します。`GET /api/transactions` の `fetchedAt` はこの値です。
+- 結果が古い順に届かなくても、最も新しい値は変わりません。
 
 ## `card_settlement_accounts`
 

@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 import { resetDatabase } from "@asset-dashboard/db/test/reset-database";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import { describe, expect, it, vi } from "vitest";
+import type { MonthlySummary, TransactionList } from "@asset-dashboard/db/types";
+import { filterRows, NO_FILTERS, totalsOf } from "../client/transaction-view.ts";
 import { createApp, type Bindings } from "./app.ts";
 
 const issuer = "https://team.cloudflareaccess.com";
@@ -1295,11 +1297,7 @@ async function figuresOf(...scrapes: unknown[]) {
 async function transactionList(query: string) {
   const response = await asUser(`/api/transactions?${query}`);
   expect(response.status).toBe(200);
-  return response.json<{
-    month: string;
-    moneyforwardUrl: string;
-    transactions: { externalId: string }[];
-  }>();
+  return response.json<TransactionList>();
 }
 
 async function transactionIds(query: string) {
@@ -1339,7 +1337,8 @@ describe("GET /api/transactions", () => {
     await ingest(copyScrape);
     const november = await transactionList("month=2026-11");
 
-    expect(november.month).toBe("2026-11");
+    expect([november.from, november.to]).toEqual(["2026-11-01", "2026-11-30"]);
+    expect(november.fetchedAt).toBe("2026-12-09T00:00:00.000Z");
     expect(november.moneyforwardUrl).toBe(
       "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
     );
@@ -1392,8 +1391,56 @@ describe("GET /api/transactions", () => {
     ]);
   });
 
+  it("lists the days from through to, both included, instead of a month", async () => {
+    await ingest(copyScrape);
+    const range = await transactionList("from=2026-11-27&to=2026-12-01&includeExcluded=true");
+
+    expect([range.from, range.to]).toEqual(["2026-11-27", "2026-12-01"]);
+    expect(range.moneyforwardUrl).toBe(
+      "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+    );
+    expect(range.transactions.map((row) => row.date)).toEqual([
+      "2026-12-01",
+      "2026-12-01",
+      "2026-11-28",
+      "2026-11-27",
+      "2026-11-27",
+    ]);
+    expect(range.transactions.map((row) => row.externalId).toSorted()).toEqual([
+      "ex-electricity",
+      "ex-mortgage",
+      "mortgage-2",
+      "pay-card",
+      "wallet-1",
+    ]);
+  });
+
+  it("serves a range of up to 366 days past from", async () => {
+    expect((await asUser("/api/transactions?from=2026-01-01&to=2027-01-02")).status).toBe(200);
+    expect((await asUser("/api/transactions?from=2026-11-30&to=2026-11-30")).status).toBe(200);
+  });
+
+  it("totals the screen's month as the monthly summary does", async () => {
+    await ingest(copyScrape);
+    for (const month of ["2026-11", "2026-12"]) {
+      const list = await transactionList(`month=${month}&includeExcluded=true`);
+      const summary = await (await asUser(`/api/summary?month=${month}`)).json<MonthlySummary>();
+
+      expect(totalsOf(filterRows(list.transactions, NO_FILTERS))).toEqual({
+        income: summary.income,
+        expense: summary.expense,
+        net: summary.net,
+      });
+    }
+  });
+
   it.each([
     ["no month", ""],
+    ["both a month and a range", "month=2026-11&from=2026-11-01&to=2026-11-30"],
+    ["from without to", "from=2026-11-01"],
+    ["a date that does not exist", "from=2026-11-31&to=2026-12-01"],
+    ["to before from", "from=2026-11-02&to=2026-11-01"],
+    ["more than 366 days", "from=2026-01-01&to=2027-01-03"],
     ["a malformed month", "month=2026-1"],
     ["an unknown kind", "month=2026-11&kind=refund"],
     ["an empty account", "month=2026-11&account="],

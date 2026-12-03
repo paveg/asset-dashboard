@@ -1,6 +1,6 @@
 import type { CashflowMonth, YearMonth } from "@asset-dashboard/db/types";
 import { useElementSize } from "@mantine/hooks";
-import { CalendarDays, Inbox } from "lucide-react";
+import { CalendarDays, Inbox, List } from "lucide-react";
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import {
   adjacentMonth,
@@ -15,7 +15,8 @@ import {
 } from "../cashflow-trend.ts";
 import { formatMonth } from "../dates.ts";
 import { formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
-import { Amount, CardTitle, InfoButton, Notice, RangeSwitch } from "../ui.tsx";
+import { transactionsHref } from "../transaction-view.ts";
+import { Amount, CardTitle, InfoButton, Link, Notice, RangeSwitch } from "../ui.tsx";
 
 // Income rises from zero and expense hangs from it, with the net joining the
 // months. The readout shows the month a mouse is over, or else the selected
@@ -88,6 +89,14 @@ function Readout({ point, inProgress }: { point: CashflowMonth; inProgress: bool
         {inProgress && (
           <span className="rounded-full bg-bg px-2 py-0.5 text-[11px] text-muted">集計中</span>
         )}
+        <Link
+          href={transactionsHref({ kind: "month", month: point.month })}
+          label={`${formatMonth(point.month, true)}の明細`}
+          className="-my-2 ml-auto flex h-8 items-center gap-1 rounded-lg px-2 text-accent hover:bg-bg"
+        >
+          <List size={14} strokeWidth={1.75} aria-hidden />
+          明細
+        </Link>
       </span>
       <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
         <Figure label="収入">

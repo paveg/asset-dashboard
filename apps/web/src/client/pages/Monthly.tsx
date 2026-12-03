@@ -14,7 +14,18 @@ import { CashflowChart } from "../charts/CashflowChart.tsx";
 import { currentMonth, formatMonth, shiftMonth } from "../dates.ts";
 import { formatPercent, savingsRate, toneClass, toneOf } from "../money.ts";
 import { useReportMonth } from "../report-month.ts";
-import { Amount, Card, CardTitle, InfoButton, LoadError, Notice, Skeleton } from "../ui.tsx";
+import { transactionsHref } from "../transaction-view.ts";
+import {
+  Amount,
+  Card,
+  CardTitle,
+  InfoButton,
+  Link,
+  LoadError,
+  MonthButton,
+  Notice,
+  Skeleton,
+} from "../ui.tsx";
 
 export function Monthly() {
   const [month, setMonth] = useReportMonth();
@@ -46,32 +57,8 @@ export function Monthly() {
       </div>
       <MonthBody summary={summary} prior={prior} />
       <Trend month={month} current={current} onSelect={setMonth} />
-      <Breakdowns summary={summary} prior={prior} />
+      <Breakdowns month={month} summary={summary} prior={prior} />
     </>
-  );
-}
-
-function MonthButton({
-  label,
-  disabled = false,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="grid size-11 cursor-pointer place-items-center rounded-[10px] border border-border bg-surface text-ink disabled:cursor-default disabled:text-border"
-    >
-      {children}
-    </button>
   );
 }
 
@@ -237,9 +224,11 @@ function YearFigure({ label, children }: { label: string; children: ReactNode })
 }
 
 function Breakdowns({
+  month,
   summary,
   prior,
 }: {
+  month: YearMonth;
   summary: ApiState<MonthlySummary>;
   prior: MonthlySummary | null;
 }) {
@@ -255,6 +244,7 @@ function Breakdowns({
   return (
     <div className="grid items-start gap-4 md:grid-cols-2 md:gap-6">
       <Breakdown
+        month={month}
         title="カテゴリ別収入"
         info="収入は中分類ごとです。返金などで入金が出金を上回った大分類も載ります。口座間の振替は含みません"
         empty="この月の収入はありません"
@@ -263,6 +253,7 @@ function Breakdowns({
         prior={prior === null ? null : breakdown(prior, "income")}
       />
       <Breakdown
+        month={month}
         title="カテゴリ別支出"
         info="出金が入金を上回った収入の中分類も載ります。口座間の振替は含みません"
         empty="この月の支出はありません"
@@ -274,8 +265,10 @@ function Breakdowns({
   );
 }
 
-// Categories, largest first, each against the previous month.
+// Categories, largest first, each against the previous month. Each opens
+// its 明細 for the month.
 function Breakdown({
+  month,
   title,
   info,
   empty,
@@ -283,6 +276,7 @@ function Breakdown({
   rows,
   prior,
 }: {
+  month: YearMonth;
   title: string;
   info: string;
   empty: string;
@@ -302,33 +296,39 @@ function Breakdown({
       {rows.length === 0 ? (
         <Notice icon={Inbox}>{empty}</Notice>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0 text-[13px]">
+        <ul className="-mx-2 m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
           {rows.map((row) => {
             const change = prior === null ? null : row.amount - (before.get(row.key) ?? 0);
             return (
-              <li
-                key={row.key}
-                className="grid grid-cols-[minmax(0,1fr)_auto_minmax(76px,auto)] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[96px_minmax(0,1fr)_minmax(88px,auto)_minmax(72px,auto)]"
-              >
-                <span className="col-start-1 row-start-1 truncate">{row.name}</span>
-                <span
-                  aria-hidden
-                  className="col-span-3 row-start-2 block h-2 rounded bg-track lg:col-span-1 lg:col-start-2 lg:row-start-1"
-                >
-                  <span
-                    className={`block h-2 rounded ${bar}`}
-                    style={{ width: `${(row.amount / largest) * 100}%` }}
-                  />
-                </span>
-                <Amount
-                  value={row.amount}
-                  className="col-start-2 row-start-1 text-right lg:col-start-3"
-                />
-                <span className="col-start-3 row-start-1 text-right text-xs lg:col-start-4">
-                  {change !== null && (
-                    <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
+              <li key={row.key}>
+                <Link
+                  href={transactionsHref(
+                    { kind: "month", month },
+                    { category: row.categoryMajor, minor: row.categoryMinor },
                   )}
-                </span>
+                  label={`${row.name}の明細`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_minmax(76px,auto)] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 hover:bg-bg lg:grid-cols-[96px_minmax(0,1fr)_minmax(88px,auto)_minmax(72px,auto)]"
+                >
+                  <span className="col-start-1 row-start-1 truncate">{row.name}</span>
+                  <span
+                    aria-hidden
+                    className="col-span-3 row-start-2 block h-2 rounded bg-track lg:col-span-1 lg:col-start-2 lg:row-start-1"
+                  >
+                    <span
+                      className={`block h-2 rounded ${bar}`}
+                      style={{ width: `${(row.amount / largest) * 100}%` }}
+                    />
+                  </span>
+                  <Amount
+                    value={row.amount}
+                    className="col-start-2 row-start-1 text-right lg:col-start-3"
+                  />
+                  <span className="col-start-3 row-start-1 text-right text-xs lg:col-start-4">
+                    {change !== null && (
+                      <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
+                    )}
+                  </span>
+                </Link>
               </li>
             );
           })}

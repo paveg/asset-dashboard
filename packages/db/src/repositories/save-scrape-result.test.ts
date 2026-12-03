@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import * as v from "valibot";
 import { expect, it } from "vitest";
 import { ACCOUNTS, scrapeResult } from "../../test/scrape-result.ts";
+import { dayInMonth } from "../domain/calendar.ts";
 import { createDb } from "../index.ts";
 import { getMonthlySummary } from "../queries/monthly-summary.ts";
 import { listTransactions } from "../queries/transactions.ts";
@@ -235,6 +236,21 @@ it("replaces a card's upcoming withdrawals and keeps its past ones", async () =>
   ]);
 });
 
+async function fetchedAt() {
+  return (await shownList("2026-11")).fetchedAt;
+}
+
+it("dates the copy by the newest fetchedAt saved, in UTC, whatever order results come in", async () => {
+  expect(await fetchedAt()).toBeNull();
+
+  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-04T00:52:00+09:00" }));
+  expect(await fetchedAt()).toBe("2026-12-03T15:52:00.000Z");
+
+  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-02T10:00:00Z" }));
+  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-04T00:52:00+09:00" }));
+  expect(await fetchedAt()).toBe("2026-12-03T15:52:00.000Z");
+});
+
 it("starts the replaced schedule at fetchedAt's date in JST", async () => {
   await saveScrapeResult(
     db,
@@ -313,9 +329,16 @@ async function storedTransactions() {
 const month = (value: string) => v.parse(yearMonthSchema, value);
 
 // The month's rows /api/transactions shows, 計算対象外 included.
+function shownList(value: string) {
+  return listTransactions(db, {
+    from: dayInMonth(month(value), 1),
+    to: dayInMonth(month(value), 31),
+    includeExcluded: true,
+  });
+}
+
 async function shownIds(value: string) {
-  const list = await listTransactions(db, { month: month(value), includeExcluded: true });
-  return list.transactions.map((row) => row.externalId).toSorted();
+  return (await shownList(value)).transactions.map((row) => row.externalId).toSorted();
 }
 
 const NOVEMBER = { start: "2026-11-01", end: "2026-11-30" };

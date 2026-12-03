@@ -1,9 +1,19 @@
-import { isoDateSchema, yenSchema, type AccountSummary } from "@asset-dashboard/db/types";
+import {
+  isoDateSchema,
+  yearMonthSchema,
+  yenSchema,
+  type AccountSummary,
+} from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
+import type {
+  CashEvent,
+  ScopeProjection,
+  WithdrawalBasis,
+} from "@asset-dashboard/db/domain/cash-flow";
 import {
   bankLabels,
+  eventHref,
   eventTag,
   floorSentence,
   isWithdrawal,
@@ -319,5 +329,46 @@ describe("isWithdrawal", () => {
     expect(isWithdrawal(periodic(1_000, null))).toBe(false);
     expect(isWithdrawal(periodic(-50_000, "savings"))).toBe(false);
     expect(isWithdrawal(periodic(50_000, "bank"))).toBe(false);
+  });
+});
+
+// The query of the 明細 an event opens, or null.
+function filtersOf(event: CashEvent) {
+  const href = eventHref(event);
+  return href === null
+    ? null
+    : Object.fromEntries(new URL(href, "https://example.com").searchParams);
+}
+
+describe("eventHref", () => {
+  it("opens an expected flow's series over the history its tag names", () => {
+    expect(filtersOf(periodic(-3_300, null))).toEqual({
+      from: "2026-09-15",
+      to: "2026-11-16",
+      account: "bank",
+      q: "水道料金",
+    });
+  });
+
+  it("opens a card's spending over the billing period its estimate sums, and nothing for a statement", () => {
+    const withdrawal = (basis: WithdrawalBasis): CashEvent => ({
+      kind: "card_withdrawal",
+      accountExternalId: "bank",
+      card: { externalId: "card", name: "カード", institution: "Aカード" },
+      statementMonth: v.parse(yearMonthSchema, "2026-11"),
+      basis,
+      date: date("2026-12-10"),
+      amount: yen(-20_000),
+      description: "カード",
+      balanceAfter: yen(480_000),
+    });
+    const period = { periodStart: date("2026-10-16"), periodEnd: date("2026-11-15") };
+
+    expect(filtersOf(withdrawal({ kind: "estimated", ...period, open: false }))).toEqual({
+      from: "2026-10-16",
+      to: "2026-11-15",
+      account: "card",
+    });
+    expect(filtersOf(withdrawal({ kind: "confirmed" }))).toBeNull();
   });
 });

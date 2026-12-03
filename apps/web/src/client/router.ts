@@ -1,4 +1,4 @@
-import { ChartLine, House, ReceiptJapaneseYen, Scale, Settings } from "lucide-react";
+import { ChartLine, House, List, ReceiptJapaneseYen, Scale, Settings } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 // The Worker answers every path outside /api with the SPA, so these paths
@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 export const ROUTES = [
   { page: "home", path: "/", label: "ホーム", icon: House },
   { page: "monthly", path: "/monthly", label: "収支", icon: ReceiptJapaneseYen },
+  { page: "transactions", path: "/transactions", label: "明細", icon: List },
   { page: "investments", path: "/investments", label: "投資", icon: ChartLine },
   { page: "balance-sheet", path: "/balance-sheet", label: "バランスシート", icon: Scale },
   { page: "settings", path: "/settings", label: "設定", icon: Settings },
@@ -40,6 +41,11 @@ export function routeOf(pathname: string): Route {
 
 export function useRoute(): Route {
   return routeOf(useSyncExternalStore(subscribe, () => window.location.pathname));
+}
+
+// The whole query of the address bar, "?" included, or "" without one.
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, () => window.location.search);
 }
 
 export function useQueryParam(name: string): string | null {

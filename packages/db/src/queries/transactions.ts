@@ -1,8 +1,10 @@
-import { and, desc, eq, like, sql, type SQL } from "drizzle-orm";
+import { and, between, desc, eq, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Db } from "../index.ts";
-import { accounts, transactions } from "../schema.ts";
-import type { TransactionFilter, TransactionKind, TransactionList, YearMonth } from "../types.ts";
+import { monthOf } from "../domain/calendar.ts";
+import { moneyforwardMonthUrl } from "../domain/moneyforward.ts";
+import { accounts, ingests, transactions } from "../schema.ts";
+import type { TransactionFilter, TransactionKind, TransactionList } from "../types.ts";
 import { countedTransaction, listedTransaction } from "./counted.ts";
 
 const KIND: Record<TransactionKind, SQL | undefined> = {
@@ -11,7 +13,7 @@ const KIND: Record<TransactionKind, SQL | undefined> = {
   transfer: eq(transactions.isTransfer, true),
 };
 
-// The month's 明細 of every account, whatever its type, newest first.
+// The 明細 of every account from through to, whatever its type, newest first.
 export async function listTransactions(
   db: Db,
   filter: TransactionFilter,
@@ -37,7 +39,7 @@ export async function listTransactions(
     .leftJoin(counterpart, eq(counterpart.id, transactions.counterpartAccountId))
     .where(
       and(
-        like(transactions.date, `${filter.month}-%`),
+        between(transactions.date, filter.from, filter.to),
         filter.account === undefined ? undefined : eq(accounts.externalId, filter.account),
         filter.category === undefined ? undefined : eq(transactions.categoryMajor, filter.category),
         filter.kind === undefined ? undefined : KIND[filter.kind],
@@ -48,10 +50,13 @@ export async function listTransactions(
       ),
     )
     .orderBy(desc(transactions.date), desc(transactions.id));
+  const [latest] = await db.select({ fetchedAt: max(ingests.fetchedAt) }).from(ingests);
 
   return {
-    month: filter.month,
-    moneyforwardUrl: moneyforwardMonthUrl(filter.month),
+    from: filter.from,
+    to: filter.to,
+    moneyforwardUrl: moneyforwardMonthUrl(monthOf(filter.from)),
+    fetchedAt: latest?.fetchedAt ?? null,
     transactions: rows.map(
       ({ counterpartExternalId, counterpartName, counterpartType, ...row }) => ({
         ...row,
@@ -62,11 +67,4 @@ export async function listTransactions(
       }),
     ),
   };
-}
-
-// /cf from the 1st of the month, in the query shape of /cf's own CSV link.
-// Not yet opened on the live site.
-function moneyforwardMonthUrl(month: YearMonth): string {
-  const [year = "", monthNumber = ""] = month.split("-");
-  return `https://moneyforward.com/cf?from=${year}/${monthNumber}/01&month=${Number(monthNumber)}&year=${year}`;
 }

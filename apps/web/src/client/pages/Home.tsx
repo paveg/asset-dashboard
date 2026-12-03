@@ -3,9 +3,10 @@ import type { CashEvent } from "@asset-dashboard/db/domain/cash-flow";
 import type { LatestAssets, MonthlySummary, NetWorthHistoryPoint } from "@asset-dashboard/db/types";
 import { useLocalStorage } from "@mantine/hooks";
 import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import {
+  eventHref,
   eventTag,
   floorSentence,
   isWithdrawal,
@@ -27,13 +28,13 @@ import { StepLine } from "../charts/StepLine.tsx";
 import { currentMonth, formatAxisMonth, formatDay, formatMonth, shiftMonth } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
 import { monthlyHref } from "../report-month.ts";
-import { navigate } from "../router.ts";
 import {
   Amount,
   Card,
   CardTitle,
   Hint,
   InfoButton,
+  Link,
   LoadError,
   Notice,
   Skeleton,
@@ -296,12 +297,23 @@ function eventKey(event: CashEvent): string {
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tone = balanceTone(event.balanceAfter, floor);
   const tag = eventTag(event);
+  const href = eventHref(event);
   return (
     <tr className="border-b border-border">
       <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
       <td className={`${td} ${fill}`}>
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate">{event.description}</span>
+          {href === null ? (
+            <span className="truncate">{event.description}</span>
+          ) : (
+            <Link
+              href={href}
+              label={`${event.description}の明細`}
+              className="truncate underline decoration-border underline-offset-4 hover:decoration-ink"
+            >
+              {event.description}
+            </Link>
+          )}
           {tag && (
             <Tip
               content={tag.tip}
@@ -374,26 +386,17 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         <Amount value={withdrawals} className="text-sm text-ink" />
       </div>
       {forecast.unmappedCards.length > 0 && (
-        <a
+        <Link
           href="/settings"
-          onClick={openSettings}
           className="flex items-center gap-0.5 pt-2 text-xs text-loss underline-offset-2 hover:underline"
         >
           {forecast.unmappedCards.map((card) => card.card.name).join("、")}
           の引き落とし口座が未設定です
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        </a>
+        </Link>
       )}
     </div>
   );
-}
-
-function openSettings(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    return;
-  }
-  event.preventDefault();
-  navigate("/settings");
 }
 
 function DepositRow({
@@ -500,26 +503,17 @@ function NetWorthCard() {
 function MonthCard() {
   const month = shiftMonth(currentMonth(), -1);
   const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
-  const href = monthlyHref(month);
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    event.preventDefault();
-    navigate(href);
-  };
   const heading = (
     <div className="flex items-center justify-between">
       <CardTitle>{formatMonth(month)}</CardTitle>
-      <a
-        href={href}
-        onClick={open}
-        aria-label={`${formatMonth(month)}の収支の詳細`}
+      <Link
+        href={monthlyHref(month)}
+        label={`${formatMonth(month)}の収支の詳細`}
         className="flex h-11 items-center gap-0.5 rounded-lg pr-1.5 pl-3 text-[13px] text-accent md:h-9"
       >
         <span className="hidden md:inline">詳細</span>
         <ChevronRight size={18} strokeWidth={1.75} aria-hidden />
-      </a>
+      </Link>
     </div>
   );
   return (
