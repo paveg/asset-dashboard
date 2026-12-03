@@ -223,7 +223,7 @@ function Suggestions({ view }: { view: ScopeView }) {
 }
 
 // Amount columns size to their amounts. The text column takes the rest and
-// truncates: max-w-0 lets it shrink below its content.
+// wraps: max-w-0 lets it shrink below its content.
 const th = "py-1.5 text-[11px] font-normal text-muted";
 const td = "py-2.5";
 const fill = "w-full max-w-0";
@@ -301,26 +301,30 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   return (
     <tr className="border-b border-border">
       <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
-      <td className={`${td} ${fill}`}>
-        <span className="flex min-w-0 items-center gap-1.5">
+      {/* The link's hit area stretches over the whole cell, at least 44px
+          tall, and the tag sits above it. */}
+      <td className={`${td} ${fill} relative h-11`}>
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {href === null ? (
-            <span className="truncate">{event.description}</span>
+            <span className="wrap-anywhere">{event.description}</span>
           ) : (
             <Link
               href={href}
               label={`${event.description}の明細`}
-              className="truncate underline decoration-border underline-offset-4 hover:decoration-ink"
+              className="wrap-anywhere underline decoration-border underline-offset-4 after:absolute after:inset-0 hover:decoration-ink"
             >
               {event.description}
             </Link>
           )}
           {tag && (
-            <Tip
-              content={tag.tip}
-              className="shrink-0 border border-border px-1.5 text-[11px] text-muted"
-            >
-              {tag.label}
-            </Tip>
+            <Hint content={tag.tip}>
+              <button
+                type="button"
+                className="relative shrink-0 cursor-pointer rounded border border-border px-1.5 text-[11px] text-muted hover:text-ink"
+              >
+                {tag.label}
+              </button>
+            </Hint>
           )}
         </span>
       </td>
@@ -415,7 +419,7 @@ function DepositRow({
   const tone = balanceTone(min, floor);
   return (
     <tr className={className}>
-      <th scope="row" className={`${td} ${fill} truncate text-left [font-weight:inherit]`}>
+      <th scope="row" className={`${td} ${fill} text-left wrap-anywhere [font-weight:inherit]`}>
         {label}
       </th>
       <td className={`${td} pl-3 text-right`}>
@@ -613,7 +617,7 @@ function AllocationCard() {
         {slices.map((slice) => (
           <li key={slice.label} className="flex items-center gap-2.5">
             <span aria-hidden className={`size-2 shrink-0 rounded-[2px] ${slice.series.swatch}`} />
-            <span className="min-w-0 grow truncate">{slice.label}</span>
+            <span className="min-w-0 grow wrap-anywhere">{slice.label}</span>
             <Amount value={slice.amount} />
             <span className="num w-10 text-right text-muted">
               {formatPercent(slice.amount / total, "negative", 0)}

@@ -20,15 +20,24 @@ export type TransactionPeriod =
   | { kind: "month"; month: YearMonth }
   | { kind: "range"; from: IsoDate; to: IsoDate };
 
+// A minor a row must have: one by name, or name null for a row without one.
+export type MinorFilter = { name: string | null };
+
 // What the list narrows the period's rows to. minor is a minor of category
-// and is set only with it. q matches part of the description.
+// and is set only with it; null lets any minor through. q matches part of
+// the description. counted keeps the rows the 収支 screen counts (see
+// countsInTotals), and ids the rows with these externalIds, such as the
+// payments a 見込み repeats, so a drill-down lists exactly the rows behind
+// its number.
 export type TransactionFilters = {
   account: string | null;
   category: string | null;
-  minor: string | null;
+  minor: MinorFilter | null;
   kind: TransactionKind | null;
   q: string;
   includeExcluded: boolean;
+  counted: boolean;
+  ids: string[] | null;
 };
 
 export type TransactionView = { period: TransactionPeriod } & TransactionFilters;
@@ -40,29 +49,38 @@ export const NO_FILTERS: TransactionFilters = {
   kind: null,
   q: "",
   includeExcluded: false,
+  counted: false,
+  ids: null,
 };
 
 // The longest range GET /api/transactions serves: to within this many days
 // of from.
 const MAX_RANGE_DAYS = 366;
 
+// The most rows an ids filter names, as a 見込み's payments never come near.
+export const MAX_IDS = 100;
+
 const kindSchema = v.picklist(TRANSACTION_KINDS);
 
 // The view a URL query names. The URL comes from outside the app, so a value
 // that does not parse is dropped, and a query without a period, or with a
-// range the API would refuse, shows `fallback`.
+// range the API would refuse, shows `fallback`. An empty minor names the
+// rows without one, and each id one row.
 export function parseView(params: URLSearchParams, fallback: YearMonth): TransactionView {
   const text = (name: string) => params.get(name) || null;
   const category = text("category");
   const kind = v.safeParse(kindSchema, params.get("kind"));
+  const ids = params.getAll("id");
   return {
     period: periodOf(params) ?? { kind: "month", month: fallback },
     account: text("account"),
     category,
-    minor: category === null ? null : text("minor"),
+    minor: category === null || !params.has("minor") ? null : { name: text("minor") },
     kind: kind.success ? kind.output : null,
     q: params.get("q") ?? "",
     includeExcluded: params.get("includeExcluded") === "true",
+    counted: params.get("counted") === "true",
+    ids: ids.length === 0 || ids.length > MAX_IDS || ids.includes("") ? null : ids,
   };
 }
 
@@ -89,10 +107,12 @@ export function viewQuery(view: TransactionView): string {
   }
   if (view.account !== null) params.set("account", view.account);
   if (view.category !== null) params.set("category", view.category);
-  if (view.category !== null && view.minor !== null) params.set("minor", view.minor);
+  if (view.category !== null && view.minor !== null) params.set("minor", view.minor.name ?? "");
   if (view.kind !== null) params.set("kind", view.kind);
   if (view.q !== "") params.set("q", view.q);
   if (view.includeExcluded) params.set("includeExcluded", "true");
+  if (view.counted) params.set("counted", "true");
+  for (const id of view.ids ?? []) params.append("id", id);
   return params.toString();
 }
 
@@ -104,6 +124,11 @@ export function transactionsHref(
   filters: Partial<TransactionFilters> = {},
 ): `/transactions?${string}` {
   return `/transactions?${viewQuery({ period, ...NO_FILTERS, ...filters })}`;
+}
+
+// The 明細 behind a month's 収入 and 支出: the rows the 収支 screen counts.
+export function monthHref(month: YearMonth): `/transactions?${string}` {
+  return transactionsHref({ kind: "month", month }, { counted: true });
 }
 
 // The period's rows, 計算対象外 included, so the screen narrows them itself
@@ -128,24 +153,34 @@ const KIND: Record<TransactionKind, (row: TransactionRow) => boolean> = {
   transfer: (row) => row.isTransfer,
 };
 
-// The rows `filters` keep, as GET /api/transactions narrows them: a
+// The rows `filters` keep. As GET /api/transactions narrows them, a
 // 計算対象外 row shows only with includeExcluded, unless it is a transfer.
+// The API has no minor, counted or ids.
 export function filterRows(rows: TransactionRow[], filters: TransactionFilters): TransactionRow[] {
   const q = filters.q.trim().toLowerCase();
+  const ids = filters.ids === null ? null : new Set(filters.ids);
   return rows.filter(
     (row) =>
       (filters.includeExcluded || !row.excluded || row.isTransfer) &&
       (filters.account === null || row.account.externalId === filters.account) &&
       (filters.category === null || row.categoryMajor === filters.category) &&
-      (filters.minor === null || row.categoryMinor === filters.minor) &&
+      (filters.minor === null || row.categoryMinor === filters.minor.name) &&
       (filters.kind === null || KIND[filters.kind](row)) &&
-      (q === "" || row.description.toLowerCase().includes(q)),
+      (q === "" || row.description.toLowerCase().includes(q)) &&
+      (!filters.counted || countsInTotals(row)) &&
+      (ids === null || ids.has(row.externalId)),
   );
 }
 
 // How many filters narrow the list, the description search left out.
 export function activeFilterCount(filters: TransactionFilters): number {
-  return [filters.account, filters.category, filters.kind].filter((value) => value !== null).length;
+  return [
+    filters.account !== null,
+    filters.category !== null,
+    filters.kind !== null,
+    filters.counted,
+    filters.ids !== null,
+  ].filter(Boolean).length;
 }
 
 const COUNTED: ReadonlySet<AccountType> = new Set(COUNTED_ACCOUNT_TYPES);
@@ -218,19 +253,24 @@ export function accountGroups(rows: TransactionRow[]): AccountGroup[] {
   });
 }
 
-export type CategoryOption = { major: string; minors: string[] };
+// A major and its minors by name, null last for the rows without one.
+export type CategoryOption = { major: string; minors: (string | null)[] };
 
-// The major categories of `rows`, the one with the most rows first, each
-// with its minors by name.
+// The major categories of `rows`, the one with the most rows first.
 export function categoryOptions(rows: TransactionRow[]): CategoryOption[] {
-  const majors = new Map<string, { count: number; minors: Set<string> }>();
+  const majors = new Map<string, { count: number; minors: Set<string | null> }>();
   for (const row of rows) {
     const major = majors.get(row.categoryMajor) ?? { count: 0, minors: new Set() };
     major.count += 1;
-    if (row.categoryMinor !== null) major.minors.add(row.categoryMinor);
+    major.minors.add(row.categoryMinor);
     majors.set(row.categoryMajor, major);
   }
   return [...majors]
     .toSorted(([a, x], [b, y]) => y.count - x.count || collator.compare(a, b))
-    .map(([major, { minors }]) => ({ major, minors: [...minors].toSorted(collator.compare) }));
+    .map(([major, { minors }]) => ({
+      major,
+      minors: [...minors].toSorted((a, b) =>
+        a === null ? 1 : b === null ? -1 : collator.compare(a, b),
+      ),
+    }));
 }

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "219123d0-2f9a-4329-9d32-4143d3e6c252",
+  "id": "f734e4db-906e-4031-b84f-a1f8c0e64724",
   "prevId": "1ff09ee2-144e-4c32-9f90-0a24c7a4a357",
   "tables": {
     "accounts": {
@@ -347,6 +347,30 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "cash_flow_reads": {
+      "name": "cash_flow_reads",
+      "columns": {
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fetched_at": {
+          "name": "fetched_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "holding_snapshots": {
       "name": "holding_snapshots",
       "columns": {
@@ -477,23 +501,6 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "ingests": {
-      "name": "ingests",
-      "columns": {
-        "fetched_at": {
-          "name": "fetched_at",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

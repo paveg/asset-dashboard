@@ -23,6 +23,7 @@ import {
   withdrawalTag,
   type CashForecast,
 } from "./cash-scope.ts";
+import { NO_FILTERS, parseView } from "./transaction-view.ts";
 
 const date = (value: string) => v.parse(isoDateSchema, value);
 const yen = (value: number) => v.parse(yenSchema, value);
@@ -261,6 +262,7 @@ const history = (first: string, last: string, least: number, most: number) => ({
   last: date(last),
   least: yen(least),
   most: yen(most),
+  payments: ["september", "october", "november"],
 });
 
 function periodic(amount: number, transferAccountExternalId: string | null): CashEvent {
@@ -332,21 +334,24 @@ describe("isWithdrawal", () => {
   });
 });
 
-// The query of the 明細 an event opens, or null.
-function filtersOf(event: CashEvent) {
+// The view of the 明細 an event opens, as the screen reads its link, or null.
+function viewOfHref(event: CashEvent) {
   const href = eventHref(event);
   return href === null
     ? null
-    : Object.fromEntries(new URL(href, "https://example.com").searchParams);
+    : parseView(
+        new URL(href, "https://example.com").searchParams,
+        v.parse(yearMonthSchema, "2026-12"),
+      );
 }
 
 describe("eventHref", () => {
-  it("opens an expected flow's series over the history its tag names", () => {
-    expect(filtersOf(periodic(-3_300, null))).toEqual({
-      from: "2026-09-15",
-      to: "2026-11-16",
+  it("opens the payments of the history an expected flow's tag names, and no other", () => {
+    expect(viewOfHref(periodic(-3_300, null))).toEqual({
+      period: { kind: "range", from: "2026-09-15", to: "2026-11-16" },
+      ...NO_FILTERS,
       account: "bank",
-      q: "水道料金",
+      ids: ["september", "october", "november"],
     });
   });
 
@@ -364,11 +369,12 @@ describe("eventHref", () => {
     });
     const period = { periodStart: date("2026-10-16"), periodEnd: date("2026-11-15") };
 
-    expect(filtersOf(withdrawal({ kind: "estimated", ...period, open: false }))).toEqual({
-      from: "2026-10-16",
-      to: "2026-11-15",
+    expect(viewOfHref(withdrawal({ kind: "estimated", ...period, open: false }))).toEqual({
+      period: { kind: "range", from: "2026-10-16", to: "2026-11-15" },
+      ...NO_FILTERS,
       account: "card",
+      counted: true,
     });
-    expect(filtersOf(withdrawal({ kind: "confirmed" }))).toBeNull();
+    expect(viewOfHref(withdrawal({ kind: "confirmed" }))).toBeNull();
   });
 });

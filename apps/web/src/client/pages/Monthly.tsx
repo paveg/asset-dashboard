@@ -9,12 +9,11 @@ import {
   type TrendRange,
   type TrendSpan,
 } from "../cashflow-trend.ts";
-import { breakdown, type CategoryRow } from "../category-breakdown.ts";
+import { breakdown, categoryHref, type CategoryRow } from "../category-breakdown.ts";
 import { CashflowChart } from "../charts/CashflowChart.tsx";
 import { currentMonth, formatMonth, shiftMonth } from "../dates.ts";
 import { formatPercent, savingsRate, toneClass, toneOf } from "../money.ts";
 import { useReportMonth } from "../report-month.ts";
-import { transactionsHref } from "../transaction-view.ts";
 import {
   Amount,
   Card,
@@ -302,14 +301,11 @@ function Breakdown({
             return (
               <li key={row.key}>
                 <Link
-                  href={transactionsHref(
-                    { kind: "month", month },
-                    { category: row.categoryMajor, minor: row.categoryMinor },
-                  )}
+                  href={categoryHref(month, row)}
                   label={`${row.name}の明細`}
                   className="grid grid-cols-[minmax(0,1fr)_auto_minmax(76px,auto)] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-1.5 hover:bg-bg lg:grid-cols-[96px_minmax(0,1fr)_minmax(88px,auto)_minmax(72px,auto)]"
                 >
-                  <span className="col-start-1 row-start-1 truncate">{row.name}</span>
+                  <span className="col-start-1 row-start-1 wrap-anywhere">{row.name}</span>
                   <span
                     aria-hidden
                     className="col-span-3 row-start-2 block h-2 rounded bg-track lg:col-span-1 lg:col-start-2 lg:row-start-1"

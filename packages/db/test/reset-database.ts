@@ -6,7 +6,7 @@ const TABLES = [
   "card_settlement_accounts",
   "asset_history",
   "liability_snapshots",
-  "ingests",
+  "cash_flow_reads",
   "card_withdrawals",
   "holding_snapshots",
   "holdings",

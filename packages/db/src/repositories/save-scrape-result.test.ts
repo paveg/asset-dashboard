@@ -17,7 +17,7 @@ import {
   liabilitySnapshots,
   transactions,
 } from "../schema.ts";
-import { yearMonthSchema } from "../types.ts";
+import { isoDateSchema, yearMonthSchema } from "../types.ts";
 import { saveScrapeResult } from "./save-scrape-result.ts";
 
 const db = createDb(env.DB);
@@ -236,19 +236,74 @@ it("replaces a card's upcoming withdrawals and keeps its past ones", async () =>
   ]);
 });
 
-async function fetchedAt() {
-  return (await shownList("2026-11")).fetchedAt;
+const OCTOBER = { start: "2026-10-01", end: "2026-10-31" };
+
+function read(fetchedAt: string, periods: { start: string; end: string }[]) {
+  return scrapeResult({ fetchedAt, cashFlowCoverage: { accountExternalIds: ["bank"], periods } });
 }
 
-it("dates the copy by the newest fetchedAt saved, in UTC, whatever order results come in", async () => {
-  expect(await fetchedAt()).toBeNull();
+async function readAt(value: string, today = "2026-12-10") {
+  return (await shownList(value, today)).readAt;
+}
 
-  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-04T00:52:00+09:00" }));
-  expect(await fetchedAt()).toBe("2026-12-03T15:52:00.000Z");
+it("dates a month's copy by its latest read, in UTC, whatever order results come in", async () => {
+  expect(await readAt("2026-11")).toBeNull();
 
-  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-02T10:00:00Z" }));
-  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-04T00:52:00+09:00" }));
-  expect(await fetchedAt()).toBe("2026-12-03T15:52:00.000Z");
+  await saveScrapeResult(db, read("2026-12-04T00:52:00+09:00", [NOVEMBER]));
+  expect(await readAt("2026-11")).toBe("2026-12-03T15:52:00.000Z");
+
+  await saveScrapeResult(db, read("2026-12-02T10:00:00Z", [NOVEMBER]));
+  expect(await readAt("2026-11")).toBe("2026-12-03T15:52:00.000Z");
+  await saveScrapeResult(db, read("2026-12-05T00:00:00Z", [NOVEMBER]));
+  expect(await readAt("2026-11")).toBe("2026-12-05T00:00:00.000Z");
+});
+
+it("keeps the age of a month a later run did not read", async () => {
+  await saveScrapeResult(db, read("2026-12-01T00:00:00Z", [OCTOBER, NOVEMBER]));
+  await saveScrapeResult(db, read("2026-12-09T00:00:00Z", [NOVEMBER]));
+  // A run that read no /cf page saves balances only.
+  await saveScrapeResult(db, scrapeResult({ fetchedAt: "2026-12-10T00:00:00Z" }));
+
+  expect(await readAt("2026-10")).toBe("2026-12-01T00:00:00.000Z");
+  expect(await readAt("2026-11")).toBe("2026-12-09T00:00:00.000Z");
+});
+
+it("dates days read at different times by the oldest read, and a day never read as unknown", async () => {
+  await saveScrapeResult(db, read("2026-12-01T00:00:00Z", [OCTOBER]));
+  await saveScrapeResult(db, read("2026-12-09T00:00:00Z", [NOVEMBER]));
+  const range = (from: string, to: string) =>
+    listTransactions(
+      db,
+      { from: date(from), to: date(to), includeExcluded: true },
+      date("2026-12-10"),
+    );
+
+  expect((await range("2026-10-16", "2026-11-15")).readAt).toBe("2026-12-01T00:00:00.000Z");
+  expect((await range("2026-11-16", "2026-11-30")).readAt).toBe("2026-12-09T00:00:00.000Z");
+  expect((await range("2026-09-30", "2026-10-01")).readAt).toBeNull();
+});
+
+it("leaves out the days after today, which hold no 明細 yet", async () => {
+  const early = { start: "2026-12-01", end: "2026-12-10" };
+  await saveScrapeResult(db, read("2026-12-10T00:00:00Z", [early]));
+
+  expect(await readAt("2026-12", "2026-12-10")).toBe("2026-12-10T00:00:00.000Z");
+  expect(await readAt("2026-12", "2026-12-11")).toBeNull();
+  expect(await readAt("2027-01", "2026-12-10")).toBeNull();
+});
+
+it("does not count a month whose page looked short as read", async () => {
+  await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS));
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      fetchedAt: "2026-12-09T00:00:00Z",
+      transactions: [],
+      cashFlowCoverage: bankCoverage(NOVEMBER),
+    }),
+  );
+
+  expect(await readAt("2026-11")).toBe("2026-12-01T00:00:00.000Z");
 });
 
 it("starts the replaced schedule at fetchedAt's date in JST", async () => {
@@ -328,13 +383,15 @@ async function storedTransactions() {
 
 const month = (value: string) => v.parse(yearMonthSchema, value);
 
+const date = (value: string) => v.parse(isoDateSchema, value);
+
 // The month's rows /api/transactions shows, 計算対象外 included.
-function shownList(value: string) {
-  return listTransactions(db, {
-    from: dayInMonth(month(value), 1),
-    to: dayInMonth(month(value), 31),
-    includeExcluded: true,
-  });
+function shownList(value: string, today = "2026-12-10") {
+  return listTransactions(
+    db,
+    { from: dayInMonth(month(value), 1), to: dayInMonth(month(value), 31), includeExcluded: true },
+    date(today),
+  );
 }
 
 async function shownIds(value: string) {

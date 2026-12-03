@@ -21,6 +21,7 @@ const salaryHistory = {
   last: day("2026-11-25"),
   least: yen(300_000),
   most: yen(300_000),
+  payments: ["salary-09", "salary-10", "salary-11"],
 };
 
 function bank(
@@ -517,6 +518,7 @@ function periodic(
       last: day("2026-11-16"),
       least: yen(Math.abs(amount)),
       most: yen(Math.abs(amount)),
+      payments: ["flow-09", "flow-10", "flow-11"],
     },
     transferAccountExternalId,
   };

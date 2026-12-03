@@ -15,7 +15,7 @@ import {
 } from "../cashflow-trend.ts";
 import { formatMonth } from "../dates.ts";
 import { formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
-import { transactionsHref } from "../transaction-view.ts";
+import { monthHref } from "../transaction-view.ts";
 import { Amount, CardTitle, InfoButton, Link, Notice, RangeSwitch } from "../ui.tsx";
 
 // Income rises from zero and expense hangs from it, with the net joining the
@@ -90,9 +90,9 @@ function Readout({ point, inProgress }: { point: CashflowMonth; inProgress: bool
           <span className="rounded-full bg-bg px-2 py-0.5 text-[11px] text-muted">集計中</span>
         )}
         <Link
-          href={transactionsHref({ kind: "month", month: point.month })}
+          href={monthHref(point.month)}
           label={`${formatMonth(point.month, true)}の明細`}
-          className="-my-2 ml-auto flex h-8 items-center gap-1 rounded-lg px-2 text-accent hover:bg-bg"
+          className="-my-3.5 ml-auto flex h-11 items-center gap-1 rounded-lg px-2 text-accent hover:bg-bg"
         >
           <List size={14} strokeWidth={1.75} aria-hidden />
           明細

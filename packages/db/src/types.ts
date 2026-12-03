@@ -344,13 +344,15 @@ export type TransactionRow = {
 };
 
 // MoneyForward's 明細 from through to, newest first. moneyforwardUrl opens
-// the month of from on MoneyForward's /cf. fetchedAt is when the newest
-// stored result was read from MoneyForward, null before the first.
+// the month of from on MoneyForward's /cf. readAt is how old the copy of
+// these days is: the oldest of their last reads (see cashFlowReads), the
+// days after today left out, as they hold no 明細 yet. It is null when one
+// of the days was never read, or when every day is after today.
 export type TransactionList = {
   from: IsoDate;
   to: IsoDate;
   moneyforwardUrl: string;
-  fetchedAt: string | null;
+  readAt: string | null;
   transactions: TransactionRow[];
 };
 

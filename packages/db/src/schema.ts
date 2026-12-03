@@ -126,10 +126,12 @@ export const liabilitySnapshots = sqliteTable("liability_snapshots", {
   items: text("items", { mode: "json" }).$type<LiabilityItem[]>().notNull(),
 });
 
-// When each stored result was read from MoneyForward: its fetchedAt, as a
-// UTC instant, so the latest sorts last. The newest says how old the copy is.
-export const ingests = sqliteTable("ingests", {
-  fetchedAt: text("fetched_at").primaryKey(),
+// Each day whose 明細 a run read whole on MoneyForward's /cf, and when it
+// last did: the result's fetchedAt, as a UTC instant, so a later read sorts
+// last. A day without a row was never read, or not since this table began.
+export const cashFlowReads = sqliteTable("cash_flow_reads", {
+  date: text("date").$type<IsoDate>().primaryKey(),
+  fetchedAt: text("fetched_at").notNull(),
 });
 
 // User config tables. The config routes are their only writer.

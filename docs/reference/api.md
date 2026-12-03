@@ -72,13 +72,18 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - 口座の種類は問いません。電子マネーやポイントの取引も返します。
 - 日付の新しい順に並べます。
 - `month` と `from`・`to` を両方付けたとき、`from` か `to` の片方だけのときは 400 です。
+- 明細の画面 (`/transactions`) は、期間の取引を計算対象外も含めてまとめて読み、絞り込みは画面で行います。画面の URL には、このルートにない絞り込みもあります。
+  - `minor` は中分類です。値が空なら、中分類のない取引だけにします。
+  - `counted=true` は、収支に数える取引だけにします。銀行、カード、証券口座の取引のうち、振替でも計算対象外でもないものです。
+  - `id` は取引の `externalId` で、繰り返して付けた取引だけにします。100 個までで、それより多いと付けなかったものとして扱います。
+  - 収支の分類と月、カードの引き落としの見込み、残高予測の「見込み」から開くリンクは、これらを使って、その額のもとになった取引だけを並べます。
 
 ```json
 {
   "from": "2026-11-01",
   "to": "2026-11-30",
   "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
-  "fetchedAt": "2026-12-03T15:52:00.000Z",
+  "readAt": "2026-12-03T15:52:00.000Z",
   "transactions": [
     {
       "externalId": "mf-...",
@@ -99,7 +104,10 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - `account` は取引の口座で、`counterpart` は振替の相手の口座です。相手が分からなければ `null` です。`type` の値は[データモデル](data-model.md#accounts)にあります。
 - `from` と `to` は返した期間です。`month` で頼んだときは、その月の 1 日と末日です。
 - `moneyforwardUrl` は MoneyForward の `/cf` で `from` の月を開く URL です。形は `/cf` の CSV ダウンロードのリンクにならっています。実際の MoneyForward で開けるかはまだ確かめていません。
-- `fetchedAt` は、保存した取り込みのうち最も新しいものを MoneyForward から読んだ時刻です。UTC の ISO 8601 で、取り込みがまだなければ `null` です。期間とは関係なく、写しがいつの時点のものかを表します。
+- `readAt` は、この期間の写しがいつの時点のものかを表します。期間の日ごとに MoneyForward の `/cf` で最後に読んだ時刻を見て、そのうち最も古い時刻を返します。UTC の ISO 8601 です。
+  - 今日 (JST) より後の日はまだ明細がないので、数えません。
+  - 一度も読んだ記録のない日が 1 日でもあれば `null` です。期間がすべて今日より後のときも `null` です。
+  - 読んだ記録は[データモデル](data-model.md#cash_flow_reads)にあります。
 
 `GET /api/cash-forecast` の期間は次のとおりです。
 

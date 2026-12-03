@@ -2,8 +2,23 @@ import { env } from "cloudflare:workers";
 import { resetDatabase } from "@asset-dashboard/db/test/reset-database";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 import { describe, expect, it, vi } from "vitest";
-import type { MonthlySummary, TransactionList } from "@asset-dashboard/db/types";
-import { filterRows, NO_FILTERS, totalsOf } from "../client/transaction-view.ts";
+import {
+  yearMonthSchema,
+  type MonthlySummary,
+  type TransactionList,
+  type TransactionRow,
+} from "@asset-dashboard/db/types";
+import * as v from "valibot";
+import { eventHref, type CashForecast } from "../client/cash-scope.ts";
+import { breakdown, categoryHref } from "../client/category-breakdown.ts";
+import {
+  filterRows,
+  monthHref,
+  NO_FILTERS,
+  parseView,
+  totalsOf,
+  transactionsApiPath,
+} from "../client/transaction-view.ts";
 import { createApp, type Bindings } from "./app.ts";
 
 const issuer = "https://team.cloudflareaccess.com";
@@ -1338,7 +1353,7 @@ describe("GET /api/transactions", () => {
     const november = await transactionList("month=2026-11");
 
     expect([november.from, november.to]).toEqual(["2026-11-01", "2026-11-30"]);
-    expect(november.fetchedAt).toBe("2026-12-09T00:00:00.000Z");
+    expect(november.readAt).toBe("2026-12-09T00:00:00.000Z");
     expect(november.moneyforwardUrl).toBe(
       "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
     );
@@ -1456,5 +1471,189 @@ describe("GET /api/transactions", () => {
       token: await sign(ingestClaims),
     });
     expect(response.status).toBe(403);
+  });
+});
+
+// What the 明細 screen lists when a drill-down opens `href`: the view its URL
+// names, the rows it fetches for the period, narrowed as it narrows them.
+async function rowsBehind(href: string) {
+  const view = parseView(
+    new URL(href, "https://example.com").searchParams,
+    v.parse(yearMonthSchema, "2026-12"),
+  );
+  const response = await asUser(transactionsApiPath(view.period));
+  expect(response.status).toBe(200);
+  return filterRows((await response.json<TransactionList>()).transactions, view);
+}
+
+const NOVEMBER = v.parse(yearMonthSchema, "2026-11");
+const sumOf = (rows: TransactionRow[]) => rows.reduce((sum, row) => sum + row.amount, 0);
+const idsOf = (rows: TransactionRow[]) => rows.map((row) => row.externalId).toSorted();
+
+describe("a drill-down", () => {
+  it("lists exactly the rows behind each category of 収支", async () => {
+    await ingest({
+      ...copyScrape,
+      transactions: [
+        ...copyScrape.transactions,
+        {
+          ...spending("no-minor", "bank-a", "2026-11-12", 1_000, SALARY, "利息"),
+          categoryMinor: null,
+        },
+      ],
+    });
+    const summary = await (await asUser("/api/summary?month=2026-11")).json<MonthlySummary>();
+
+    for (const side of ["income", "expense"] as const) {
+      for (const row of breakdown(summary, side)) {
+        const rows = await rowsBehind(categoryHref(NOVEMBER, row));
+        expect({ name: row.name, amount: sumOf(rows) * (side === "income" ? 1 : -1) }).toEqual({
+          name: row.name,
+          amount: row.amount,
+        });
+      }
+    }
+    const income = breakdown(summary, "income");
+    const food = breakdown(summary, "expense").find((row) => row.categoryMajor === "食費");
+    const noMinor = income.find((row) => row.categoryMinor === null);
+    if (!food || !noMinor) throw new Error("no 食費 or 収入 without a minor");
+    // suica-1 is 食費 of an e-money account, and ex-card is 計算対象外.
+    expect(idsOf(await rowsBehind(categoryHref(NOVEMBER, food)))).toEqual(["card-1"]);
+    expect(idsOf(await rowsBehind(categoryHref(NOVEMBER, noMinor)))).toEqual(["no-minor"]);
+  });
+
+  it("lists exactly the rows behind a month of 収支", async () => {
+    await ingest(copyScrape);
+    for (const month of ["2026-11", "2026-12"]) {
+      const summary = await (await asUser(`/api/summary?month=${month}`)).json<MonthlySummary>();
+      const rows = await rowsBehind(monthHref(v.parse(yearMonthSchema, month)));
+
+      expect(totalsOf(rows)).toEqual({
+        income: summary.income,
+        expense: summary.expense,
+        net: summary.net,
+      });
+      expect(sumOf(rows)).toBe(summary.net);
+    }
+  });
+
+  it("lists exactly the spending a card estimate sums, its transfers left out", async () => {
+    await ingest({
+      ...copyScrape,
+      transactions: [
+        ...copyScrape.transactions,
+        transfer(
+          "card-charge",
+          "card-main",
+          "2026-12-03",
+          -5_000,
+          "suica",
+          "モバイルSuicaチャージ",
+        ),
+      ],
+    });
+    await asUser("/api/card-settlements/card-main", {
+      method: "PUT",
+      body: {
+        bankExternalId: "bank-a",
+        billing: { closingDay: 15, withdrawalDay: 10, withdrawalMonthOffset: 1 },
+      },
+    });
+    const forecast = await (await asUser("/api/cash-forecast")).json<CashForecast>();
+    const estimate = forecast.total.events.find(
+      (event) =>
+        event.kind === "card_withdrawal" && event.basis.kind === "estimated" && event.basis.open,
+    );
+    const href = estimate && eventHref(estimate);
+    if (!estimate || !href) throw new Error("no estimate");
+    const rows = await rowsBehind(href);
+
+    expect(idsOf(rows)).toEqual(["card-2", "card-3"]);
+    expect(sumOf(rows)).toBe(estimate.amount);
+  });
+
+  it("lists exactly the payments a 見込み repeats, and no other row of its account", async () => {
+    await ingest({
+      ...copyScrape,
+      transactions: [
+        ...copyScrape.transactions,
+        // The salary's description: a bonus off its schedule, a payment of
+        // another minor, and a longer description.
+        spending("bonus", "bank-a", "2026-10-09", 450_000, SALARY, "給与"),
+        spending("award", "bank-a", "2026-10-31", 50_000, ["収入", "賞与"], "給与"),
+        spending("fee", "bank-a", "2026-10-30", -220, ["通信費", "その他通信費"], "給与振込手数料"),
+      ],
+    });
+    const forecast = await (await asUser("/api/cash-forecast")).json<CashForecast>();
+    const expected = forecast.total.events.filter(
+      (event) =>
+        event.kind === "income" || event.kind === "loan_repayment" || event.kind === "periodic",
+    );
+    expect(expected.map((event) => event.kind)).toEqual(
+      expect.arrayContaining(["income", "loan_repayment", "periodic"]),
+    );
+
+    for (const event of expected) {
+      const href = eventHref(event);
+      if (href === null) throw new Error("no link");
+      const rows = await rowsBehind(href);
+      const sizes = rows.map((row) => Math.abs(row.amount));
+
+      expect({ event: event.description, rows: idsOf(rows) }).toEqual({
+        event: event.description,
+        rows: event.history.payments.toSorted(),
+      });
+      expect([Math.min(...sizes), Math.max(...sizes)]).toEqual([
+        event.history.least,
+        event.history.most,
+      ]);
+    }
+    const salary = expected.find((event) => event.kind === "income");
+    if (!salary) throw new Error("no salary");
+    expect(idsOf(await rowsBehind(eventHref(salary) ?? "/transactions"))).toEqual([
+      "salary-0",
+      "salary-1",
+      "salary-2",
+    ]);
+  });
+});
+
+describe("the age of the copy", () => {
+  it("stays with a month's last read when a later run reads no /cf page", async () => {
+    await ingest({ ...copyScrape, fetchedAt: "2026-12-01T00:00:00Z" });
+    await ingest({ ...copyScrapeBase, accounts: copyScrape.accounts, transactions: [] });
+
+    expect((await transactionList("month=2026-09")).readAt).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("stays with a month's last read when a later run reads only the newest month", async () => {
+    await ingest({ ...copyScrape, fetchedAt: "2026-11-01T00:00:00Z" });
+    // A run's parts land newest month first, so a run that failed after its
+    // first part read December alone.
+    await ingest({
+      ...copyScrape,
+      transactions: copyScrape.transactions.filter((row) => row.date.startsWith("2026-12")),
+      cashFlowCoverage: {
+        ...copyScrape.cashFlowCoverage,
+        periods: [{ start: "2026-12-01", end: "2026-12-31" }],
+      },
+    });
+
+    expect((await transactionList("month=2026-09")).readAt).toBe("2026-11-01T00:00:00.000Z");
+    expect((await transactionList("month=2026-12")).readAt).toBe("2026-12-09T00:00:00.000Z");
+    // A range across both reads takes the older.
+    expect((await transactionList("from=2026-11-16&to=2026-12-15")).readAt).toBe(
+      "2026-11-01T00:00:00.000Z",
+    );
+  });
+
+  it("is unknown for a period with rows but no record of reading them", async () => {
+    // A copy saved before the reads were recorded, or by a run that read no
+    // /cf page.
+    await ingest({ ...copyScrape, cashFlowCoverage: undefined });
+    const november = await transactionList("month=2026-11");
+
+    expect(november.transactions.length).toBeGreaterThan(0);
+    expect(november.readAt).toBeNull();
   });
 });

@@ -113,7 +113,7 @@ export function Transactions() {
         {data === null ? (
           list.status === "loading" && <Skeleton className="h-8 w-56 rounded-full" />
         ) : (
-          <Freshness fetchedAt={data.fetchedAt} />
+          <Freshness readAt={data.readAt} />
         )}
         <a
           href={moneyforwardMonthUrl(monthOf(periodDays(view.period).from))}
@@ -201,25 +201,26 @@ function PeriodHeading({
   );
 }
 
-// When the copy was last read from MoneyForward, so a reader at night knows
-// how old it is.
-function Freshness({ fetchedAt }: { fetchedAt: string | null }) {
+// How old the copy of the period's 明細 is, so a reader at night knows: when
+// its days were last read from MoneyForward, the oldest of them when they
+// differ. A period with a day never read has no age to show.
+function Freshness({ readAt }: { readAt: string | null }) {
   const now = useNow();
-  const stale = fetchedAt !== null && now.getTime() - Date.parse(fetchedAt) > STALE_MS;
+  const stale = readAt !== null && now.getTime() - Date.parse(readAt) > STALE_MS;
   return (
     <Tip
-      content="MoneyForward から最後に読み込んだ日時。ここは読み取り専用の写しです"
-      className={`flex h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 text-xs ${
+      content="この期間の明細を MoneyForward から読み込んだ日時。日によって違うときは最も古い日時です。ここは読み取り専用の写しです"
+      className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
         stale ? "border-loss/40 text-loss" : "border-border bg-surface text-muted"
       }`}
     >
       <Clock size={14} strokeWidth={1.75} aria-hidden />
-      {fetchedAt === null ? (
-        "まだ読み込まれていません"
+      {readAt === null ? (
+        "読み込んだ記録がありません"
       ) : (
         <span>
-          <span className="num font-semibold text-ink">{formatJstTime(fetchedAt)}</span> 時点の写し
-          （{formatAge(fetchedAt, now)}）
+          <span className="num font-semibold text-ink">{formatJstTime(readAt)}</span> 時点の写し （
+          {formatAge(readAt, now)}）
         </span>
       )}
     </Tip>
@@ -299,21 +300,44 @@ function Filters({
     .flatMap((group) => group.accounts)
     .find((account) => account.externalId === view.account)?.name;
   const minors = categories.find((option) => option.major === view.category)?.minors ?? [];
+  const minorKnown = view.minor === null || minors.includes(view.minor.name);
+  // The panel's filters show as chips on a phone while it is closed. A
+  // drill-down's counted and ids have no control in the panel, so their
+  // chips show everywhere.
   const chips = [
-    view.account !== null && {
-      key: "account",
-      label: accountName ?? "選択中の口座",
-      clear: { account: null },
+    !open &&
+      view.account !== null && {
+        key: "account",
+        label: accountName ?? "選択中の口座",
+        clear: { account: null },
+        panel: true,
+      },
+    !open &&
+      view.category !== null && {
+        key: "category",
+        label:
+          view.minor === null ? view.category : `${view.category} / ${minorLabel(view.minor.name)}`,
+        clear: { category: null, minor: null },
+        panel: true,
+      },
+    !open &&
+      view.kind !== null && {
+        key: "kind",
+        label: KIND_OPTIONS.find((option) => option.key === view.kind)?.label ?? view.kind,
+        clear: { kind: null },
+        panel: true,
+      },
+    view.counted && {
+      key: "counted",
+      label: "収支に数える明細",
+      clear: { counted: false },
+      panel: false,
     },
-    view.category !== null && {
-      key: "category",
-      label: view.minor === null ? view.category : `${view.category} / ${view.minor}`,
-      clear: { category: null, minor: null },
-    },
-    view.kind !== null && {
-      key: "kind",
-      label: KIND_OPTIONS.find((option) => option.key === view.kind)?.label ?? view.kind,
-      clear: { kind: null },
+    view.ids !== null && {
+      key: "ids",
+      label: `見込みの元の${view.ids.length}件`,
+      clear: { ids: null },
+      panel: false,
     },
   ].filter((chip) => chip !== false);
 
@@ -393,20 +417,29 @@ function Filters({
               </option>
             ))}
           </select>
+          {/* An option's value is a string, so a minor goes in as JSON, which
+              tells null, the rows without one, from every name. */}
           {view.category !== null && (
             <select
               aria-label="中項目"
-              value={view.minor ?? ""}
-              onChange={(event) => onChange({ minor: event.target.value || null })}
+              value={view.minor === null ? "" : JSON.stringify(view.minor.name)}
+              onChange={(event) =>
+                onChange({
+                  minor:
+                    event.target.value === "" ? null : { name: JSON.parse(event.target.value) },
+                })
+              }
               className={`${control} md:max-w-40`}
             >
               <option value="">すべての中項目</option>
-              {view.minor !== null && !minors.includes(view.minor) && (
-                <option value={view.minor}>{view.minor}</option>
+              {view.minor !== null && !minorKnown && (
+                <option value={JSON.stringify(view.minor.name)}>
+                  {minorLabel(view.minor.name)}
+                </option>
               )}
               {minors.map((minor) => (
-                <option key={minor} value={minor}>
-                  {minor}
+                <option key={JSON.stringify(minor)} value={JSON.stringify(minor)}>
+                  {minorLabel(minor)}
                 </option>
               ))}
             </select>
@@ -436,10 +469,12 @@ function Filters({
           )}
         </div>
       </div>
-      {!open && chips.length > 0 && (
-        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0 md:hidden">
+      {chips.length > 0 && (
+        <ul
+          className={`m-0 flex list-none flex-wrap gap-1.5 p-0 ${chips.every((chip) => chip.panel) ? "md:hidden" : ""}`}
+        >
           {chips.map((chip) => (
-            <li key={chip.key}>
+            <li key={chip.key} className={chip.panel ? "md:hidden" : ""}>
               <button
                 type="button"
                 aria-label={`${chip.label}の絞り込みを外す`}
@@ -455,6 +490,10 @@ function Filters({
       )}
     </section>
   );
+}
+
+function minorLabel(minor: string | null): string {
+  return minor ?? "中項目なし";
 }
 
 function Switch({

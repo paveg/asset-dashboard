@@ -12,6 +12,7 @@ import {
   byDay,
   categoryOptions,
   filterRows,
+  MAX_IDS,
   NO_FILTERS,
   parseView,
   totalsOf,
@@ -53,6 +54,11 @@ function row(
   };
 }
 
+// A query naming `count` rows by id.
+function idsQuery(count: number) {
+  return Array.from({ length: count }, (_, index) => `id=mf-${index}`).join("&");
+}
+
 describe("parseView and viewQuery", () => {
   it("read back every filter they write", () => {
     const views: TransactionView[] = [
@@ -61,10 +67,18 @@ describe("parseView and viewQuery", () => {
         period: { kind: "range", from: date("2026-10-16"), to: date("2026-11-15") },
         account: "card-main",
         category: "収入",
-        minor: "給与",
+        minor: { name: "給与" },
         kind: "income",
         q: "給与 振込&100%",
         includeExcluded: true,
+        counted: true,
+        ids: ["mf-1", "mf-2,3"],
+      },
+      {
+        period: { kind: "month", month: month("2026-10") },
+        ...NO_FILTERS,
+        category: "収入",
+        minor: { name: null },
       },
     ];
     for (const view of views) {
@@ -79,10 +93,17 @@ describe("parseView and viewQuery", () => {
   });
 
   it("drops what does not parse and falls back to the given month", () => {
-    expect(read("month=2026-13&kind=refund&account=&minor=給与&includeExcluded=1")).toEqual({
+    expect(
+      read("month=2026-13&kind=refund&account=&minor=給与&includeExcluded=1&counted=1&id="),
+    ).toEqual({
       period: { kind: "month", month: NOVEMBER },
       ...NO_FILTERS,
     });
+  });
+
+  it("drops ids past the most a link names", () => {
+    expect(read(idsQuery(MAX_IDS)).ids).toHaveLength(MAX_IDS);
+    expect(read(idsQuery(MAX_IDS + 1)).ids).toBeNull();
   });
 
   it("refuses a range the API would refuse", () => {
@@ -113,12 +134,23 @@ describe("transactionsHref", () => {
   it("opens the screen on a period narrowed by the filters given", () => {
     const href = transactionsHref(
       { kind: "month", month: NOVEMBER },
-      { category: "収入", minor: "給与" },
+      { category: "収入", minor: { name: "給与" } },
     );
     expect(href).toBe(
       `/transactions?month=2026-11&category=${encodeURIComponent("収入")}&minor=${encodeURIComponent("給与")}`,
     );
-    expect(read(href.split("?")[1] ?? "")).toMatchObject({ category: "収入", minor: "給与" });
+    expect(read(href.split("?")[1] ?? "")).toMatchObject({
+      category: "収入",
+      minor: { name: "給与" },
+    });
+  });
+
+  it("names the rows without a minor with an empty minor", () => {
+    const href = transactionsHref(
+      { kind: "month", month: NOVEMBER },
+      { category: "収入", minor: { name: null } },
+    );
+    expect(href).toBe(`/transactions?month=2026-11&category=${encodeURIComponent("収入")}&minor=`);
   });
 });
 
@@ -158,9 +190,15 @@ describe("filterRows", () => {
 
   it("narrows by account, category, minor and part of the description", () => {
     expect(ids({ account: "emoney-1" })).toEqual(["suica"]);
-    expect(ids({ category: "収入", minor: "給与" })).toEqual(["salary"]);
-    expect(ids({ category: "食費", minor: "給与" })).toEqual([]);
+    expect(ids({ category: "収入", minor: { name: "給与" } })).toEqual(["salary"]);
+    expect(ids({ category: "食費", minor: { name: "給与" } })).toEqual([]);
+    expect(ids({ minor: { name: null } })).toEqual(["pay-card"]);
     expect(ids({ q: "  cafe " })).toEqual(["lunch"]);
+  });
+
+  it("keeps only the rows the totals count, or only the rows named", () => {
+    expect(ids({ counted: true, includeExcluded: true })).toEqual(["salary", "lunch", "refund"]);
+    expect(ids({ ids: ["refund", "pay-card", "gone"] })).toEqual(["refund", "pay-card"]);
   });
 });
 
@@ -216,7 +254,7 @@ describe("the filter options", () => {
   it("lists each major with its minors, the most used first", () => {
     expect(categoryOptions(rows)).toEqual([
       { major: "食費", minors: ["外食", "食料品"] },
-      { major: "振替", minors: [] },
+      { major: "振替", minors: [null] },
       { major: "日用品", minors: ["ドラッグストア"] },
     ]);
   });

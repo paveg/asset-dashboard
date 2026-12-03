@@ -10,7 +10,6 @@ import type { AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { formatDay } from "./dates.ts";
 import { formatYen } from "./money.ts";
-import type { Href } from "./router.ts";
 import { transactionsHref } from "./transaction-view.ts";
 
 // What GET /api/cash-forecast returns.
@@ -139,23 +138,24 @@ export function eventTag(event: CashEvent): { label: string; tip: string } | nul
   }
 }
 
-// The 明細 an expected amount comes from: a series' payments over the
-// history its tag names, or the card spending of a billing period. An event
-// with nothing behind it has none.
-export function eventHref(event: CashEvent): Href | null {
+// The 明細 an expected amount comes from, and no other: the payments of the
+// history its tag names, or the card's spending in a billing period, as the
+// estimate sums it, transfers left out. An event with nothing behind it has
+// none.
+export function eventHref(event: CashEvent): ReturnType<typeof transactionsHref> | null {
   switch (event.kind) {
     case "loan_repayment":
     case "income":
     case "periodic":
       return transactionsHref(
         { kind: "range", from: event.history.first, to: event.history.last },
-        { account: event.accountExternalId, q: event.description },
+        { account: event.accountExternalId, ids: event.history.payments },
       );
     case "card_withdrawal":
       return event.basis.kind === "estimated"
         ? transactionsHref(
             { kind: "range", from: event.basis.periodStart, to: event.basis.periodEnd },
-            { account: event.card.externalId },
+            { account: event.card.externalId, counted: true },
           )
         : null;
     case "recurring":

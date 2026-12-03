@@ -161,7 +161,7 @@ function AssetsCard({ assets }: { assets: Sheet["assets"] }) {
             key={row.category}
             className="flex items-center gap-2.5 border-b border-border py-3 last:border-b-0"
           >
-            <span className="min-w-0 grow truncate">{row.category}</span>
+            <span className="min-w-0 grow wrap-anywhere">{row.category}</span>
             <Amount value={row.amount} tone={row.amount === 0 ? "muted" : undefined} />
             <span className="num w-10 text-right text-muted">
               {formatPercent(Math.max(row.amount, 0) / total, "negative", 0)}
@@ -198,8 +198,10 @@ function LiabilitiesCard({ liabilities }: { liabilities: Sheet["liabilities"] })
                 className="flex items-center gap-2.5 border-b border-border py-3 last:border-b-0"
               >
                 <span className="min-w-0 grow">
-                  <span className="block truncate">{item.institution}</span>
-                  <span className="block truncate pt-0.5 text-[11px] text-muted">{item.name}</span>
+                  <span className="block wrap-anywhere">{item.institution}</span>
+                  <span className="block pt-0.5 text-[11px] wrap-anywhere text-muted">
+                    {item.name}
+                  </span>
                 </span>
                 <Amount value={item.amount} tone={item.amount === 0 ? "muted" : undefined} />
               </li>

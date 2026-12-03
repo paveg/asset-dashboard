@@ -214,7 +214,11 @@ export function createApp(
         );
       }
       return c.json(
-        await listTransactions(createDb(c.env.DB), { ...period.output, ...filter.output }),
+        await listTransactions(
+          createDb(c.env.DB),
+          { ...period.output, ...filter.output },
+          jstDateOf(now()),
+        ),
       );
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
