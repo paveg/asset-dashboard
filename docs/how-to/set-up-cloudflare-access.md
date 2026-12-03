@@ -60,8 +60,10 @@ Worker の URL は `https://asset-dashboard.<サブドメイン>.workers.dev` �
 | Account | Access: Identity Providers | Edit     |
 | Account | Access: Service Tokens     | Edit     |
 | Account | Access: Organizations      | Read     |
+| Account | Account API Tokens         | Edit     |
 
 - **Account Resources** は対象のアカウントだけにします。
+- `Account API Tokens` は、GitHub Actions がデプロイに使う API トークンを OpenTofu が作るための権限です。
 - **Zone Resources** は設定しません。`workers.dev` を使うので、ゾーンと DNS の権限は要りません。
 - 一覧に出てこない権限があれば、`Access: Apps and Policies` の Edit と `Access: Organizations, Identity Providers, and Groups` の Edit で代わりにします。
 

@@ -28,3 +28,14 @@ output "service_token_client_secret" {
   value       = cloudflare_zero_trust_access_service_token.crawler.client_secret
   sensitive   = true
 }
+
+output "account_id" {
+  description = "Cloudflare account ID. CLOUDFLARE_ACCOUNT_ID of the deploy job."
+  value       = var.account_id
+}
+
+output "deploy_api_token" {
+  description = "API token the deploy job runs wrangler with. CLOUDFLARE_API_TOKEN of the deploy job."
+  value       = cloudflare_account_token.deploy.value
+  sensitive   = true
+}

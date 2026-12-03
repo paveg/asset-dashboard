@@ -40,6 +40,18 @@ Access は、このホスト名へのリクエストをすべて Worker より�
 | 有効期限 | 1 年                                                                                    |
 | 使う場所 | Mac の crawler が `CF-Access-Client-Id` と `CF-Access-Client-Secret` ヘッダーで送ります |
 
+## デプロイ用の API トークン
+
+GitHub Actions の `deploy` ジョブが `wrangler` に渡すトークンです。
+アカウントが持つトークン (account owned token) なので、作ったユーザーのトークンとは別に残ります。
+
+| 項目     | 値                                                           |
+| -------- | ------------------------------------------------------------ |
+| 名前     | `asset-dashboard deploy`                                     |
+| 権限     | `Workers Scripts Write` と `D1 Write`。対象のアカウントだけ  |
+| 有効期限 | なし                                                         |
+| 使う場所 | GitHub の environment `production` の `CLOUDFLARE_API_TOKEN` |
+
 ## D1
 
 | 項目       | 値                                                      |

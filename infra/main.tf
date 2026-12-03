@@ -69,3 +69,30 @@ resource "cloudflare_zero_trust_access_application" "dashboard" {
     { id = cloudflare_zero_trust_access_policy.allowed_emails.id, precedence = 2 },
   ]
 }
+
+data "cloudflare_account_api_token_permission_groups_list" "all" {
+  account_id = var.account_id
+}
+
+locals {
+  # What `wrangler deploy` and `wrangler d1 migrations apply --remote` need
+  # when CLOUDFLARE_ACCOUNT_ID is set.
+  deploy_permissions = ["Workers Scripts Write", "D1 Write"]
+  # A name missing here fails the plan with that name in the error.
+  deploy_permission_ids = {
+    for group in data.cloudflare_account_api_token_permission_groups_list.all.result :
+    group.name => group.id if contains(local.deploy_permissions, group.name)
+  }
+}
+
+# The token GitHub Actions deploys with.
+resource "cloudflare_account_token" "deploy" {
+  account_id = var.account_id
+  name       = "${local.wrangler.name} deploy"
+
+  policies = [{
+    effect            = "allow"
+    permission_groups = [for name in local.deploy_permissions : { id = local.deploy_permission_ids[name] }]
+    resources         = jsonencode({ "com.cloudflare.api.account.${var.account_id}" = "*" })
+  }]
+}

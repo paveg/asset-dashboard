@@ -9,7 +9,7 @@
     "dev:worker": "wrangler dev",
     "build": "vite build",
     "db:migrate": "wrangler d1 migrations apply asset-dashboard --local",
-    "test": "vitest run",
+    "test": "vitest run && scripts/deploy.test.sh",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.worker.json"
   },
   "dependencies": {

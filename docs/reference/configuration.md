@@ -5,7 +5,7 @@ Worker、crawler、OpenTofu が読む設定値の一覧です。
 ## Worker (`apps/web`)
 
 ローカルでは `apps/web/.dev.vars` から読みます。ひな形は `apps/web/.dev.vars.example` です。
-Cloudflare では、`apps/web/scripts/deploy.sh` が OpenTofu の出力から最初の 3 つを設定します。
+Cloudflare では、`apps/web/scripts/deploy.sh` が最初の 3 つを設定します。値は、GitHub Actions では environment `production` から、手でデプロイするときは OpenTofu の出力から読みます。
 
 | 変数                             | 内容                                                                  |
 | -------------------------------- | --------------------------------------------------------------------- |
@@ -86,3 +86,22 @@ Cloudflare では、`apps/web/scripts/deploy.sh` が OpenTofu の出力から最
 | `access_application_aud`      | Worker の `ACCESS_AUD`                                                         |
 | `service_token_client_id`     | Worker の `INGEST_SERVICE_TOKEN_CLIENT_ID` と crawler の `CF_ACCESS_CLIENT_ID` |
 | `service_token_client_secret` | crawler の `CF_ACCESS_CLIENT_SECRET`。1Password にだけ保存します。             |
+| `account_id`                  | GitHub Actions の `CLOUDFLARE_ACCOUNT_ID`                                      |
+| `deploy_api_token`            | GitHub Actions の `CLOUDFLARE_API_TOKEN`                                       |
+
+## GitHub Actions の environment `production`
+
+`main` への push で動く `deploy` ジョブが読む値です。
+`infra/scripts/sync-github-deploy.sh` が OpenTofu の出力から書き込みます。
+この environment は `main` ブランチのワークフローからしか使えません。
+
+| 名前                             | 種類   | OpenTofu の出力           |
+| -------------------------------- | ------ | ------------------------- |
+| `CLOUDFLARE_API_TOKEN`           | secret | `deploy_api_token`        |
+| `INGEST_SERVICE_TOKEN_CLIENT_ID` | secret | `service_token_client_id` |
+| `CLOUDFLARE_ACCOUNT_ID`          | 変数   | `account_id`              |
+| `D1_DATABASE_ID`                 | 変数   | `d1_database_id`          |
+| `ACCESS_TEAM_DOMAIN`             | 変数   | `access_team_domain`      |
+| `ACCESS_AUD`                     | 変数   | `access_application_aud`  |
+
+変数はリポジトリが公開なので、Actions のログで誰でも読めます。秘密でない値だけを変数にしています。
