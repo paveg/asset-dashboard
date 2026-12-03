@@ -107,4 +107,13 @@ describe("redact", () => {
       ]),
     ).toBe("login failed for [redacted] with [redacted] and [redacted]");
   });
+
+  it("replaces a secret that a URL in the message carries percent-encoded", () => {
+    expect(
+      redact('navigated to "https://id.example.test/confirm?email=me%40example.com&p=a%20b%2Fc"', [
+        "me@example.com",
+        "a b/c",
+      ]),
+    ).toBe('navigated to "https://id.example.test/confirm?email=[redacted]&p=[redacted]"');
+  });
 });

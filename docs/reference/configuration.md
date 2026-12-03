@@ -25,15 +25,16 @@ Cloudflare では、`apps/web/scripts/deploy.sh` が OpenTofu の出力から最
 `--source moneyforward` で動かすときは、`op run --env-file=apps/crawler/op-refs` が 1Password の参照を解決して渡します。
 `MF_` で始まる変数は `--source moneyforward` のときだけ読みます。
 
-| 変数                      | 内容                                                                                                            |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `ASSET_DASHBOARD_URL`     | Worker の URL。`--dry-run` のときは読みません。                                                                 |
-| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須                                                       |
-| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須                                                   |
-| `MF_EMAIL`                | MoneyForward ME のメールアドレス                                                                                |
-| `MF_PASSWORD`             | MoneyForward ME のパスワード                                                                                    |
-| `MF_TOTP`                 | 6 桁のワンタイムパスワード。ログインで求められたときだけ使います。                                              |
-| `MF_STATE_PATH`           | ログインした状態の保存先。既定は `~/Library/Application Support/asset-dashboard/moneyforward-state.json` です。 |
+| 変数                      | 内容                                                                                                                                                                                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ASSET_DASHBOARD_URL`     | Worker の URL。`--dry-run` のときは読みません。                                                                                                                                                                                                                      |
+| `CF_ACCESS_CLIENT_ID`     | Access サービストークンの Client ID。ローカル以外では必須                                                                                                                                                                                                            |
+| `CF_ACCESS_CLIENT_SECRET` | Access サービストークンの Client Secret。ローカル以外では必須                                                                                                                                                                                                        |
+| `MF_EMAIL`                | MoneyForward ME のメールアドレス                                                                                                                                                                                                                                     |
+| `MF_PASSWORD`             | MoneyForward ME のパスワード                                                                                                                                                                                                                                         |
+| `MF_TOTP`                 | 6 桁のワンタイムパスワード。ログインで求められたときだけ使います。                                                                                                                                                                                                   |
+| `MF_STATE_PATH`           | ログインした状態の保存先。既定は `~/Library/Application Support/asset-dashboard/moneyforward-state.json` です。                                                                                                                                                      |
+| `MF_SAVE_HTML`            | 指定すると、読んだページの HTML をこのディレクトリに保存します。ページを読んだ時点で書くので、途中で失敗してもそこまでのページは残ります。ファイルは 0600 で、新しく作るディレクトリは 0700 です。中身は家計のデータそのものなので、読み取りを直すときだけ使います。 |
 
 ## crawler の引数 (`apps/crawler/src/run.ts`)
 

@@ -17,6 +17,9 @@ export type BrowserOptions = {
   headed: boolean;
   statePath: string;
   credentials: Credentials;
+  // Writes each raw page here as soon as it is read, so a parser failure
+  // later in the run still leaves the pages for fixing the parser.
+  savePagesTo: string | undefined;
 };
 
 const ME = "https://moneyforward.com";
@@ -70,7 +73,10 @@ export async function capturePages(options: BrowserOptions): Promise<RawPages> {
     }
     await saveState(context, options.statePath);
 
-    const pages = await withNoGroup(page, () => readPages(page, options.months));
+    const keep: KeepPage = options.savePagesTo
+      ? (name, html) => writePrivate(options.savePagesTo ?? "", name, html)
+      : async () => undefined;
+    const pages = await withNoGroup(page, () => readPages(page, options.months, keep));
     await saveState(context, options.statePath);
     return pages;
   } finally {
@@ -78,16 +84,20 @@ export async function capturePages(options: BrowserOptions): Promise<RawPages> {
   }
 }
 
-async function readPages(page: Page, months: number): Promise<RawPages> {
+type KeepPage = (name: string, html: string) => Promise<void>;
+
+async function readPages(page: Page, months: number, keep: KeepPage): Promise<RawPages> {
   await page.goto(URLS.home, { waitUntil: "domcontentloaded" });
   await page.locator(".facilities.accounts-list").first().waitFor({ state: "attached" });
   const home = await page.content();
+  await keep("home.html", home);
 
   await page.goto(URLS.portfolio, { waitUntil: "domcontentloaded" });
   await page.locator("h1.heading-normal").first().waitFor({ state: "visible" });
   const portfolio = await page.content();
+  await keep("portfolio.html", portfolio);
 
-  const cashFlowMonths = await readCashFlow(page, months);
+  const cashFlowMonths = await readCashFlow(page, months, keep);
 
   const cardDetails: RawPages["cardDetails"] = [];
   for (const mfId of cardMfIds(home)) {
@@ -96,7 +106,9 @@ async function readPages(page: Page, months: number): Promise<RawPages> {
     if (!response?.ok() || new URL(page.url()).pathname !== expectedPath) {
       throw new Error(`card ${cardDetails.length + 1}: detail page did not open`);
     }
-    cardDetails.push({ mfId, html: await page.content() });
+    const html = await page.content();
+    await keep(`card-${cardDetails.length}.html`, html);
+    cardDetails.push({ mfId, html });
   }
 
   log("captured", { cashFlowMonths: cashFlowMonths.length, cards: cardDetails.length });
@@ -105,19 +117,23 @@ async function readPages(page: Page, months: number): Promise<RawPages> {
 
 // /cf opens on the period last viewed, so it first returns to today's period,
 // then steps back one period at a time.
-async function readCashFlow(page: Page, months: number): Promise<string[]> {
+async function readCashFlow(page: Page, months: number, keep: KeepPage): Promise<string[]> {
   await page.goto(URLS.cashFlow, { waitUntil: "domcontentloaded" });
   await page.locator(SELECTORS.cashFlowTable).waitFor({ state: "visible" });
 
   const today = jstDateOf(new Date());
-  const shown = parseCashFlowPage(await page.content());
+  const first = await page.content();
+  await keep("cf-first.html", first);
+  const shown = parseCashFlowPage(first);
   if (!(shown.start <= today && today <= shown.end)) {
     await switchCashFlowPeriod(page, SELECTORS.cashFlowToday);
   }
 
   const pages: string[] = [];
   for (let index = 0; index < months; index++) {
-    pages.push(await page.content());
+    const html = await page.content();
+    await keep(`cf-${index}.html`, html);
+    pages.push(html);
     if (index < months - 1) await switchCashFlowPeriod(page, SELECTORS.cashFlowPrev);
   }
   return pages;
@@ -178,10 +194,26 @@ async function waitForUrlChange(page: Page, timeout = 2000): Promise<void> {
   await page.waitForURL((url) => url.toString() !== initial, { timeout }).catch(() => undefined);
 }
 
-// No value from credentials reaches a selector, so a Playwright error cannot
-// print one.
+// A Playwright error can quote a filled value or a visited URL. run.ts
+// redacts the credentials (also URL-encoded) from every error, and the waits
+// below report origin and path only.
 async function login(page: Page, credentials: Credentials, headed: boolean): Promise<void> {
   await page.goto(URLS.idSignIn, { waitUntil: "domcontentloaded" });
+  // A saved state can still hold a live ID login while the ME one expired.
+  // ID then sends /sign_in on to /me, with no form to fill.
+  const idSignedIn = await page
+    .waitForURL((url) => !url.pathname.startsWith("/sign_in"), { timeout: 3000 })
+    .then(() => true)
+    .catch(() => false);
+  if (idSignedIn) {
+    log("login", { step: "ID session still valid" });
+  } else {
+    await signInToId(page, credentials, headed);
+  }
+  await signInToMe(page, credentials);
+}
+
+async function signInToId(page: Page, credentials: Credentials, headed: boolean): Promise<void> {
   await page.locator(SELECTORS.email).fill(credentials.email);
   await page.locator(SELECTORS.submit).click();
   await page.locator(SELECTORS.password).fill(credentials.password);
@@ -207,7 +239,7 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
     }
     // Lets the user type an emailed or app code in the window; the saved
     // session then carries later runs.
-    log("login", { step: "type the code in the browser window", heading });
+    log("login", { step: "type the code in the browser window" });
     await otpInput.waitFor({ state: "hidden", timeout: 180_000 });
   } else if (otpRequired && credentials.totp) {
     log("login", { step: "one-time password" });
@@ -226,23 +258,27 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
 
   // The ID sign-in ends on id.moneyforward.com/me. Starting the ME sign-in
   // before that redirect lands aborts it, so wait for it first.
-  await page.waitForURL((url) => url.origin === ID && !url.pathname.startsWith("/sign_in"), {
-    timeout: 30_000,
-  });
+  await waitForPage(
+    page,
+    "ID sign-in",
+    (url) => url.origin === ID && !url.pathname.startsWith("/sign_in"),
+    30_000,
+  );
+}
+
+async function signInToMe(page: Page, credentials: Credentials): Promise<void> {
   await page.goto(URLS.meSignIn, { waitUntil: "commit" }).catch((error: unknown) => {
     if (!String(error).includes("ERR_ABORTED")) throw error;
   });
-  await page
-    .waitForURL(
-      (url) =>
-        url.href.includes("account_selector") ||
-        url.href.startsWith(URLS.idPassword) ||
-        (url.origin === ME && !url.href.startsWith(URLS.meSignIn)),
-      { timeout: 30_000 },
-    )
-    .catch((error: unknown) => {
-      throw new Error(`ME sign-in stopped at ${pathOf(page.url())}`, { cause: error });
-    });
+  await waitForPage(
+    page,
+    "ME sign-in",
+    (url) =>
+      url.href.includes("account_selector") ||
+      url.href.startsWith(URLS.idPassword) ||
+      (url.origin === ME && !url.href.startsWith(URLS.meSignIn)),
+    30_000,
+  );
 
   if (page.url().includes("account_selector")) {
     const buttons = page.locator("button");
@@ -256,15 +292,18 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
     );
     if (index < 0) throw new Error("account selector: no button for this account");
     await buttons.nth(index).click();
-    await page.waitForURL((url) => url.href.startsWith(URLS.idPassword) || url.origin === ME, {
-      timeout: 15_000,
-    });
+    await waitForPage(
+      page,
+      "account selector",
+      (url) => url.href.startsWith(URLS.idPassword) || url.origin === ME,
+      15_000,
+    );
   }
 
   if (page.url().startsWith(URLS.idPassword)) {
     await page.locator(SELECTORS.mePassword).first().fill(credentials.password);
     await page.locator(SELECTORS.meSignIn).click();
-    await page.waitForURL((url) => url.origin === ME, { timeout: 30_000 });
+    await waitForPage(page, "ME password", (url) => url.origin === ME, 30_000);
   }
 
   if (!(await isLoggedIn(page))) {
@@ -273,11 +312,24 @@ async function login(page: Page, credentials: Credentials, headed: boolean): Pro
   log("login", { step: "done" });
 }
 
+// Playwright's own timeout message lists every URL visited during the wait,
+// query strings included, which can carry the email or a token. This reports
+// where the page stopped, as origin and path only.
+async function waitForPage(
+  page: Page,
+  step: string,
+  reached: (url: URL) => boolean,
+  timeout: number,
+): Promise<void> {
+  await page.waitForURL(reached, { timeout }).catch(() => {
+    throw new Error(`${step} stopped at ${pathOf(page.url())}`);
+  });
+}
+
 // The session holds cookies that log in as the user, so only the user may
 // read it. It is written whole, then renamed into place.
 async function saveState(context: BrowserContext, file: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-  await chmod(path.dirname(file), 0o700);
   const temporary = `${file}.${process.pid}.tmp`;
   await writeFile(temporary, JSON.stringify(await context.storageState()), { mode: 0o600 });
   await chmod(temporary, 0o600);
@@ -285,6 +337,15 @@ async function saveState(context: BrowserContext, file: string): Promise<void> {
 }
 
 // Origin and path only: query strings can carry tokens.
+// Writes a file only the user may read, replacing one that was readable by
+// others. A directory it creates is 0700; an existing one keeps its mode.
+async function writePrivate(directory: string, name: string, content: string): Promise<void> {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const file = path.join(directory, name);
+  await writeFile(file, content, { mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
 function pathOf(href: string): string {
   const url = new URL(href);
   return `${url.origin}${url.pathname}`;
