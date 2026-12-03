@@ -863,9 +863,30 @@ describe("investments and history", () => {
       },
     ]);
     expect(await netWorth.json()).toEqual([
-      { month: "2013-11", date: "2013-11-30", total: 300_000 },
-      { month: "2026-10", date: "2026-10-31", total: 2_020_000 },
-      { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
+      {
+        month: "2013-11",
+        date: "2013-11-30",
+        total: 300_000,
+        byCategory: [{ category: "預金・現金", amount: 300_000 }],
+      },
+      {
+        month: "2026-10",
+        date: "2026-10-31",
+        total: 2_020_000,
+        byCategory: [
+          { category: "預金・現金", amount: 1_120_000 },
+          { category: "投資信託", amount: 900_000 },
+        ],
+      },
+      {
+        month: "2026-11",
+        date: "2026-11-30",
+        total: 2_120_000,
+        byCategory: [
+          { category: "預金・現金", amount: 1_120_000 },
+          { category: "投資信託", amount: 1_000_000 },
+        ],
+      },
     ]);
   });
 
@@ -873,7 +894,15 @@ describe("investments and history", () => {
     await ingest(householdScrape);
 
     expect(await (await asUser("/api/net-worth-history?months=1")).json()).toEqual([
-      { month: "2026-11", date: "2026-11-30", total: 2_120_000 },
+      {
+        month: "2026-11",
+        date: "2026-11-30",
+        total: 2_120_000,
+        byCategory: [
+          { category: "預金・現金", amount: 1_120_000 },
+          { category: "投資信託", amount: 1_000_000 },
+        ],
+      },
     ]);
   });
 
