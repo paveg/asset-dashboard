@@ -219,17 +219,25 @@ type RowKind = {
 // Columns of #cf-detail-table.
 const CF = { date: 1, description: 2, amount: 3, account: 4, major: 5, minor: 6 };
 
-// What a template row of /cf shows, read from its markup. A row whose meaning
-// is unknown (a transfer box MoneyForward names transfer_account_box_02) is
-// never used.
-function kindOfTemplate($: CheerioAPI, row: Element): RowKind | null {
+// What a template row of /cf shows, read from its markup. An incoming
+// transfer whose other side is 未設定 holds the editable 「未設定」 in
+// .transfer_account_box_02, before a .transfer_account_box that names the
+// row's own account: 未設定 can only be the other side.
+function kindOfTemplate($: CheerioAPI, row: Element): RowKind {
   const cells = $(row).children("td");
   const account = cells.eq(CF.account);
-  if (account.find(".transfer_account_box_02").length > 0) return null;
   const box = account.children(".transfer_account_box");
+  const otherSideFirst = account.children(".transfer_account_box_02");
   return {
     direction: cells.eq(CF.amount).text().includes("-") ? "out" : "in",
-    transfer: box.length === 0 ? "none" : box.text().includes("未設定") ? "unset" : "set",
+    transfer:
+      otherSideFirst.length > 0
+        ? "unset"
+        : box.length === 0
+          ? "none"
+          : box.text().includes("未設定")
+            ? "unset"
+            : "set",
     excluded: $(row).hasClass("mf-grayout"),
     manual: account.hasClass("sub_account_id_hash"),
     uncategorized: cells.eq(CF.major).find(".btn-danger").length > 0,
@@ -284,7 +292,7 @@ export function renderCashFlow(
     .toSorted((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   for (const transaction of shown) {
     const wanted = kindOfTransaction(transaction);
-    const match = rows.find(({ kind }) => kind && JSON.stringify(kind) === JSON.stringify(wanted));
+    const match = rows.find(({ kind }) => JSON.stringify(kind) === JSON.stringify(wanted));
     if (!match) {
       throw new Error(`twin: the real pages hold no /cf row for ${JSON.stringify(wanted)}`);
     }
@@ -299,7 +307,11 @@ export function renderCashFlow(
     const account = cells.eq(CF.account);
     const name = accountName(scenario, transaction.accountId);
     if (transaction.kind === "transfer") {
-      setText(account, name);
+      if (account.children(".transfer_account_box_02").length > 0) {
+        setText(account.children(".transfer_account_box"), name);
+      } else {
+        setText(account, name);
+      }
       if (transaction.counterpartId) {
         setText(
           account.children(".transfer_account_box"),

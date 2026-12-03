@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
+import { resetDatabase } from "@asset-dashboard/db/test/reset-database";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp, type Bindings } from "./app.ts";
 
 const issuer = "https://team.cloudflareaccess.com";
@@ -179,8 +180,28 @@ describe("ingest", () => {
       cardWithdrawals: 0,
       assetHistory: 0,
       liabilities: 0,
+      deletionSkipped: [],
     });
 
+    const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
+    expect(await summary.json()).toMatchObject({ income: 300_000 });
+  });
+
+  it("reports and logs a month whose page lists none of its stored rows, and keeps them", async () => {
+    const november = { start: "2026-11-01", end: "2026-11-30" };
+    const cashFlowCoverage = { accountExternalIds: ["bank"], periods: [november] };
+    await ingest({ ...scrapeResult, cashFlowCoverage });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await send("/api/ingest", {
+      method: "POST",
+      token: await sign(ingestClaims),
+      body: { ...scrapeResult, transactions: [], cashFlowCoverage },
+    });
+    const counts = { ...november, stored: 1, missing: 1, listed: 0 };
+    expect(await response.json()).toMatchObject({ deletionSkipped: [counts] });
+    expect(warn.mock.calls).toEqual([[JSON.stringify({ event: "deletion-skipped", ...counts })]]);
+    warn.mockRestore();
     const summary = await send("/api/summary?month=2026-11", { token: await sign(userClaims) });
     expect(await summary.json()).toMatchObject({ income: 300_000 });
   });
@@ -1024,6 +1045,369 @@ describe("authorization of forecast routes", () => {
     const body = method === "GET" ? undefined : {};
     const response = await send(path, { method, token: await sign(ingestClaims), body });
 
+    expect(response.status).toBe(403);
+  });
+});
+
+// One MoneyForward state, stored twice: as the crawler stored it before it
+// kept every account and the 計算対象外 rows (legacyScrape), and as it stores
+// it now (copyScrape). Every figure must read the same from both.
+const copyAccounts = {
+  legacy: [
+    account("bank-a", "普通預金", "A銀行", "bank"),
+    account("bank-b", "普通預金B", "B銀行", "bank"),
+    account("card-main", "メインカード", "Aカード", "card"),
+    account("nisa", "NISA", "C証券", "securities"),
+  ],
+  added: [
+    account("suica", "モバイルSuica", "モバイルSuica", "emoney"),
+    account("points", "Tポイント", "Tポイント", "point"),
+    account("wallet", "財布", "財布", "wallet"),
+    // Registered under a bank's and a card's name. /cf rows naming those go
+    // to the bank and the card, so these two have none and no coverage.
+    account("bank-a-points", "普通預金", "A銀行ポイント", "point"),
+    account("card-main-prepaid", "メインカード", "Aカードプリペイド", "emoney"),
+  ],
+};
+
+type CopyRow = {
+  externalId: string;
+  accountExternalId: string;
+  date: string;
+  amount: number;
+  categoryMajor: string;
+  categoryMinor: string | null;
+  description: string;
+  isTransfer: boolean;
+  counterpartAccountExternalId: string | null;
+  excluded?: boolean;
+};
+
+const spending = (
+  externalId: string,
+  accountExternalId: string,
+  date: string,
+  amount: number,
+  [categoryMajor, categoryMinor]: [string, string],
+  description: string,
+): CopyRow => ({
+  externalId,
+  accountExternalId,
+  date,
+  amount,
+  categoryMajor,
+  categoryMinor,
+  description,
+  isTransfer: false,
+  counterpartAccountExternalId: null,
+});
+
+const transfer = (
+  externalId: string,
+  accountExternalId: string,
+  date: string,
+  amount: number,
+  counterpartAccountExternalId: string | null,
+  description: string,
+): CopyRow => ({
+  externalId,
+  accountExternalId,
+  date,
+  amount,
+  categoryMajor: "振替",
+  categoryMinor: null,
+  description,
+  isTransfer: true,
+  counterpartAccountExternalId,
+});
+
+const SALARY: [string, string] = ["収入", "給与"];
+const MORTGAGE: [string, string] = ["住宅", "住宅ローン"];
+const ELECTRICITY: [string, string] = ["水道・光熱費", "電気代"];
+const FOOD: [string, string] = ["食費", "外食"];
+
+// The rows both crawlers keep. A charge to モバイルSuica names an account the
+// old crawler did not keep, so it stored the other side as unknown.
+const keptRows = (suica: string | null, transfersExcluded: boolean): CopyRow[] => [
+  ...["2026-09-25", "2026-10-23", "2026-11-25"].map((date, index) =>
+    spending(`salary-${index}`, "bank-a", date, 300_000, SALARY, "給与"),
+  ),
+  ...["2026-09-28", "2026-10-27", "2026-11-27"].map((date, index) =>
+    spending(`mortgage-${index}`, "bank-a", date, -50_000, MORTGAGE, "住宅ローン"),
+  ),
+  ...(
+    [
+      ["2026-09-15", -6_000],
+      ["2026-10-15", -7_000],
+      ["2026-11-16", -6_500],
+    ] as const
+  ).map(([date, amount], index) =>
+    spending(`electricity-${index}`, "bank-a", date, amount, ELECTRICITY, "電気料金"),
+  ),
+  ...["2026-09-10", "2026-10-12", "2026-11-10"].map((date, index) => ({
+    ...transfer(`move-${index}`, "bank-a", date, -20_000, "bank-b", "振替 B銀行"),
+    excluded: transfersExcluded,
+  })),
+  // MoneyForward filed the charges through November as spending, and
+  // December's as a transfer to モバイルSuica, which pays December's due
+  // month of the series only while its other side is unknown.
+  ...["2026-09-07", "2026-10-05", "2026-11-05"].map((date, index) =>
+    spending(`charge-${index}`, "bank-a", date, -3_000, ["その他", "電子マネー"], "オートチャージ"),
+  ),
+  {
+    ...transfer("charge-3", "bank-a", "2026-12-07", -3_000, suica, "オートチャージ"),
+    excluded: transfersExcluded,
+  },
+  {
+    ...transfer("pay-card", "bank-a", "2026-11-27", -30_000, "card-main", "口座振替 カード"),
+    excluded: transfersExcluded,
+  },
+  spending("card-1", "card-main", "2026-11-05", -10_000, FOOD, "レストラン"),
+  spending("card-2", "card-main", "2026-11-20", -4_000, ["日用品", "雑貨"], "雑貨店"),
+  spending("card-3", "card-main", "2026-12-02", -2_000, ["交通費", "電車"], "電車"),
+];
+
+// Rows only the crawler that copies MoneyForward keeps: the 計算対象外 ones
+// and those of the other account types.
+const addedRows: CopyRow[] = [
+  { ...spending("ex-salary", "bank-a", "2026-11-26", 100_000, SALARY, "給与"), excluded: true },
+  {
+    ...spending("ex-mortgage", "bank-a", "2026-11-28", -50_000, MORTGAGE, "住宅ローン"),
+    excluded: true,
+  },
+  {
+    ...spending("ex-electricity", "bank-a", "2026-12-01", -9_999, ELECTRICITY, "電気料金"),
+    excluded: true,
+  },
+  { ...spending("ex-card", "card-main", "2026-11-10", -7_777, FOOD, "レストラン"), excluded: true },
+  spending("suica-1", "suica", "2026-11-06", -800, ["食費", "コンビニ"], "コンビニ"),
+  {
+    ...transfer("suica-charged", "suica", "2026-11-05", 3_000, "bank-a", "チャージ"),
+    excluded: true,
+  },
+  spending("points-1", "points", "2026-11-01", 100, ["収入", "ポイント"], "ポイント付与"),
+  spending("wallet-1", "wallet", "2026-12-01", -300, FOOD, "屋台"),
+];
+
+const copyScrapeBase = {
+  fetchedAt: "2026-12-09T00:00:00Z",
+  snapshots: [
+    { accountExternalId: "bank-a", date: "2026-12-09", category: "預金・現金", amount: 800_000 },
+    { accountExternalId: "bank-b", date: "2026-12-09", category: "預金・現金", amount: 300_000 },
+    { accountExternalId: "nisa", date: "2026-12-09", category: "投資信託", amount: 500_000 },
+  ],
+  holdings: [
+    { externalId: "world", accountExternalId: "nisa", name: "全世界株式", kind: "投資信託" },
+  ],
+  holdingSnapshots: [
+    {
+      holdingExternalId: "world",
+      date: "2026-12-09",
+      value: 500_000,
+      cost: 400_000,
+      dailyChange: 1_000,
+    },
+  ],
+  cardWithdrawals: [],
+  assetHistory: [
+    { date: "2026-11-30", category: "預金・現金", amount: 1_050_000 },
+    { date: "2026-11-30", category: "投資信託", amount: 490_000 },
+    { date: "2026-12-09", category: "預金・現金", amount: 1_100_000 },
+    { date: "2026-12-09", category: "投資信託", amount: 500_000 },
+  ],
+  liabilities: {
+    date: "2026-12-09",
+    items: [
+      {
+        category: "クレジットカード利用残高",
+        name: "ご利用残高",
+        institution: "Aカード",
+        amount: 16_000,
+      },
+    ],
+  },
+};
+
+// The old crawler's result had no excluded flag and no coverage.
+const legacyScrape = {
+  ...copyScrapeBase,
+  accounts: copyAccounts.legacy,
+  transactions: keptRows(null, false).map(({ excluded: _excluded, ...row }) => row),
+};
+
+const copyScrape = {
+  ...copyScrapeBase,
+  accounts: [...copyAccounts.legacy, ...copyAccounts.added],
+  transactions: [...keptRows("suica", true), ...addedRows],
+  cashFlowCoverage: {
+    accountExternalIds: [...copyAccounts.legacy, ...copyAccounts.added]
+      .map((row) => row.externalId)
+      .filter((externalId) => !["bank-a-points", "card-main-prepaid"].includes(externalId)),
+    periods: [{ start: "2026-09-01", end: "2026-12-31" }],
+  },
+};
+
+// An earlier run of the copy saw two rows MoneyForward has since deleted.
+const copyScrapeWithDeletedRows = {
+  ...copyScrape,
+  fetchedAt: "2026-12-08T00:00:00Z",
+  transactions: [
+    ...copyScrape.transactions,
+    spending("deleted-salary", "bank-a", "2026-11-24", 50_000, SALARY, "給与"),
+    spending("deleted-dinner", "card-main", "2026-11-21", -8_000, FOOD, "レストラン"),
+  ],
+};
+
+const FIGURE_ROUTES = [
+  "/api/summary?month=2026-11",
+  "/api/summary?month=2026-12",
+  "/api/cashflow?from=2026-09&to=2026-12",
+  "/api/assets",
+  "/api/balance-sheet",
+  "/api/holdings",
+  "/api/investment-history",
+  "/api/net-worth-history",
+  "/api/banks",
+  "/api/card-settlements",
+];
+
+// Every figure, before and after the card gets a billing rule, so the
+// derived settlement bank and the card estimates both show.
+async function figuresOf(...scrapes: unknown[]) {
+  await resetDatabase(env.DB);
+  for (const scrape of scrapes) await ingest(scrape);
+  const read = async (route: string) => [route, await (await asUser(route)).json()] as const;
+  const before = Object.fromEntries(await Promise.all(FIGURE_ROUTES.map(read)));
+  const configured = await asUser("/api/card-settlements/card-main", {
+    method: "PUT",
+    body: {
+      bankExternalId: "bank-a",
+      billing: { closingDay: 15, withdrawalDay: 10, withdrawalMonthOffset: 1 },
+    },
+  });
+  expect(configured.status).toBe(200);
+  const after = Object.fromEntries(
+    await Promise.all(["/api/card-settlements", "/api/cash-forecast"].map(read)),
+  );
+  return { before, after };
+}
+
+async function transactionList(query: string) {
+  const response = await asUser(`/api/transactions?${query}`);
+  expect(response.status).toBe(200);
+  return response.json<{
+    month: string;
+    moneyforwardUrl: string;
+    transactions: { externalId: string }[];
+  }>();
+}
+
+async function transactionIds(query: string) {
+  return (await transactionList(query)).transactions.map((row) => row.externalId);
+}
+
+describe("the copy of MoneyForward's 明細", () => {
+  it("leaves every figure as it was without the 計算対象外 rows, the other account types and the deleted rows", async () => {
+    const legacy = await figuresOf(legacyScrape);
+    const copy = await figuresOf(copyScrape);
+    const copyAfterDeletion = await figuresOf(copyScrapeWithDeletedRows, copyScrape);
+
+    expect(copy).toEqual(legacy);
+    expect(copyAfterDeletion).toEqual(legacy);
+    // The forecast holds each kind of flow the added rows could disturb.
+    expect(legacy.after["/api/cash-forecast"]).toMatchObject({
+      total: {
+        events: expect.arrayContaining(
+          ["card_withdrawal", "loan_repayment", "income", "periodic"].map((kind) =>
+            expect.objectContaining({ kind }),
+          ),
+        ),
+      },
+    });
+    // And the copy holds the added rows, but not the deleted ones.
+    const november = await transactionIds("month=2026-11&includeExcluded=true");
+    expect(november).toEqual(
+      expect.arrayContaining(["ex-salary", "ex-mortgage", "ex-card", "suica-1", "points-1"]),
+    );
+    expect(november).not.toContain("deleted-salary");
+    expect(november).not.toContain("deleted-dinner");
+  });
+});
+
+describe("GET /api/transactions", () => {
+  it("lists a month of every account newest first, the 計算対象外 spending left out", async () => {
+    await ingest(copyScrape);
+    const november = await transactionList("month=2026-11");
+
+    expect(november.month).toBe("2026-11");
+    expect(november.moneyforwardUrl).toBe(
+      "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+    );
+    expect(november.transactions[0]).toEqual({
+      externalId: "pay-card",
+      date: "2026-11-27",
+      amount: -30_000,
+      description: "口座振替 カード",
+      categoryMajor: "振替",
+      categoryMinor: null,
+      isTransfer: true,
+      excluded: true,
+      account: { externalId: "bank-a", name: "普通預金", type: "bank" },
+      counterpart: { externalId: "card-main", name: "メインカード", type: "card" },
+    });
+    expect(november.transactions.map((row) => row.externalId)).toEqual(
+      expect.arrayContaining(["suica-1", "suica-charged", "points-1", "charge-2"]),
+    );
+    expect(november.transactions.map((row) => row.externalId)).not.toEqual(
+      expect.arrayContaining(["ex-salary"]),
+    );
+    expect(await transactionIds("month=2026-11&includeExcluded=true")).toEqual(
+      expect.arrayContaining(["ex-salary", "ex-mortgage", "ex-card"]),
+    );
+  });
+
+  it("narrows by account, category, kind and description", async () => {
+    await ingest(copyScrape);
+
+    expect(await transactionIds("month=2026-11&account=suica")).toEqual([
+      "suica-1",
+      "suica-charged",
+    ]);
+    expect(await transactionIds("month=2026-11&category=住宅&includeExcluded=true")).toEqual([
+      "ex-mortgage",
+      "mortgage-2",
+    ]);
+    expect(await transactionIds("month=2026-11&kind=income")).toEqual(["salary-2", "points-1"]);
+    expect(await transactionIds("month=2026-11&kind=expense&account=card-main")).toEqual([
+      "card-2",
+      "card-1",
+    ]);
+    expect(await transactionIds("month=2026-12&kind=transfer")).toEqual(["charge-3"]);
+    expect(await transactionIds("month=2026-11&kind=transfer&account=bank-a")).toEqual([
+      "pay-card",
+      "move-2",
+    ]);
+    expect(await transactionIds(`month=2026-11&q=${encodeURIComponent("ローン")}`)).toEqual([
+      "mortgage-2",
+    ]);
+  });
+
+  it.each([
+    ["no month", ""],
+    ["a malformed month", "month=2026-1"],
+    ["an unknown kind", "month=2026-11&kind=refund"],
+    ["an empty account", "month=2026-11&account="],
+    ["a blank q", "month=2026-11&q=%20"],
+    ["a q over 100 characters", `month=2026-11&q=${"x".repeat(101)}`],
+    ["includeExcluded other than true or false", "month=2026-11&includeExcluded=1"],
+  ])("rejects %s with 400", async (_, query) => {
+    expect((await asUser(`/api/transactions?${query}`)).status).toBe(400);
+  });
+
+  it("forbids the ingest service token", async () => {
+    const response = await send("/api/transactions?month=2026-11", {
+      token: await sign(ingestClaims),
+    });
     expect(response.status).toBe(403);
   });
 });

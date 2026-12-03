@@ -27,10 +27,38 @@ describe("splitByMonth", () => {
 
   it("sends each transaction month once, newest first", () => {
     expect(parts.map((part) => part.transactions.map((row) => row.externalId))).toEqual([
-      ["mf-tx1001", "mf-tx1002", "mf-tx1003", "mf-tx1006", "mf-tx1007"],
+      ["mf-tx1001", "mf-tx1002", "mf-tx1003", "mf-tx1004", "mf-tx1006", "mf-tx1007"],
       ["mf-tx2002"],
       ["mf-tx2001"],
     ]);
+  });
+
+  it("covers in each part only the days of its month that a /cf period read", () => {
+    expect(parts.map((part) => part.cashFlowCoverage.periods)).toEqual([
+      [{ start: "2026-11-01", end: "2026-11-30" }],
+      [{ start: "2026-01-01", end: "2026-01-24" }],
+      [{ start: "2025-12-25", end: "2025-12-31" }],
+    ]);
+    for (const part of parts) {
+      expect(part.cashFlowCoverage.accountExternalIds).toEqual(
+        result.cashFlowCoverage.accountExternalIds,
+      );
+    }
+  });
+
+  it("sends a part for a month read with no transaction left, so its rows can go", () => {
+    const empty = {
+      ...result,
+      transactions: result.transactions.filter((row) => !row.date.startsWith("2026-01")),
+    };
+    const months = splitByMonth(empty).map((part) => ({
+      transactions: part.transactions.length,
+      periods: part.cashFlowCoverage.periods,
+    }));
+    expect(months[1]).toEqual({
+      transactions: 0,
+      periods: [{ start: "2026-01-01", end: "2026-01-24" }],
+    });
   });
 
   it("sends snapshots and holdings only with the newest month", () => {
@@ -59,13 +87,21 @@ describe("summarize", () => {
 
   it("reports counts and date ranges", () => {
     expect(JSON.parse(output)).toMatchObject({
-      accounts: { count: 4, byType: { bank: 2, card: 1, securities: 1 } },
+      accounts: { count: 5, byType: { bank: 2, card: 1, securities: 1, point: 1 } },
       transactions: {
-        count: 7,
+        count: 8,
         transfers: 3,
+        excluded: 2,
         transfersWithCounterpart: 2,
-        byMonth: { "2026-11": 5, "2026-01": 1, "2025-12": 1 },
+        byMonth: { "2026-11": 6, "2026-01": 1, "2025-12": 1 },
         dates: { from: "2025-12-28", to: "2026-11-30" },
+      },
+      cashFlowCoverage: {
+        accounts: 5,
+        periods: [
+          { start: "2026-11-01", end: "2026-11-30" },
+          { start: "2025-12-25", end: "2026-01-24" },
+        ],
       },
       snapshots: { count: 5, dates: { from: "2026-12-02", to: "2026-12-02" } },
       holdings: { count: 3 },

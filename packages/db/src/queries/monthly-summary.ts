@@ -3,13 +3,18 @@ import * as v from "valibot";
 import type { Db } from "../index.ts";
 import { addMonths, dayInMonth, monthsBetween } from "../domain/calendar.ts";
 import { INCOME_MAJOR } from "../domain/income.ts";
-import { transactions } from "../schema.ts";
+import { accounts, transactions } from "../schema.ts";
 import { yenSchema, type CashflowMonth, type MonthlySummary, type YearMonth } from "../types.ts";
+import { countedTransaction, isCountedAccountType } from "./counted.ts";
 
 // The rules every income and expense figure shares. Transfers between
 // accounts are neither, and each transaction counts as income when it brings
 // money in and as expense when it takes money out.
-const counted = eq(transactions.isTransfer, false);
+const counted = and(
+  countedTransaction,
+  eq(transactions.isTransfer, false),
+  isCountedAccountType(accounts.type),
+);
 const incomeSum = sql<number>`sum(max(${transactions.amount}, 0))`;
 const expenseSum = sql<number>`sum(max(-${transactions.amount}, 0))`;
 const amountSum = sql<number>`sum(${transactions.amount})`;
@@ -30,6 +35,7 @@ export async function getMonthlySummary(db: Db, month: YearMonth): Promise<Month
       amount: amountSum,
     })
     .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .where(and(counted, like(transactions.date, `${month}-%`)))
     .groupBy(transactions.categoryMajor, categoryMinor);
 
@@ -67,6 +73,7 @@ export async function getCashflow(
   const rows = await db
     .select({ month, income: incomeSum, expense: expenseSum })
     .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
     .where(
       and(
         counted,

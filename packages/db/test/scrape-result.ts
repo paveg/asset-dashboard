@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { scrapeResultSchema, type ScrapeResult } from "../src/types.ts";
+import { scrapeResultSchema, type AccountType, type ScrapeResult } from "../src/types.ts";
 
 type TransactionInput = {
   externalId: string;
@@ -10,8 +10,13 @@ type TransactionInput = {
   description?: string;
   accountExternalId?: string;
   isTransfer?: boolean;
+  excluded?: boolean;
   counterpartAccountExternalId?: string | null;
 };
+
+type AccountInput = { externalId: string; name: string; institution: string; type: AccountType };
+
+type CoverageInput = { accountExternalIds: string[]; periods: { start: string; end: string }[] };
 
 type SnapshotInput = {
   accountExternalId: string;
@@ -62,6 +67,7 @@ export function scrapeResult({
   fetchedAt = "2026-12-01T00:00:00Z",
   accounts = ACCOUNTS,
   transactions = [],
+  cashFlowCoverage = { accountExternalIds: [], periods: [] },
   snapshots = [],
   holdings = [],
   holdingSnapshots = [],
@@ -70,8 +76,9 @@ export function scrapeResult({
   liabilities = null,
 }: {
   fetchedAt?: string;
-  accounts?: readonly (typeof ACCOUNTS)[number][];
+  accounts?: readonly AccountInput[];
   transactions?: TransactionInput[];
+  cashFlowCoverage?: CoverageInput;
   snapshots?: SnapshotInput[];
   holdings?: HoldingInput[];
   holdingSnapshots?: HoldingSnapshotInput[];
@@ -90,6 +97,7 @@ export function scrapeResult({
       counterpartAccountExternalId: null,
       ...transaction,
     })),
+    cashFlowCoverage,
     snapshots,
     holdings: holdings.map((holding) => ({
       accountExternalId: "securities",

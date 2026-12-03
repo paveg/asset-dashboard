@@ -1,8 +1,11 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
+import * as v from "valibot";
 import { expect, it } from "vitest";
 import { ACCOUNTS, scrapeResult } from "../../test/scrape-result.ts";
 import { createDb } from "../index.ts";
+import { getMonthlySummary } from "../queries/monthly-summary.ts";
+import { listTransactions } from "../queries/transactions.ts";
 import {
   accounts,
   assetHistory,
@@ -13,6 +16,7 @@ import {
   liabilitySnapshots,
   transactions,
 } from "../schema.ts";
+import { yearMonthSchema } from "../types.ts";
 import { saveScrapeResult } from "./save-scrape-result.ts";
 
 const db = createDb(env.DB);
@@ -292,6 +296,224 @@ it("keeps the withdrawals of a card the result does not include", async () => {
   expect(await withdrawalDates()).toEqual([
     { date: "2026-11-10", amount: 80_000 },
     { date: "2026-12-10", amount: 90_000 },
+  ]);
+});
+
+async function storedTransactions() {
+  return db
+    .select({
+      externalId: transactions.externalId,
+      date: transactions.date,
+      excluded: transactions.excluded,
+    })
+    .from(transactions)
+    .orderBy(transactions.externalId);
+}
+
+const month = (value: string) => v.parse(yearMonthSchema, value);
+
+// The month's rows /api/transactions shows, 計算対象外 included.
+async function shownIds(value: string) {
+  const list = await listTransactions(db, { month: month(value), includeExcluded: true });
+  return list.transactions.map((row) => row.externalId).toSorted();
+}
+
+const NOVEMBER = { start: "2026-11-01", end: "2026-11-30" };
+
+function novemberRow(day: number) {
+  return {
+    externalId: `nov-${day}`,
+    date: `2026-11-${String(day).padStart(2, "0")}`,
+    amount: -1_000 * day,
+    categoryMajor: "食費",
+  };
+}
+
+const SIX_NOVEMBER_ROWS = [1, 2, 3, 4, 5, 6].map(novemberRow);
+
+function bankCoverage(period: { start: string; end: string }) {
+  return { accountExternalIds: ["bank"], periods: [period] };
+}
+
+function november(rows: ReturnType<typeof novemberRow>[]) {
+  return scrapeResult({ transactions: rows, cashFlowCoverage: bankCoverage(NOVEMBER) });
+}
+
+it("hides a covered account's transaction the result leaves out, in the covered period only", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        { externalId: "bank-nov-kept", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+        { externalId: "bank-nov-gone", date: "2026-11-30", amount: -200, categoryMajor: "食費" },
+        { externalId: "bank-oct", date: "2026-10-31", amount: -300, categoryMajor: "食費" },
+        {
+          externalId: "card-nov-gone",
+          accountExternalId: "card",
+          date: "2026-11-01",
+          amount: -400,
+          categoryMajor: "食費",
+        },
+        {
+          externalId: "savings-nov",
+          accountExternalId: "savings",
+          date: "2026-11-10",
+          amount: -500,
+          categoryMajor: "食費",
+        },
+      ],
+    }),
+  );
+  const next = scrapeResult({
+    transactions: [
+      { externalId: "bank-nov-kept", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+    ],
+    cashFlowCoverage: { accountExternalIds: ["bank", "card"], periods: [NOVEMBER] },
+  });
+  await saveScrapeResult(db, next);
+  const afterOnce = { nov: await shownIds("2026-11"), oct: await shownIds("2026-10") };
+  await saveScrapeResult(db, next);
+
+  expect(afterOnce).toEqual({ nov: ["bank-nov-kept", "savings-nov"], oct: ["bank-oct"] });
+  expect({ nov: await shownIds("2026-11"), oct: await shownIds("2026-10") }).toEqual(afterOnce);
+  expect((await getMonthlySummary(db, month("2026-11"))).expense).toBe(600);
+});
+
+it("hides nothing without coverage", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [
+        { externalId: "nov", date: "2026-11-05", amount: -100, categoryMajor: "食費" },
+      ],
+    }),
+  );
+  await saveScrapeResult(db, scrapeResult({}));
+
+  expect(await shownIds("2026-11")).toEqual(["nov"]);
+});
+
+it("keeps a month's rows past D1's limit on bound parameters and hides the one gone", async () => {
+  const rows = Array.from({ length: 150 }, (_, index) => ({
+    externalId: `tx-${String(index).padStart(3, "0")}`,
+    date: `2026-11-${String((index % 30) + 1).padStart(2, "0")}`,
+    amount: -100,
+    categoryMajor: "食費",
+  }));
+  const coverage = { accountExternalIds: ["bank"], periods: [NOVEMBER] };
+  await saveScrapeResult(db, scrapeResult({ transactions: rows, cashFlowCoverage: coverage }));
+  await saveScrapeResult(
+    db,
+    scrapeResult({ transactions: rows.slice(1), cashFlowCoverage: coverage }),
+  );
+
+  const shown = await shownIds("2026-11");
+  expect(shown).toHaveLength(149);
+  expect(shown).not.toContain("tx-000");
+});
+
+it("hides the one row MoneyForward deleted from a month", async () => {
+  await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS));
+  const saved = await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS.slice(1)));
+
+  expect(saved).toEqual({ deletionSkipped: [] });
+  expect(await shownIds("2026-11")).toEqual(["nov-2", "nov-3", "nov-4", "nov-5", "nov-6"]);
+  expect((await getMonthlySummary(db, month("2026-11"))).expense).toBe(20_000);
+});
+
+// A page that rendered without its rows, or with only some, must not take
+// the month's stored rows with it.
+it.each([
+  ["no row", [], { stored: 6, missing: 6, listed: 0 }],
+  ["two of six rows", SIX_NOVEMBER_ROWS.slice(0, 2), { stored: 6, missing: 4, listed: 2 }],
+])("hides nothing when the month's page lists %s", async (_, rows, counts) => {
+  await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS));
+  const before = await getMonthlySummary(db, month("2026-11"));
+  const saved = await saveScrapeResult(db, november(rows));
+
+  expect(saved).toEqual({ deletionSkipped: [{ ...NOVEMBER, ...counts }] });
+  expect(await shownIds("2026-11")).toEqual(SIX_NOVEMBER_ROWS.map((row) => row.externalId));
+  expect(await getMonthlySummary(db, month("2026-11"))).toEqual(before);
+});
+
+it("hides nothing when a month of few rows reads empty", async () => {
+  await saveScrapeResult(db, november(SIX_NOVEMBER_ROWS.slice(0, 2)));
+  const saved = await saveScrapeResult(db, november([]));
+
+  expect(saved).toEqual({
+    deletionSkipped: [{ ...NOVEMBER, stored: 2, missing: 2, listed: 0 }],
+  });
+  expect(await shownIds("2026-11")).toEqual(["nov-1", "nov-2"]);
+});
+
+// A run reads the months up to today. MoneyForward re-dated nov-1 to October,
+// which only a later, wider run reads.
+it("shows a row re-dated into a month not read again once a run reads that month", async () => {
+  const [first, second] = SIX_NOVEMBER_ROWS;
+  if (!first || !second) throw new Error("no rows");
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [first, second],
+      cashFlowCoverage: bankCoverage(NOVEMBER),
+    }),
+  );
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [second],
+      cashFlowCoverage: bankCoverage(NOVEMBER),
+    }),
+  );
+  const whileUnread = { oct: await shownIds("2026-10"), nov: await shownIds("2026-11") };
+  expect(await storedTransactions()).toContainEqual({
+    externalId: "nov-1",
+    date: "2026-11-01",
+    excluded: false,
+  });
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      transactions: [{ ...first, date: "2026-10-31" }],
+      cashFlowCoverage: bankCoverage({ start: "2026-10-01", end: "2026-10-31" }),
+    }),
+  );
+
+  expect(whileUnread).toEqual({ oct: [], nov: ["nov-2"] });
+  expect({ oct: await shownIds("2026-10"), nov: await shownIds("2026-11") }).toEqual({
+    oct: ["nov-1"],
+    nov: ["nov-2"],
+  });
+  expect((await getMonthlySummary(db, month("2026-10"))).expense).toBe(1_000);
+});
+
+it("marks a stored row 計算対象外 once MoneyForward does", async () => {
+  const row = { externalId: "dinner", date: "2026-11-05", amount: -5_000, categoryMajor: "食費" };
+  await saveScrapeResult(db, scrapeResult({ transactions: [row] }));
+  await saveScrapeResult(db, scrapeResult({ transactions: [{ ...row, excluded: true }] }));
+
+  expect(await storedTransactions()).toEqual([
+    { externalId: "dinner", date: "2026-11-05", excluded: true },
+  ]);
+});
+
+// A crawler that predates excluded sends no such field.
+it("keeps a stored row's 計算対象外 when the result does not say", async () => {
+  const payment = {
+    externalId: "pay-card",
+    date: "2026-11-27",
+    amount: -30_000,
+    categoryMajor: "振替",
+    isTransfer: true,
+    counterpartAccountExternalId: "card",
+  };
+  const coffee = { externalId: "coffee", date: "2026-11-05", amount: -500, categoryMajor: "食費" };
+  await saveScrapeResult(db, scrapeResult({ transactions: [{ ...payment, excluded: true }] }));
+  await saveScrapeResult(db, scrapeResult({ transactions: [payment, coffee] }));
+
+  expect(await storedTransactions()).toEqual([
+    { externalId: "coffee", date: "2026-11-05", excluded: false },
+    { externalId: "pay-card", date: "2026-11-27", excluded: true },
   ]);
 });
 

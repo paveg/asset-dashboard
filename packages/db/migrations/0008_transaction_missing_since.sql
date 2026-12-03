@@ -1,0 +1,1 @@
+ALTER TABLE `transactions` ADD `missing_since` text;

@@ -27,6 +27,7 @@ import {
   transactions,
 } from "../schema.ts";
 import { yenSchema, type IsoDate } from "../types.ts";
+import { countedTransaction, isCountedAccountType } from "./counted.ts";
 
 export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestion[] };
 
@@ -132,8 +133,17 @@ export async function getCashForecast(
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
-      .leftJoin(counterpart, eq(counterpart.id, transactions.counterpartAccountId))
-      .where(and(eq(accounts.type, "bank"), gte(transactions.date, historyStart))),
+      // The forecast knows no counterpart outside the counted accounts.
+      .leftJoin(
+        counterpart,
+        and(
+          eq(counterpart.id, transactions.counterpartAccountId),
+          isCountedAccountType(counterpart.type),
+        ),
+      )
+      .where(
+        and(eq(accounts.type, "bank"), countedTransaction, gte(transactions.date, historyStart)),
+      ),
   ]);
 
   const scraped = scrapedRows.map(({ confirmed, ...row }): CardWithdrawal => ({
@@ -228,6 +238,7 @@ async function cardSpending(
           billings.map((billing) => billing.cardAccountId),
         ),
         eq(transactions.isTransfer, false),
+        countedTransaction,
         gte(transactions.date, start),
         lte(transactions.date, end),
       ),

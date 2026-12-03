@@ -35,8 +35,31 @@ export const yearMonthSchema = v.pipe(
 );
 export type YearMonth = v.InferOutput<typeof yearMonthSchema>;
 
-export const ACCOUNT_TYPES = ["bank", "card", "securities"] as const;
+// The kind of each account, from the category MoneyForward lists it under.
+// other is a category this list does not name yet.
+export const ACCOUNT_TYPES = [
+  "bank",
+  "card",
+  "securities",
+  "wallet",
+  "emoney",
+  "point",
+  "ecommerce",
+  "crypto",
+  "pension",
+  "mobile",
+  "service",
+  "other",
+] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+// The account types the totals, the balances and the forecast read. Every
+// other account is kept only as a copy of MoneyForward's 明細.
+export const COUNTED_ACCOUNT_TYPES = [
+  "bank",
+  "card",
+  "securities",
+] as const satisfies AccountType[];
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1));
 
@@ -71,10 +94,29 @@ export const scrapeResultSchema = v.pipe(
         categoryMinor: v.nullable(nonEmpty),
         description: v.string(),
         isTransfer: v.boolean(),
-        // The other side of a transfer, when it is a known account. Optional
-        // so a crawler that predates it still ingests.
+        // MoneyForward's 計算対象外: left out of its totals. Absent from a
+        // crawler that predates it, which leaves a stored row's flag as it
+        // is and stores a new row as counted.
+        excluded: v.optional(v.boolean()),
+        // The other side of a transfer, when it is a known account.
         counterpartAccountExternalId: v.nullable(nonEmpty),
       }),
+    ),
+    // The /cf periods whose rows the result lists in full, for the accounts
+    // their rows can be told apart by. A stored transaction of one of these
+    // accounts, dated in one of these periods, that the result leaves out is
+    // gone from MoneyForward. Empty when the result read no /cf period.
+    cashFlowCoverage: v.optional(
+      v.object({
+        accountExternalIds: v.array(nonEmpty),
+        periods: v.array(
+          v.pipe(
+            v.object({ start: isoDateSchema, end: isoDateSchema }),
+            v.check(({ start, end }) => start <= end, "a period ends on or after its start"),
+          ),
+        ),
+      }),
+      { accountExternalIds: [], periods: [] },
     ),
     snapshots: v.array(
       v.object({
@@ -148,6 +190,7 @@ export const scrapeResultSchema = v.pipe(
       ...result.transactions.flatMap((row) =>
         row.counterpartAccountExternalId === null ? [] : [row.counterpartAccountExternalId],
       ),
+      ...result.cashFlowCoverage.accountExternalIds,
     ];
     for (const accountExternalId of new Set(referenced)) {
       if (!accountTypes.has(accountExternalId)) {
@@ -266,6 +309,43 @@ export type CashflowMonth = {
 // without a minor. Rows run from the largest outflow to the largest inflow.
 export type MonthlySummary = CashflowMonth & {
   byCategory: { categoryMajor: string; categoryMinor: string | null; amount: Yen }[];
+};
+
+export const TRANSACTION_KINDS = ["income", "expense", "transfer"] as const;
+export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
+
+// What a 明細 list may narrow a month to. category is a major category. q
+// matches part of the description. Without includeExcluded, a 計算対象外 row
+// is left out unless it is a transfer, which MoneyForward leaves out of its
+// totals either way.
+export type TransactionFilter = {
+  month: YearMonth;
+  account?: string;
+  category?: string;
+  kind?: TransactionKind;
+  q?: string;
+  includeExcluded: boolean;
+};
+
+export type AccountRef = { externalId: string; name: string; type: AccountType };
+
+// One month of MoneyForward's 明細, newest first. moneyforwardUrl opens the
+// month on MoneyForward's /cf.
+export type TransactionList = {
+  month: YearMonth;
+  moneyforwardUrl: string;
+  transactions: {
+    externalId: string;
+    date: IsoDate;
+    amount: Yen;
+    description: string;
+    categoryMajor: string;
+    categoryMinor: string | null;
+    isTransfer: boolean;
+    excluded: boolean;
+    account: AccountRef;
+    counterpart: AccountRef | null;
+  }[];
 };
 
 // date is the newest snapshot date summed and oldestDate the oldest.

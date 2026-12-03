@@ -1,7 +1,8 @@
 import { jstDateOf } from "@asset-dashboard/db/domain/calendar";
 import {
+  COUNTED_ACCOUNT_TYPES,
   scrapeResultSchema,
-  type ACCOUNT_TYPES,
+  type AccountType,
   type ScrapeResult,
 } from "@asset-dashboard/db/types";
 import * as v from "valibot";
@@ -27,23 +28,37 @@ export type RawPages = {
   cardDetails: { mfId: string; html: string }[];
 };
 
-// What the result leaves out, as counts only.
+// What the result leaves out, as counts only, and the account categories
+// stored as other because the table below lacks them.
 export type Skipped = {
-  accountsByCategory: Record<string, number>;
-  excludedTransactions: number;
+  otherAccountsByCategory: Record<string, number>;
   transactionsOfUnknownAccounts: number;
   assetRowsOfUnknownAccounts: number;
   cardsWithoutWithdrawal: number;
   historyDatesAfterToday: number;
 };
 
-// MoneyForward's account categories that map to an account type here. Other
-// categories (ポイント, 電子マネー, 通販, ...) are skipped.
-const ACCOUNT_TYPE_BY_CATEGORY: Record<string, (typeof ACCOUNT_TYPES)[number]> = {
+// The headings MoneyForward lists accounts under on its top page.
+const ACCOUNT_TYPE_BY_CATEGORY: Record<string, AccountType> = {
   銀行: "bank",
   カード: "card",
   証券: "securities",
+  財布: "wallet",
+  "電子マネー・プリペイド": "emoney",
+  ポイント: "point",
+  通販: "ecommerce",
+  "暗号資産・FX": "crypto",
+  "暗号資産・FX・貴金属": "crypto",
+  年金: "pension",
+  携帯: "mobile",
+  サービス連携: "service",
 };
+
+function accountTypeOf(category: string): AccountType {
+  return ACCOUNT_TYPE_BY_CATEGORY[category] ?? "other";
+}
+
+const COUNTED = new Set<AccountType>(COUNTED_ACCOUNT_TYPES);
 
 export function externalIdOf(mfId: string): string {
   return `mf-${mfId}`;
@@ -51,8 +66,18 @@ export function externalIdOf(mfId: string): string {
 
 export function cardMfIds(homeHtml: string): string[] {
   return parseAccountList(homeHtml)
-    .filter((account) => ACCOUNT_TYPE_BY_CATEGORY[account.category] === "card")
+    .filter((account) => accountTypeOf(account.category) === "card")
     .map((account) => account.mfId);
+}
+
+// Each name's account, or null for a name that two accounts share, which
+// matches neither.
+function byUniqueName(accounts: Input["accounts"]): Map<string, string | null> {
+  const byName = new Map<string, string | null>();
+  for (const account of accounts) {
+    byName.set(account.name, byName.has(account.name) ? null : account.externalId);
+  }
+  return byName;
 }
 
 export function buildScrapeResult(
@@ -60,54 +85,54 @@ export function buildScrapeResult(
   fetchedAt: string,
 ): { result: ScrapeResult; skipped: Skipped } {
   const skipped: Skipped = {
-    accountsByCategory: {},
-    excludedTransactions: 0,
+    otherAccountsByCategory: {},
     transactionsOfUnknownAccounts: 0,
     assetRowsOfUnknownAccounts: 0,
     cardsWithoutWithdrawal: 0,
     historyDatesAfterToday: 0,
   };
 
-  const accounts: Input["accounts"] = [];
-  for (const account of parseAccountList(pages.home)) {
-    const type = ACCOUNT_TYPE_BY_CATEGORY[account.category];
-    if (!type) {
-      skipped.accountsByCategory[account.category] =
-        (skipped.accountsByCategory[account.category] ?? 0) + 1;
-      continue;
+  const accounts: Input["accounts"] = parseAccountList(pages.home).map((account) => {
+    const type = accountTypeOf(account.category);
+    if (type === "other") {
+      skipped.otherAccountsByCategory[account.category] =
+        (skipped.otherAccountsByCategory[account.category] ?? 0) + 1;
     }
-    accounts.push({
+    return {
       externalId: externalIdOf(account.mfId),
       name: account.name,
       institution: account.name,
       type,
-    });
-  }
+    };
+  });
 
-  const kept = new Set(accounts.map((account) => account.externalId));
-  // Rows on /cf name their account only by its registered name. A name that
-  // two accounts share matches neither.
-  const byName = new Map<string, string | null>();
-  for (const account of accounts) {
-    byName.set(account.name, byName.has(account.name) ? null : account.externalId);
-  }
+  // The balances, holdings and card withdrawals are read for the counted
+  // accounts only, as the totals and the forecast read them.
+  const counted = accounts.filter((account) => COUNTED.has(account.type));
+  const countedIds = new Set(counted.map((account) => account.externalId));
+  const countedByName = byUniqueName(counted);
   const accountOf = (mfId: string | null, name: string): string | null => {
-    if (mfId) return kept.has(externalIdOf(mfId)) ? externalIdOf(mfId) : null;
-    return byName.get(name) ?? null;
+    if (mfId) return countedIds.has(externalIdOf(mfId)) ? externalIdOf(mfId) : null;
+    return countedByName.get(name) ?? null;
   };
 
+  // Rows on /cf name their account only by its registered name. A name finds
+  // the counted account as it did before the other accounts were kept, and
+  // an other account only when no counted account bears the name, so a point
+  // account named like a bank takes none of the bank's rows.
+  const byName = new Map(countedByName);
+  const otherByName = byUniqueName(accounts.filter((account) => !COUNTED.has(account.type)));
+  for (const [name, externalId] of otherByName) {
+    if (!byName.has(name)) byName.set(name, externalId);
+  }
+
   const transactions = new Map<string, Input["transactions"][number]>();
+  const periods = new Map<string, { start: string; end: string }>();
   for (const html of pages.cashFlowMonths) {
-    for (const row of parseCashFlowPage(html).transactions) {
-      // MoneyForward leaves a transfer out of its totals (計算対象外) once
-      // its other side is set, as with every 口座振替 to a card on the live
-      // page. Its link to the other account is still needed, and totals
-      // leave transfers out anyway.
-      if (row.excluded && !row.isTransfer) {
-        skipped.excludedTransactions++;
-        continue;
-      }
-      const accountExternalId = accountOf(null, row.accountName);
+    const page = parseCashFlowPage(html);
+    periods.set(`${page.start} ${page.end}`, { start: page.start, end: page.end });
+    for (const row of page.transactions) {
+      const accountExternalId = byName.get(row.accountName) ?? null;
       if (!accountExternalId) {
         skipped.transactionsOfUnknownAccounts++;
         continue;
@@ -121,11 +146,18 @@ export function buildScrapeResult(
         categoryMinor: row.categoryMinor,
         description: row.description,
         isTransfer: row.isTransfer,
+        excluded: row.excluded,
         counterpartAccountExternalId:
-          row.counterpartName === null ? null : accountOf(null, row.counterpartName),
+          row.counterpartName === null ? null : (byName.get(row.counterpartName) ?? null),
       });
     }
   }
+  // Every row of a period read is in transactions, except those of an
+  // account its name does not find.
+  const cashFlowCoverage = {
+    accountExternalIds: [...byName.values()].filter((id) => id !== null),
+    periods: [...periods.values()],
+  };
 
   const today = jstDateOf(new Date(fetchedAt));
   const portfolio = parsePortfolio(pages.portfolio);
@@ -181,7 +213,7 @@ export function buildScrapeResult(
   const cardWithdrawals: Input["cardWithdrawals"] = [];
   for (const { mfId, html } of pages.cardDetails) {
     const cardAccountExternalId = externalIdOf(mfId);
-    if (!kept.has(cardAccountExternalId)) continue;
+    if (!countedIds.has(cardAccountExternalId)) continue;
     const byStatement = new Map<string, Input["cardWithdrawals"][number]>();
     for (const withdrawal of parseCardWithdrawals(html)) {
       if (!byStatement.has(withdrawal.statementMonth)) {
@@ -213,6 +245,7 @@ export function buildScrapeResult(
     fetchedAt,
     accounts,
     transactions: [...transactions.values()],
+    cashFlowCoverage,
     snapshots: [...snapshots.values()].map((row) => ({ ...row, date: today })),
     holdings: [...holdings.entries()].map(([key, holding]) => ({
       externalId: key,

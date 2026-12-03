@@ -147,20 +147,25 @@ export function parseCashFlowPage(html: string): CashFlowPage {
 
       const accountCell = cell(CF.account);
       const transferBox = accountCell.find(".transfer_account_box");
+      const otherSideFirst = accountCell.find(".transfer_account_box_02");
       const noform = accountCell.find("div.noform span").first();
       // A transfer names this row's own account first and the other side, as
       // set on MoneyForward (「未設定」 until chosen), in .transfer_account_box.
       // On the live page a bank's 「口座振替 ビューカード」 row reads
-      // 「<bank> <box>VIEW CARD</box>」.
+      // 「<bank> <box>VIEW CARD</box>」. An incoming transfer can instead
+      // hold the editable 「未設定」 in .transfer_account_box_02, before a
+      // .transfer_account_box that names the row's own account.
       const accountName = text(
-        transferBox.length > 0
-          ? accountCell.clone().find(".transfer_account_box").remove().end().text()
-          : noform.length > 0
-            ? noform.text()
-            : accountCell.text(),
+        otherSideFirst.length > 0
+          ? transferBox.text()
+          : transferBox.length > 0
+            ? accountCell.clone().find(".transfer_account_box").remove().end().text()
+            : noform.length > 0
+              ? noform.text()
+              : accountCell.text(),
       );
 
-      const counterpart = text(transferBox.text());
+      const counterpart = text((otherSideFirst.length > 0 ? otherSideFirst : transferBox).text());
       const counterpartName = counterpart === "" || counterpart === "未設定" ? null : counterpart;
 
       const major = text(cell(CF.major).text());
