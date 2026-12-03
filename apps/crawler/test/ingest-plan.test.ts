@@ -12,6 +12,7 @@ const { result } = buildScrapeResult(
     home: fixture("home.html"),
     portfolio: fixture("portfolio.html"),
     history: fixture("history.html"),
+    liability: fixture("liability.html"),
     cashFlowMonths: [
       fixture("cash-flow-2026-11.html"),
       fixture("cash-flow-2026-01-custom-start.html"),
@@ -39,6 +40,10 @@ describe("splitByMonth", () => {
 
   it("sends the asset history once, with the newest month", () => {
     expect(parts.map((part) => part.assetHistory)).toEqual([result.assetHistory, [], []]);
+  });
+
+  it("sends the liabilities once, with the newest month", () => {
+    expect(parts.map((part) => part.liabilities)).toEqual([result.liabilities, null, null]);
   });
 
   it("keeps every card's withdrawals in every part, so no part deletes them", () => {
@@ -71,6 +76,7 @@ describe("summarize", () => {
         dates: { from: "2026-12-10", to: "2026-12-10" },
       },
       assetHistory: { count: 35, dateCount: 7, dates: { from: "2013-11-30", to: "2026-12-02" } },
+      liabilities: { date: "2026-12-02", count: 4 },
       ingestRequests: 3,
     });
   });
@@ -82,6 +88,7 @@ describe("summarize", () => {
       ...result.holdingSnapshots.flatMap((row) => [row.value, row.cost, row.dailyChange ?? 0]),
       ...result.cardWithdrawals.map((row) => row.amount),
       ...result.assetHistory.map((row) => row.amount),
+      ...(result.liabilities?.items.map((row) => row.amount) ?? []),
     ]
       .map(Math.abs)
       .filter((amount) => amount >= 100);
@@ -95,6 +102,8 @@ describe("summarize", () => {
       ...result.snapshots.map((row) => row.category),
       ...result.holdings.flatMap((row) => [row.name, row.kind]),
       ...result.assetHistory.map((row) => row.category),
+      ...(result.liabilities?.items.flatMap((row) => [row.category, row.name, row.institution]) ??
+        []),
     ].filter(Boolean);
 
     expect(amounts.length).toBeGreaterThan(10);

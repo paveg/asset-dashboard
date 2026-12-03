@@ -10,6 +10,7 @@ import {
   cardWithdrawals,
   holdings,
   holdingSnapshots,
+  liabilitySnapshots,
   transactions,
 } from "../schema.ts";
 import { saveScrapeResult } from "./save-scrape-result.ts";
@@ -25,6 +26,7 @@ async function readAllRows() {
     holdingSnapshots: await db.select().from(holdingSnapshots),
     cardWithdrawals: await db.select().from(cardWithdrawals),
     assetHistory: await db.select().from(assetHistory),
+    liabilities: await db.select().from(liabilitySnapshots),
   };
 }
 
@@ -82,6 +84,15 @@ const result = scrapeResult({
     { date, category: "投資信託", amount: index * 10_000 },
     { date, category: "暗号資産", amount: 0 },
   ]),
+  liabilities: {
+    date: "2026-12-03",
+    items: Array.from({ length: 30 }, (_, index) => ({
+      category: index === 0 ? "その他" : "クレジットカード利用残高",
+      name: index === 0 ? "ローン" : "ご利用残高",
+      institution: `Lender ${index % 10}`,
+      amount: index * 1_000,
+    })),
+  },
 });
 
 it("leaves the same rows when the same result is saved twice", async () => {
@@ -97,6 +108,7 @@ it("leaves the same rows when the same result is saved twice", async () => {
   expect(afterFirstSave.holdingSnapshots).toHaveLength(24);
   expect(afterFirstSave.cardWithdrawals).toHaveLength(2);
   expect(afterFirstSave.assetHistory).toHaveLength(157 * 3);
+  expect(afterFirstSave.liabilities).toEqual([result.liabilities]);
 });
 
 it("replaces the categories of each asset history date it lists and keeps other dates", async () => {
@@ -124,6 +136,31 @@ it("replaces the categories of each asset history date it lists and keeps other 
     { date: "2026-10-31", category: "預金・現金", amount: 500_000 },
     { date: "2026-11-30", category: "株式(現物)", amount: 20_000 },
     { date: "2026-11-30", category: "預金・現金", amount: 650_000 },
+  ]);
+});
+
+const card = (institution: string, amount: number) => ({
+  category: "クレジットカード利用残高",
+  name: "ご利用残高",
+  institution,
+  amount,
+});
+
+it("replaces the liability list of its date, even with an empty one, and keeps other dates", async () => {
+  const earlier = { date: "2026-12-02", items: [card("Card A", 10_000)] };
+  await saveScrapeResult(db, scrapeResult({ liabilities: earlier }));
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      liabilities: { date: "2026-12-03", items: [card("Card A", 20_000), card("Card B", 5_000)] },
+    }),
+  );
+  await saveScrapeResult(db, scrapeResult({ liabilities: { date: "2026-12-03", items: [] } }));
+  await saveScrapeResult(db, scrapeResult({ liabilities: null }));
+
+  expect(await db.select().from(liabilitySnapshots).orderBy(liabilitySnapshots.date)).toEqual([
+    earlier,
+    { date: "2026-12-03", items: [] },
   ]);
 });
 
@@ -275,5 +312,6 @@ it("saves nothing when one statement in the batch fails", async () => {
     holdingSnapshots: [],
     cardWithdrawals: [],
     assetHistory: [],
+    liabilities: [],
   });
 });

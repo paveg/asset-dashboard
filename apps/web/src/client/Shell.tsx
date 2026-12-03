@@ -36,7 +36,7 @@ export function Shell({ current, children }: { current: Route; children: ReactNo
       </div>
       <nav
         aria-label="メイン"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-surface px-2 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface px-2 pb-[max(12px,env(safe-area-inset-bottom))] md:hidden"
       >
         {ROUTES.map((route) => (
           <NavLink key={route.path} route={route} current={current} iconOnly>

@@ -1,5 +1,6 @@
 import { createDb } from "@asset-dashboard/db";
 import { addDays, endOfMonth, jstDateOf } from "@asset-dashboard/db/domain/calendar";
+import { getBalanceSheet } from "@asset-dashboard/db/queries/balance-sheet";
 import { getCashForecast } from "@asset-dashboard/db/queries/cash-forecast";
 import {
   listBanks,
@@ -139,6 +140,9 @@ export function createApp(
       return c.json(await getMonthlySummary(createDb(c.env.DB), month.output));
     })
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
+    .get("/api/balance-sheet", requireUser, async (c) =>
+      c.json(await getBalanceSheet(createDb(c.env.DB))),
+    )
     .get("/api/cash-forecast", requireUser, async (c) => {
       const range = v.safeParse(forecastRangeSchema, c.req.query());
       if (!range.success) return c.json({ error: "from and to must be YYYY-MM-DD" }, 400);
@@ -237,6 +241,7 @@ export function createApp(
         holdingSnapshots: result.output.holdingSnapshots.length,
         cardWithdrawals: result.output.cardWithdrawals.length,
         assetHistory: result.output.assetHistory.length,
+        liabilities: result.output.liabilities?.items.length ?? 0,
       });
     })
     .all("/api/*", (c) => c.json({ error: "not found" }, 404))

@@ -8,6 +8,7 @@ describe("routeOf", () => {
     expect(routeOf("/investments//").page).toBe("investments");
     expect(routeOf("/").page).toBe("home");
     expect(routeOf("/settings").page).toBe("settings");
+    expect(routeOf("/balance-sheet/").page).toBe("balance-sheet");
   });
 
   it("shows home for an unknown path", () => {

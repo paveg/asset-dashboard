@@ -1,0 +1,176 @@
+import type { BalanceSheet as Sheet, IsoDate } from "@asset-dashboard/db/types";
+import { CalendarDays, Inbox } from "lucide-react";
+import { useApi } from "../api.ts";
+import { toSlices } from "../allocation.ts";
+import { AllocationBar } from "../charts/AllocationBar.tsx";
+import { formatDay } from "../dates.ts";
+import { formatPercent, toneOf } from "../money.ts";
+import { Amount, Card, CardTitle, LoadError, Notice, Skeleton, SubTitle, Tip } from "../ui.tsx";
+
+export function BalanceSheet() {
+  const sheet = useApi<Sheet>("/api/balance-sheet");
+  switch (sheet.status) {
+    case "loading":
+      return (
+        <>
+          <Skeleton className="h-20 w-full max-w-xl" />
+          <div className="grid gap-4 md:grid-cols-2 md:gap-5">
+            <Skeleton className="h-64 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
+          </div>
+        </>
+      );
+    case "error":
+      return (
+        <Card>
+          <LoadError retry={sheet.retry} />
+        </Card>
+      );
+    case "ready":
+      if (sheet.data.assets.date === null && sheet.data.liabilities.date === null) {
+        return (
+          <Card label="バランスシート">
+            <Notice icon={Inbox}>まだ記録がありません</Notice>
+          </Card>
+        );
+      }
+      return (
+        <>
+          <Totals sheet={sheet.data} />
+          <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
+            <AssetsCard assets={sheet.data.assets} />
+            <LiabilitiesCard liabilities={sheet.data.liabilities} />
+          </div>
+        </>
+      );
+  }
+}
+
+function Totals({ sheet }: { sheet: Sheet }) {
+  return (
+    <section
+      aria-label="純資産"
+      className="grid grid-cols-2 gap-x-6 gap-y-4 md:flex md:flex-wrap md:items-end md:gap-10"
+    >
+      <div className="col-span-2 flex flex-col gap-1.5">
+        <Tip content="資産 − 負債" className="self-start text-[13px] text-muted">
+          純資産
+        </Tip>
+        <Amount
+          value={sheet.netWorth}
+          tone={toneOf(sheet.netWorth, "outcome")}
+          className="text-[34px] font-semibold md:text-[44px]"
+        />
+      </div>
+      <Figure label="資産" value={sheet.assets.total} />
+      <Figure label="負債" value={sheet.liabilities.total} />
+    </section>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] text-muted">{label}</span>
+      <Amount value={value} className="text-xl font-semibold md:text-2xl" />
+    </div>
+  );
+}
+
+function SideHeading({ title, date, source }: { title: string; date: IsoDate; source: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <CardTitle>{title}</CardTitle>
+      <Tip
+        content={`${source}の ${formatDay(date)} 時点`}
+        className="num flex items-center gap-1.5 text-xs text-muted"
+      >
+        <CalendarDays size={14} strokeWidth={1.75} aria-hidden />
+        {formatDay(date)}
+      </Tip>
+    </div>
+  );
+}
+
+function AssetsCard({ assets }: { assets: Sheet["assets"] }) {
+  const positive = assets.byCategory.filter((row) => row.amount > 0);
+  if (assets.date === null || positive.length === 0) {
+    return (
+      <Card label="資産" className="gap-3">
+        <CardTitle>資産</CardTitle>
+        <Notice icon={Inbox}>資産のデータはまだありません</Notice>
+      </Card>
+    );
+  }
+  const slices = toSlices(positive);
+  const total = slices.reduce((sum, slice) => sum + slice.amount, 0);
+  return (
+    <Card label="資産" className="gap-4">
+      <SideHeading title="資産" date={assets.date} source="資産推移" />
+      <AllocationBar slices={slices} total={total} />
+      <ul className="m-0 flex list-none flex-col p-0 text-[13px]">
+        {assets.byCategory.map((row) => (
+          <li
+            key={row.category}
+            className="flex items-center gap-2.5 border-b border-border py-3 last:border-b-0"
+          >
+            <span className="min-w-0 grow truncate">{row.category}</span>
+            <Amount value={row.amount} tone={row.amount === 0 ? "muted" : undefined} />
+            <span className="num w-10 text-right text-muted">
+              {formatPercent(Math.max(row.amount, 0) / total, "negative", 0)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function LiabilitiesCard({ liabilities }: { liabilities: Sheet["liabilities"] }) {
+  if (liabilities.date === null) {
+    return (
+      <Card label="負債" className="gap-3">
+        <CardTitle>負債</CardTitle>
+        <Notice icon={Inbox}>負債のデータはまだありません</Notice>
+      </Card>
+    );
+  }
+  return (
+    <Card label="負債" className="gap-4">
+      <SideHeading title="負債" date={liabilities.date} source="負債の一覧" />
+      {liabilities.byCategory.map((group) => (
+        <section key={group.category} aria-label={group.category} className="flex flex-col">
+          <div className="flex items-baseline justify-between gap-3 pb-1">
+            <SubTitle>{group.category}</SubTitle>
+            <Amount value={group.total} className="text-[13px] font-bold" />
+          </div>
+          <ul className="m-0 flex list-none flex-col p-0 text-[13px]">
+            {withKeys(group.items).map(({ key, item }) => (
+              <li
+                key={key}
+                className="flex items-center gap-2.5 border-b border-border py-3 last:border-b-0"
+              >
+                <span className="min-w-0 grow">
+                  <span className="block truncate">{item.institution}</span>
+                  <span className="block truncate pt-0.5 text-[11px] text-muted">{item.name}</span>
+                </span>
+                <Amount value={item.amount} tone={item.amount === 0 ? "muted" : undefined} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </Card>
+  );
+}
+
+// Two liabilities can share every label, so the key counts repeats.
+function withKeys<T extends { institution: string; name: string }>(items: T[]) {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const label = `${item.institution} ${item.name}`;
+    const count = (seen.get(label) ?? 0) + 1;
+    seen.set(label, count);
+    return { key: `${label} ${count}`, item };
+  });
+}

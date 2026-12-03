@@ -30,6 +30,7 @@ const URLS = {
   cashFlow: `${ME}/cf`,
   portfolio: `${ME}/bs/portfolio`,
   history: `${ME}/bs/history`,
+  liability: `${ME}/bs/liability`,
   meSignIn: `${ME}/sign_in`,
   idSignIn: `${ID}/sign_in`,
   idPassword: `${ID}/sign_in/password`,
@@ -104,6 +105,11 @@ async function readPages(page: Page, months: number, keep: KeepPage): Promise<Ra
   const history = await page.content();
   await keep("history.html", history);
 
+  await page.goto(URLS.liability, { waitUntil: "domcontentloaded" });
+  await page.locator("table.table-det").first().waitFor({ state: "attached" });
+  const liability = await page.content();
+  await keep("liability.html", liability);
+
   const cashFlowMonths = await readCashFlow(page, months, keep);
 
   const cardDetails: RawPages["cardDetails"] = [];
@@ -119,7 +125,7 @@ async function readPages(page: Page, months: number, keep: KeepPage): Promise<Ra
   }
 
   log("captured", { cashFlowMonths: cashFlowMonths.length, cards: cardDetails.length });
-  return { home, portfolio, history, cashFlowMonths, cardDetails };
+  return { home, portfolio, history, liability, cashFlowMonths, cardDetails };
 }
 
 // /cf opens on the period last viewed, so it first returns to today's period,

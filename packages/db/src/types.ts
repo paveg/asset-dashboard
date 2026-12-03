@@ -39,6 +39,16 @@ export const ACCOUNT_TYPES = ["bank", "card", "securities"] as const;
 
 const nonEmpty = v.pipe(v.string(), v.minLength(1));
 
+// One row of the liability list. Two rows may share every label: two cards
+// from one issuer can both read ご利用残高.
+const liabilityItemSchema = v.object({
+  category: nonEmpty,
+  name: nonEmpty,
+  institution: nonEmpty,
+  amount: yenSchema,
+});
+export type LiabilityItem = v.InferOutput<typeof liabilityItemSchema>;
+
 export const scrapeResultSchema = v.pipe(
   v.object({
     fetchedAt: timestampSchema,
@@ -112,6 +122,15 @@ export const scrapeResultSchema = v.pipe(
         date: isoDateSchema,
         category: nonEmpty,
         amount: yenSchema,
+      }),
+    ),
+    // The whole liability list MoneyForward shows on the date of the run, in
+    // page order. An empty list means nothing is owed that day. null means
+    // this result carries no list, and the stored ones stay as they are.
+    liabilities: v.nullable(
+      v.object({
+        date: isoDateSchema,
+        items: v.array(liabilityItemSchema),
       }),
     ),
   }),
@@ -278,4 +297,24 @@ export type NetWorthHistoryPoint = {
   month: YearMonth;
   date: IsoDate;
   total: Yen;
+};
+
+// Both sides of the balance sheet, each from its own latest date. A side with
+// nothing stored has no date and a total of 0.
+export type BalanceSheet = {
+  assets: {
+    date: IsoDate | null;
+    total: Yen;
+    byCategory: { category: string; amount: Yen }[];
+  };
+  liabilities: {
+    date: IsoDate | null;
+    total: Yen;
+    byCategory: {
+      category: string;
+      total: Yen;
+      items: { name: string; institution: string; amount: Yen }[];
+    }[];
+  };
+  netWorth: Yen;
 };
