@@ -49,7 +49,7 @@ if [ "$agents_dir" = "$default_agents_dir" ]; then
   domain="gui/$(id -u)"
   launchctl bootout "$domain/$label" 2>/dev/null || true
   launchctl bootstrap "$domain" "$plist"
-  echo "loaded $label; it runs at 06:30 and 15:30 and logs to $log_dir/crawler.log"
+  echo "loaded $label; it runs at 00:30, 07:00, 12:30 and 18:30 local time and logs to $log_dir/crawler.log"
 else
   echo "LAUNCH_AGENTS_DIR is not $default_agents_dir, so $label was not loaded"
 fi
