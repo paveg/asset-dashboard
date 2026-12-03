@@ -1,15 +1,26 @@
 import { useElementSize } from "@mantine/hooks";
-import { LABEL, labelFits, type Block, type Columns } from "../balance-chart.ts";
+import {
+  LABEL,
+  labelFits,
+  place,
+  type Block,
+  type Columns,
+  type Placed,
+} from "../balance-chart.ts";
 import { formatPercent, formatYen } from "../money.ts";
 import { Tip } from "../ui.tsx";
 
 const HEIGHT = 280;
 const COLUMN_GAP = 4;
-const BLOCK_GAP = 2;
+// A line between blocks, drawn over their shared edge so it takes no height
+// from either.
+const SEPARATOR = 1;
+// The least a block is drawn, so a sliver of the total still shows.
+const MIN_BLOCK = 3;
 
 // The classic balance sheet: assets on the left, and on the right what they
 // answer to, liabilities over net worth. Each block carries its name and
-// amount when they fit; the tooltip and the legend carry them otherwise.
+// amount when they fit. The legend always carries both, and the share.
 export function BalanceChart({ columns }: { columns: Columns }) {
   const { ref, width } = useElementSize<HTMLDivElement>();
   const columnWidth = Math.max((width - COLUMN_GAP) / 2, 0);
@@ -37,17 +48,12 @@ export function BalanceChart({ columns }: { columns: Columns }) {
         >
           {width > 0 &&
             sides.map(({ title, blocks, x }) => (
-              <g key={title}>
-                {blocks.map((block, index) => (
-                  <BlockMark
-                    key={block.label}
-                    block={block}
-                    x={x}
-                    width={columnWidth}
-                    gap={index === blocks.length - 1 ? 0 : BLOCK_GAP}
-                  />
-                ))}
-              </g>
+              <Column
+                key={title}
+                placed={place(blocks, HEIGHT, MIN_BLOCK)}
+                x={x}
+                width={columnWidth}
+              />
             ))}
         </svg>
       </div>
@@ -60,7 +66,12 @@ export function BalanceChart({ columns }: { columns: Columns }) {
                   aria-hidden
                   className={`size-2 shrink-0 rounded-[2px] ${block.series.swatch}`}
                 />
-                <span className="min-w-0">{block.label}</span>
+                <span className="min-w-0">
+                  <span className="block">{block.label}</span>
+                  <span className="num block">
+                    <span className="text-ink">{formatYen(block.amount)}</span> {shareOf(block)}
+                  </span>
+                </span>
               </li>
             ))}
           </ul>
@@ -70,28 +81,44 @@ export function BalanceChart({ columns }: { columns: Columns }) {
   );
 }
 
+function Column({ placed, x, width }: { placed: Placed[]; x: number; width: number }) {
+  return (
+    <g>
+      {placed.map(({ block, y, height }) => (
+        <BlockMark key={block.label} block={block} x={x} y={y} width={width} height={height} />
+      ))}
+      {placed.slice(1).map(({ block, y }) => (
+        <rect
+          key={block.label}
+          x={x}
+          y={y - SEPARATOR / 2}
+          width={width}
+          height={SEPARATOR}
+          className="pointer-events-none fill-surface"
+        />
+      ))}
+    </g>
+  );
+}
+
 function BlockMark({
   block,
   x,
+  y,
   width,
-  gap,
+  height,
 }: {
   block: Block;
   x: number;
+  y: number;
   width: number;
-  gap: number;
+  height: number;
 }) {
-  const y = block.top * HEIGHT;
-  const height = block.height * HEIGHT - gap;
-  if (height < 1) return null;
   const amount = formatYen(block.amount);
   return (
-    <Tip
-      content={`${block.label} ${amount}・${formatPercent(block.height, "negative", 0)}`}
-      render={<g />}
-    >
+    <Tip content={`${block.label} ${amount}・${shareOf(block)}`} render={<g />}>
       <rect x={x} y={y} width={width} height={height} className={block.series.fill} />
-      {labelFits(block.label, amount, width, height) && (
+      {labelFits(block.label, amount, width, height - SEPARATOR) && (
         <text x={x + LABEL.padX} className={block.series.ink}>
           <tspan y={y + LABEL.padY + LABEL.line - 3} fontSize={LABEL.name}>
             {block.label}
@@ -108,6 +135,11 @@ function BlockMark({
       )}
     </Tip>
   );
+}
+
+// A share too small to round to 0.1% still says it is there.
+function shareOf(block: Block) {
+  return block.share < 0.001 ? "0.1%未満" : formatPercent(block.share, "negative", 1);
 }
 
 function describe(block: Block) {
