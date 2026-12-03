@@ -30,7 +30,7 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 | `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
 | `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
 | `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
-| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`)。MoneyForward の資産推移 (`asset_history`) から作ります。                                         |
+| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`) と分類ごとの額 (`byCategory`)。MoneyForward の資産推移 (`asset_history`) から作ります。           |
 | `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                        |
 | `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
 
@@ -51,6 +51,20 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 - 資産推移に載っている月を、古い順にすべて返します。`months` (1 から 1200 の整数) を付けると、直近 `months` か月分だけです。
 - 各月の値は、その月で最も新しい日付 (`date`) の分類をすべて足した額です。今月なら最後に取得した日、過去の月なら月末です。
+- `byCategory` は、その日付の分類 (`category`) ごとの額 (`amount`) です。額の大きい順に並べます。額が同じなら分類名の順です。額はマイナスのこともあります。
+- `total` は `byCategory` の額の合計です。
+
+```json
+{
+  "month": "2026-11",
+  "date": "2026-11-30",
+  "total": 2120000,
+  "byCategory": [
+    { "category": "預金・現金", "amount": 1120000 },
+    { "category": "投資信託", "amount": 1000000 }
+  ]
+}
+```
 
 `GET /api/balance-sheet` は次のとおりです。
 

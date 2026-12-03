@@ -56,6 +56,11 @@ export function formatDay(date: IsoDate): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 }
 
+// "2026-12-03" reads "2026/12/3".
+export function formatDate(date: IsoDate): string {
+  return `${date.slice(0, 4)}/${formatDay(date)}`;
+}
+
 // "2026-11" reads "11月", or "2026年11月" with the year.
 export function formatMonth(month: YearMonth, withYear = false): string {
   const label = `${Number(month.slice(5, 7))}月`;

@@ -40,7 +40,7 @@ it("totals the last holding snapshot of each of the latest months", async () => 
   ]);
 });
 
-it("totals the asset history on the last date of each month", async () => {
+it("lists the asset history's categories on the last date of each month", async () => {
   await saveScrapeResult(
     db,
     scrapeResult({
@@ -50,8 +50,9 @@ it("totals the asset history on the last date of each month", async () => {
         { date: "2026-10-31", category: "預金・現金", amount: 500_000 },
         { date: "2026-10-31", category: "投資信託", amount: 300_000 },
         { date: "2026-11-15", category: "預金・現金", amount: 1 },
-        { date: "2026-11-30", category: "預金・現金", amount: 450_000 },
-        { date: "2026-11-30", category: "投資信託", amount: 350_000 },
+        { date: "2026-11-30", category: "預金・現金", amount: 350_000 },
+        { date: "2026-11-30", category: "投資信託", amount: 450_000 },
+        { date: "2026-11-30", category: "FX", amount: -20_000 },
         { date: "2026-12-02", category: "預金・現金", amount: 460_000 },
         { date: "2026-12-03", category: "預金・現金", amount: 470_000 },
         { date: "2026-12-03", category: "暗号資産", amount: 5_000 },
@@ -59,16 +60,48 @@ it("totals the asset history on the last date of each month", async () => {
     }),
   );
 
+  const november = {
+    month: "2026-11",
+    date: "2026-11-30",
+    total: 780_000,
+    byCategory: [
+      { category: "投資信託", amount: 450_000 },
+      { category: "預金・現金", amount: 350_000 },
+      { category: "FX", amount: -20_000 },
+    ],
+  };
+  const december = {
+    month: "2026-12",
+    date: "2026-12-03",
+    total: 475_000,
+    byCategory: [
+      { category: "預金・現金", amount: 470_000 },
+      { category: "暗号資産", amount: 5_000 },
+    ],
+  };
   expect(await getNetWorthHistory(db)).toEqual([
-    { month: "2013-11", date: "2013-11-30", total: 100_000 },
-    { month: "2026-10", date: "2026-10-31", total: 800_000 },
-    { month: "2026-11", date: "2026-11-30", total: 800_000 },
-    { month: "2026-12", date: "2026-12-03", total: 475_000 },
+    {
+      month: "2013-11",
+      date: "2013-11-30",
+      total: 100_000,
+      byCategory: [
+        { category: "預金・現金", amount: 100_000 },
+        { category: "投資信託", amount: 0 },
+      ],
+    },
+    {
+      month: "2026-10",
+      date: "2026-10-31",
+      total: 800_000,
+      byCategory: [
+        { category: "預金・現金", amount: 500_000 },
+        { category: "投資信託", amount: 300_000 },
+      ],
+    },
+    november,
+    december,
   ]);
-  expect(await getNetWorthHistory(db, 2)).toEqual([
-    { month: "2026-11", date: "2026-11-30", total: 800_000 },
-    { month: "2026-12", date: "2026-12-03", total: 475_000 },
-  ]);
+  expect(await getNetWorthHistory(db, 2)).toEqual([november, december]);
 });
 
 it("ignores asset snapshots in the net worth history", async () => {

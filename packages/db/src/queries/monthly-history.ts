@@ -1,4 +1,4 @@
-import { and, eq, inArray, max, sql, sum } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, sql, sum } from "drizzle-orm";
 import * as v from "valibot";
 import type { Db } from "../index.ts";
 import { assetHistory, holdings, holdingSnapshots } from "../schema.ts";
@@ -51,25 +51,40 @@ export async function getInvestmentHistory(
   }));
 }
 
-// MoneyForward's total of every asset category on the last date of each
-// month in the asset history, oldest first. With `months`, only the latest
-// that many months.
+// MoneyForward's asset categories on the last date of each month in the
+// asset history, and their total, oldest first. Each month lists its
+// categories largest first, the order the balance sheet uses. With `months`,
+// only the latest that many months.
 export async function getNetWorthHistory(db: Db, months?: number): Promise<NetWorthHistoryPoint[]> {
   const monthEnds = db
     .select({ date: max(assetHistory.date) })
     .from(assetHistory)
     .groupBy(monthOf(assetHistory.date));
   const rows = await db
-    .select({ date: assetHistory.date, total: sum(assetHistory.amount).mapWith(Number) })
+    .select({
+      date: assetHistory.date,
+      category: assetHistory.category,
+      amount: assetHistory.amount,
+    })
     .from(assetHistory)
     .where(inArray(assetHistory.date, monthEnds))
-    .groupBy(assetHistory.date)
-    .orderBy(assetHistory.date);
-  return rows.slice(months === undefined ? 0 : -months).map(({ date, total }) => ({
-    month: yearMonthOf(date),
-    date,
-    total: v.parse(yenSchema, total),
-  }));
+    .orderBy(assetHistory.date, desc(assetHistory.amount), asc(assetHistory.category));
+  const points: NetWorthHistoryPoint[] = [];
+  for (const { date, category, amount } of rows) {
+    const last = points.at(-1);
+    if (last?.date === date) {
+      last.total = v.parse(yenSchema, last.total + amount);
+      last.byCategory.push({ category, amount });
+    } else {
+      points.push({
+        month: yearMonthOf(date),
+        date,
+        total: amount,
+        byCategory: [{ category, amount }],
+      });
+    }
+  }
+  return points.slice(months === undefined ? 0 : -months);
 }
 
 type AccountMonthEnd = { accountId: number; date: IsoDate };

@@ -292,11 +292,13 @@ export type InvestmentHistoryPoint = {
   cost: Yen;
 };
 
-// date is the month's latest date in the asset history.
+// date is the month's latest date in the asset history. byCategory lists
+// that date's categories largest first, and total is their sum.
 export type NetWorthHistoryPoint = {
   month: YearMonth;
   date: IsoDate;
   total: Yen;
+  byCategory: { category: string; amount: Yen }[];
 };
 
 // Both sides of the balance sheet, each from its own latest date. A side with
