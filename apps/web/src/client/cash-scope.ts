@@ -5,6 +5,7 @@ import type {
   TransferSuggestion,
   WithdrawalBasis,
 } from "@asset-dashboard/db/domain/cash-flow";
+import type { PaidMonth } from "@asset-dashboard/db/domain/income";
 import type { SeriesHistory } from "@asset-dashboard/db/domain/monthly-series";
 import type { AccountSummary } from "@asset-dashboard/db/types";
 import * as v from "valibot";
@@ -125,8 +126,12 @@ export function eventTag(event: CashEvent): { label: string; tip: string } | nul
   switch (event.kind) {
     case "card_withdrawal":
       return withdrawalTag(event.basis);
-    case "loan_repayment":
     case "income":
+      return {
+        label: "見込み",
+        tip: `${event.categoryMinor}。${event.dips ? dipPhrase(event.dips) : ""}${historyPhrase(event.history)}から推定`,
+      };
+    case "loan_repayment":
     case "periodic":
       return {
         label: "見込み",
@@ -136,6 +141,14 @@ export function eventTag(event: CashEvent): { label: string; tip: string } | nul
     case "manual":
       return null;
   }
+}
+
+// "11月は例年少なめ（2025年 ¥130,000、2026年 ¥131,000）。".
+function dipPhrase(dips: PaidMonth[]): string {
+  const [first] = dips;
+  if (!first) return "";
+  const years = dips.map(({ month, amount }) => `${month.slice(0, 4)}年 ${formatYen(amount)}`);
+  return `${Number(first.month.slice(5))}月は例年少なめ（${years.join("、")}）。`;
 }
 
 // The 明細 an expected amount comes from, and no other: the payments of the

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import * as v from "valibot";
 import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
-import { addDays, dayInMonth, nextWeekday, previousWeekday } from "./calendar.ts";
+import { addDays, addMonths, dayInMonth, nextWeekday, previousWeekday } from "./calendar.ts";
 import { expectedIncomes as mainExpectedIncomes } from "./fixtures/income-main.ts";
 import { expectedIncomes } from "./income.ts";
 import type { BankTransaction } from "./monthly-series.ts";
@@ -530,4 +530,135 @@ it("expects what main expected before the income gates moved onto monthly-series
   }
 
   expect(differing).toEqual([]);
+}, 60_000);
+
+// A salary paid on the 15th, moved to the Friday before a weekend, each month
+// from `first` through `last`, at amountOf(month). A bonus comes on the 19th
+// of February and August.
+function salaryMonths(first: string, last: string, amountOf: (month: string) => number) {
+  const rows: BankTransaction[] = [];
+  for (let month = v.parse(yearMonthSchema, first); month <= last; month = addMonths(month, 1)) {
+    rows.push(income(previousWeekday(dayInMonth(month, 15)), { amount: yen(amountOf(month)) }));
+    if (month.endsWith("-02") || month.endsWith("-08")) {
+      rows.push(income(previousWeekday(dayInMonth(month, 19)), { amount: yen(120_000) }));
+    }
+  }
+  return rows;
+}
+
+// 300,000 through 2025, 306,000 in 2026 and 312,000 in 2027, 1,000 more in
+// January, April, July and October, and 130,000 every November, as when the
+// tax on vested stock comes out of November's pay.
+function yearlyDip(month: string): number {
+  if (month.endsWith("-11")) return 130_000;
+  const base = month.startsWith("2027") ? 312_000 : month.startsWith("2026") ? 306_000 : 300_000;
+  return base + (["01", "04", "07", "10"].includes(month.slice(5)) ? 1_000 : 0);
+}
+
+function yearlyDipBut(pay: Record<string, number>) {
+  return (month: string) => pay[month] ?? yearlyDip(month);
+}
+
+function paid(incomes: ReturnType<typeof expected>) {
+  return incomes.map(({ date, amount, dips }) => ({ date, amount, ...(dips && { dips }) }));
+}
+
+it("expects a salary after the month it dips in every year at its usual amount", () => {
+  const history = salaryMonths("2024-12", "2026-11", yearlyDip);
+
+  const incomes = expected(history, { today: "2026-12-05", to: "2027-03-31" });
+
+  // The least of August through October, not November's 130,000, and no
+  // bonus.
+  expect(paid(incomes)).toEqual([
+    { date: "2026-12-15", amount: 306_000 },
+    { date: "2027-01-15", amount: 306_000 },
+    { date: "2027-02-15", amount: 306_000 },
+    { date: "2027-03-15", amount: 306_000 },
+  ]);
+  expect(incomes[0]?.history).toEqual({
+    months: 3,
+    first: "2026-08-14",
+    last: "2026-10-15",
+    least: 306_000,
+    most: 307_000,
+    payments: ["2026-08-14 306000", "2026-09-15 306000", "2026-10-15 307000"],
+  });
+});
+
+it("expects a salary in the month it dips in every year at its dip", () => {
+  const history = salaryMonths("2025-10", "2027-10", yearlyDip);
+
+  // The 25 months from October 2025 pay 307,000 at the median, of which
+  // November paid 130,000. November 2027 is the least of August through
+  // October, 312,000, scaled the same.
+  expect(paid(expected(history, { today: "2027-10-20", to: "2027-12-31" }))).toEqual([
+    {
+      date: "2027-11-15",
+      amount: Math.floor((312_000 * 130_000) / 307_000),
+      dips: [
+        { month: "2025-11", amount: 130_000 },
+        { month: "2026-11", amount: 130_000 },
+      ],
+    },
+    { date: "2027-12-15", amount: 312_000 },
+  ]);
+});
+
+it("expects a salary at a dip it paid in one year only", () => {
+  const range = { today: "2026-12-05", to: "2026-12-31" };
+  const december = [{ date: "2026-12-15", amount: 130_000 }];
+  // November dipped in 2026 only.
+  const once = salaryMonths("2024-12", "2026-11", yearlyDipBut({ "2025-11": 300_000 }));
+  // November dips every year, but October dipped in 2026 only.
+  const october = salaryMonths("2024-12", "2026-11", yearlyDipBut({ "2026-10": 130_000 }));
+
+  expect(paid(expected(once, range))).toEqual(december);
+  expect(paid(expected(october, range))).toEqual(december);
+});
+
+it("expects a salary with less than 13 months of history at its least", () => {
+  const history = salaryMonths("2025-12", "2026-11", yearlyDip);
+
+  expect(paid(expected(history, { today: "2026-12-05", to: "2027-01-31" }))).toEqual([
+    { date: "2026-12-15", amount: 130_000 },
+    { date: "2027-01-15", amount: 130_000 },
+  ]);
+});
+
+it("expects another income that dips every year at its least", () => {
+  // November pays under 70% of the usual, yet steadily enough.
+  const history = salaryMonths("2024-12", "2026-11", (month) =>
+    month.endsWith("-11") ? 207_000 : 300_000,
+  ).map((row) => ({ ...row, categoryMinor: "事業・副業" }));
+
+  expect(paid(expected(history, { today: "2026-12-05", to: "2027-01-31" }))).toEqual([
+    { date: "2026-12-15", amount: 207_000 },
+    { date: "2027-01-15", amount: 207_000 },
+  ]);
+});
+
+it("expects a salary that never dips from its latest months only", () => {
+  const random = seeded(5);
+  for (let run = 0; run < 300; run++) {
+    const today = addDays(day("2026-12-01"), Math.floor(random() * 31));
+    const payday = 1 + Math.floor(random() * 31);
+    const usual = 200_000 + Math.floor(random() * 400_000);
+    const history: BankTransaction[] = [];
+    for (let month = v.parse(yearMonthSchema, "2024-11"); month <= "2026-12";) {
+      const date = previousWeekday(dayInMonth(month, payday));
+      if (date <= today && random() >= 0.1) {
+        history.push(income(date, { amount: yen(Math.round(usual * (0.8 + 0.4 * random()))) }));
+      }
+      month = addMonths(month, 1);
+    }
+    const range = { today, to: "2027-02-28" };
+
+    expect(expected(history, range)).toEqual(
+      expected(
+        history.filter(({ date }) => date >= "2026-08-01"),
+        range,
+      ),
+    );
+  }
 }, 60_000);
