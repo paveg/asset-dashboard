@@ -42,14 +42,18 @@ export function billingPeriods(rule: BillingRule, from: IsoDate, to: IsoDate): B
   return periods;
 }
 
+// The category MoneyForward gives a card's withdrawal from a bank that it
+// cannot link to the card as a transfer.
+export const CARD_WITHDRAWAL_MINOR = "カード引き落とし";
+
 export type CardBilling = {
   card: AccountSummary;
   settlementBankExternalId: string;
   rule: BillingRule;
 };
 
-// A non-transfer transaction of a card. Spending is negative, a refund
-// positive.
+// A transaction of a card the card bills, so not a bank paying it.
+// Spending is negative, a refund positive.
 export type CardSpending = { cardExternalId: string; date: IsoDate; amount: Yen };
 
 // The scraped withdrawals plus an estimate for each period of a card with a

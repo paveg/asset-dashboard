@@ -16,6 +16,7 @@ import {
   type SeriesHistory,
   type SeriesKind,
 } from "./monthly-series.ts";
+import { ownMoves } from "./own-moves.ts";
 
 // An income expected to reach accountExternalId on `date`. amount is what
 // arrives, and history the payments it repeats.
@@ -60,7 +61,8 @@ export function isIncome(row: BankTransaction): boolean {
 // A series is expected only while it pays regularly, steadily and still
 // (see monthly-series.ts), so inflows that come one to several times a month
 // on varying days and in varying amounts, and an income that stopped, are
-// not expected.
+// not expected. An inflow that is the user's own move from another of their
+// banks (see ownMoves) is not an income.
 export function expectedIncomes({
   today,
   to,
@@ -70,7 +72,8 @@ export function expectedIncomes({
   to: IsoDate;
   transactions: BankTransaction[];
 }): ExpectedIncome[] {
-  const payments = transactions.filter(isIncome);
+  const moves = ownMoves(transactions).rows;
+  const payments = transactions.filter((row) => isIncome(row) && !moves.has(row));
   return monthlySeries({ payments, today, kind: INCOME_SERIES })
     .filter((series) => paysLikeIncome(series, today))
     .flatMap((series) => {

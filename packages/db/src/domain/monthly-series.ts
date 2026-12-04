@@ -358,6 +358,15 @@ export function paysSteadily(series: MonthlySeries): boolean {
   );
 }
 
+// Whether every payment of the history months moved the same amount, as a
+// standing transfer or a savings plan does.
+export function paysFixed(series: MonthlySeries): boolean {
+  const amounts = series.history.flatMap((month) =>
+    (series.paidByMonth.get(month) ?? []).map((row) => row.amount),
+  );
+  return new Set(amounts).size === 1;
+}
+
 // Whether a series paid for its latest due month before this month, or for
 // this month, so one that stopped is left out.
 export function paysStill(series: MonthlySeries, today: IsoDate): boolean {

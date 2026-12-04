@@ -300,7 +300,8 @@ async function seedCardSpending(
         spend("oct", "2026-10-31", -9_999),
         spend("nov-a", "2026-11-03", -30_000),
         spend("nov-b", "2026-11-30", -12_000),
-        { ...spend("nov-transfer", "2026-11-10", -50_000), isTransfer: true },
+        // The bank's payment of October's bill, an inbound transfer.
+        { ...spend("nov-repayment", "2026-11-10", 50_000), isTransfer: true },
         { ...spend("nov-bank", "2026-11-12", -7_000), accountExternalId: "bank" },
         spend("dec", "2026-12-01", -1_000),
       ],
@@ -331,6 +332,42 @@ it("estimates a card's withdrawal from its spending and charges it to the settle
       basis: { kind: "estimated", periodStart: "2026-11-01", periodEnd: "2026-11-30", open: false },
       balanceAfter: 446_600,
     },
+  ]);
+});
+
+it("estimates a card's 積立 the card bills, nets a refund, and leaves out the bank's repayment", async () => {
+  // MoneyForward lists the fund 積立 charged to the card as a transfer with
+  // no other side, and the bank's payment of the card as an inbound one.
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [
+        spend("nov-shop", "2026-11-03", -30_000),
+        {
+          ...spend("nov-fund", "2026-11-04", -33_000),
+          categoryMajor: "振替",
+          description: "投信積立サービス(翌月買付分)",
+          isTransfer: true,
+        },
+        spend("nov-refund", "2026-11-08", 2_000),
+        {
+          ...spend("nov-repayment", "2026-11-27", 61_000),
+          categoryMajor: "振替",
+          isTransfer: true,
+        },
+      ],
+    }),
+  );
+  await setCardSettlement(db, "card", { bankExternalId: "bank", billing: monthEndClosing });
+
+  const forecast = await getCashForecast(db, december);
+
+  // 2026-12-27 is a Sunday.
+  expect(forecast.banks[0]?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
+    { date: "2026-12-28", amount: -61_000 },
   ]);
 });
 
@@ -744,7 +781,13 @@ it("charges a monthly bill and moves a standing transfer between banks", async (
   expect(eventsOf(1)).toEqual([
     { kind: "periodic", date: "2026-12-25", amount: 50_000, balanceAfter: 60_000 },
   ]);
+  // The total leaves the transfer out, since it moves no money in or out.
   expect(forecast.total).toMatchObject({ startBalance: 498_000, endBalance: 464_700 });
+  expect(forecast.total.events.map(({ amount }) => amount)).toEqual([-30_000, -3_300]);
+  expect(forecast.banks[1]?.events[0]).toMatchObject({
+    accountExternalId: "savings",
+    transferAccountExternalId: "bank",
+  });
   expect(forecast.banks[0]?.events[1]).toMatchObject({
     categoryMinor: "水道代",
     history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
@@ -797,7 +840,7 @@ function bankEvents(forecast: Awaited<ReturnType<typeof getCashForecast>>, exter
     ?.events.map(({ kind, date, amount }) => ({ kind, date, amount }));
 }
 
-it("credits a transfer to the bank it reaches only from that bank's transactions", async () => {
+it("moves a standing transfer neither way once either bank lists it", async () => {
   // On the 3rd of each month; 10/3 is a Saturday. savings received
   // December's, which its 12/4 balance holds, but bank's side is not
   // imported yet.
@@ -817,11 +860,11 @@ it("credits a transfer to the bank it reaches only from that bank's transactions
 
   const forecast = await getCashForecast(db, range("2026-12-04", "2026-12-31"));
 
-  expect(bankEvents(forecast, "savings")).toEqual([]);
-  // bank still owes its side, so the total dips by it until bank imports it.
-  expect(bankEvents(forecast, "bank")).toEqual([
-    { kind: "periodic", date: "2026-12-05", amount: -50_000 },
-  ]);
+  expect({ bank: bankEvents(forecast, "bank"), savings: bankEvents(forecast, "savings") }).toEqual({
+    bank: [],
+    savings: [],
+  });
+  expect(forecast.total).toMatchObject({ startBalance: 610_000, endBalance: 610_000 });
 });
 
 it("credits a transfer the bank it reaches received before the bank it leaves synced, once", async () => {
@@ -1083,6 +1126,120 @@ it("does not charge ATM withdrawals made in two of the last three months", async
   );
 
   const forecast = await getCashForecast(db, range("2026-12-04", "2027-01-31"));
+
+  expect(bankEvents(forecast, "bank")).toEqual([]);
+});
+
+// A transfer of the user's from bank to savings on `date` that neither bank
+// lists as one: savings lists it under the sender, who is the user.
+function ownMove(date: string, amount: number, inflow: { major: string; minor: string }) {
+  return [
+    {
+      externalId: `out-${date}`,
+      date,
+      amount: -amount,
+      categoryMajor: "未分類",
+      categoryMinor: "未分類",
+      description: "振込 ヤマダハナコ",
+    },
+    {
+      externalId: `in-${date}`,
+      accountExternalId: "savings",
+      date,
+      amount,
+      categoryMajor: inflow.major,
+      categoryMinor: inflow.minor,
+      description: "振込1 ヤマダハナコ",
+    },
+  ];
+}
+
+for (const inflow of [
+  { major: "未分類", minor: "未分類" },
+  { major: "収入", minor: "その他入金" },
+]) {
+  it(`expects no plus from the user's own moves, listed as ${inflow.minor}, and suggests one instead`, async () => {
+    // Each month the user moves about the loan's repayment from bank to
+    // savings a few days before savings repays it on the 27th.
+    await saveScrapeResult(
+      db,
+      scrapeResult({
+        snapshots: [
+          deposit("bank", "2026-12-01", 500_000),
+          deposit("savings", "2026-12-01", 10_000),
+        ],
+        transactions: [
+          ...ownMove("2026-09-24", 40_000, inflow),
+          ...ownMove("2026-10-23", 42_000, inflow),
+          ...ownMove("2026-11-25", 40_000, inflow),
+          ...["2026-09-28", "2026-10-27", "2026-11-27"].map((date) => ({
+            ...repayment(`loan-${date}`, date),
+            accountExternalId: "savings",
+          })),
+        ],
+      }),
+    );
+
+    const forecast = await getCashForecast(db, range("2026-12-01", "2026-12-31"));
+
+    // 2026-12-27 is a Sunday.
+    expect({
+      bank: bankEvents(forecast, "bank"),
+      savings: bankEvents(forecast, "savings"),
+    }).toEqual({
+      bank: [],
+      savings: [{ kind: "loan_repayment", date: "2026-12-28", amount: -38_500 }],
+    });
+    expect(forecast.suggestions).toEqual([
+      {
+        destination: { externalId: "savings", name: "Savings", institution: "Other Bank" },
+        deadline: "2026-12-27",
+        shortfall: 28_500,
+        transfers: [
+          {
+            source: { externalId: "bank", name: "Main", institution: "Test Bank" },
+            amount: 28_500,
+          },
+        ],
+        uncovered: 0,
+      },
+    ]);
+  });
+}
+
+it("charges a fixed transfer to an account MoneyForward does not know, as a 純金積立", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [deposit("bank", "2026-12-01", 100_000)],
+      transactions: ["2026-09-28", "2026-10-27", "2026-11-27"].map((date) => ({
+        ...transfer(`gold-${date}`, date, -10_000, null),
+        description: "口座振替 純金積立",
+      })),
+    }),
+  );
+
+  const forecast = await getCashForecast(db, range("2026-12-01", "2026-12-31"));
+
+  expect(bankEvents(forecast, "bank")).toEqual([
+    { kind: "periodic", date: "2026-12-28", amount: -10_000 },
+  ]);
+});
+
+it("charges no transfer to securities of varying amounts, which the user makes at will", async () => {
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [deposit("bank", "2026-12-01", 100_000)],
+      transactions: [
+        transfer("t09", "2026-09-28", -30_000, "securities"),
+        transfer("t10", "2026-10-27", -40_000, "securities"),
+        transfer("t11", "2026-11-27", -35_000, "securities"),
+      ],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, range("2026-12-01", "2026-12-31"));
 
   expect(bankEvents(forecast, "bank")).toEqual([]);
 });

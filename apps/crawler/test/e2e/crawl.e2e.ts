@@ -202,7 +202,8 @@ const sec = { externalId: "mf-sec-1", name: "ツイン証券", institution: "ツ
 const cardABilling = { closingDay: 15, withdrawalDay: 10, withdrawalMonthOffset: 1 };
 
 // What ツイン銀行 pays from its 500,000:
-// 12-10 カードA, 10/16-11/15: -3,000 -7,000 (the -9,999 is 計算対象外)
+// 12-10 カードA, 10/16-11/15: -3,000 -7,000 and the -4,000 積立 it bills
+//       (the -9,999 is 計算対象外)
 // 12-15 水道料金, the largest of September through November
 // 12-28 カードB as scraped, for November (the month before)
 // 12-31 オートローン, due on 末日
@@ -217,7 +218,7 @@ const cardAForNovember = {
   basis: { kind: "estimated", periodStart: "2026-10-16", periodEnd: "2026-11-15", open: false },
   date: "2026-12-10",
   accountExternalId: "mf-bank-1",
-  amount: -10_000,
+  amount: -14_000,
   description: "ツインカードA",
 };
 const cardBForNovember = {
@@ -351,12 +352,12 @@ describe("the crawler against the fake MoneyForward", () => {
     });
     expect(await api(NOW.day1, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-03", [
-        { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
-        { ...cardBForNovember, balanceAfter: 461_700 },
-        { ...loanInDecember, balanceAfter: 426_700 },
-        { ...cardAForDecember, balanceAfter: 420_700 },
-        { ...waterBillOn("2027-01-15"), balanceAfter: 417_400 },
+        { ...cardAForNovember, balanceAfter: 486_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 482_700 },
+        { ...cardBForNovember, balanceAfter: 457_700 },
+        { ...loanInDecember, balanceAfter: 422_700 },
+        { ...cardAForDecember, balanceAfter: 416_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 413_400 },
       ]),
     );
   });
@@ -553,12 +554,12 @@ describe("the crawler against the fake MoneyForward", () => {
     ]);
     expect(await api(NOW.day2, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-04", [
-        { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
-        { ...cardBForNovember, balanceAfter: 461_700 },
-        { ...loanInDecember, balanceAfter: 426_700 },
-        { ...cardAForDecember, balanceAfter: 420_700 },
-        { ...waterBillOn("2027-01-15"), balanceAfter: 417_400 },
+        { ...cardAForNovember, balanceAfter: 486_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 482_700 },
+        { ...cardBForNovember, balanceAfter: 457_700 },
+        { ...loanInDecember, balanceAfter: 422_700 },
+        { ...cardAForDecember, balanceAfter: 416_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 413_400 },
       ]),
     );
     expect(await api(NOW.day2, "/api/assets")).toEqual(assetsOn("2026-12-04"));
@@ -620,11 +621,11 @@ describe("the crawler against the fake MoneyForward", () => {
   it("day 3: a withdrawal gone from its card's page leaves the forecast", async () => {
     expect(await api(NOW.day3, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-07", [
-        { ...cardAForNovember, balanceAfter: 490_000 },
-        { ...waterBillOn("2026-12-15"), balanceAfter: 486_700 },
-        { ...loanInDecember, balanceAfter: 451_700 },
-        { ...cardAForDecember, balanceAfter: 445_700 },
-        { ...waterBillOn("2027-01-15"), balanceAfter: 442_400 },
+        { ...cardAForNovember, balanceAfter: 486_000 },
+        { ...waterBillOn("2026-12-15"), balanceAfter: 482_700 },
+        { ...loanInDecember, balanceAfter: 447_700 },
+        { ...cardAForDecember, balanceAfter: 441_700 },
+        { ...waterBillOn("2027-01-15"), balanceAfter: 438_400 },
       ]),
     );
   });

@@ -8,7 +8,8 @@ import type { Scenario, Transaction } from "./scenario.ts";
 //   Sunday, which posts on Monday 11/16. The amount varies each month.
 // - ツインカードA reads 未定 and is billed by rule (closing on the 15th,
 //   withdrawn on the 10th of the next month), from its own spending. One
-//   expense and one refund on it are 計算対象外 and must not count.
+//   expense and one refund on it are 計算対象外 and must not count. It also
+//   pays a fund 積立, a transfer whose other side is 未設定, which it bills.
 // - ツインカードB has a scraped withdrawal and no rule. The bank paid it by
 //   transfer, which makes the bank its settlement bank. On the card's side the
 //   transfer is an unsigned inflow.
@@ -129,6 +130,15 @@ const transactions: Transaction[] = [
     minor,
     excluded,
   })),
+  {
+    id: "fund-a-11",
+    accountId: "card-a",
+    date: "2026-11-04",
+    amount: -4_000,
+    description: "投信積立サービス(翌月買付分)",
+    kind: "transfer",
+    counterpartId: null,
+  },
   {
     id: "b-1112",
     accountId: "card-b",

@@ -3,7 +3,11 @@ import * as v from "valibot";
 import { isoDateSchema, yearMonthSchema, yenSchema } from "../types.ts";
 import { dayInMonth, nextWeekday } from "./calendar.ts";
 import type { BankTransaction } from "./monthly-series.ts";
-import { expectedPeriodicFlows, periodicHistoryStart } from "./periodic-flow.ts";
+import {
+  expectedPeriodicFlows,
+  expectedStandingTransfers,
+  periodicHistoryStart,
+} from "./periodic-flow.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
 const yen = (amount: number) => v.parse(yenSchema, amount);
@@ -61,7 +65,6 @@ it("expects a utility bill at the largest of its latest months", () => {
       date: "2026-12-15",
       amount: -3_300,
       history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
-      transferAccountExternalId: null,
     },
     expect.objectContaining({ date: "2027-01-15", amount: -3_300 }),
   ]);
@@ -113,95 +116,231 @@ it("stops expecting a bill that missed a month once it can no longer come late",
   expect(flowsOf(history, { today: "2026-12-11", to: "2026-12-31" })).toEqual([]);
 });
 
-it("expects each side of a transfer between two banks from its own bank", () => {
-  const leaving = ["2026-09-25", "2026-10-26", "2026-11-25"].map((date) =>
-    transfer(date, -50_000, { externalId: "savings", type: "bank" }),
-  );
-  const reaching = ["2026-09-25", "2026-10-26", "2026-11-25"]
-    .map((date) => transfer(date, 50_000, { externalId: "bank", type: "bank" }))
-    .map((inflow) => ({ ...inflow, accountExternalId: "savings" }));
-  const history = {
-    months: 3,
-    first: "2026-09-25",
-    last: "2026-11-25",
-    least: 50_000,
-    most: 50_000,
-  };
+const savings = { externalId: "savings", type: "bank" } as const;
+const main = { externalId: "bank", type: "bank" } as const;
 
-  expect(expected([...leaving, ...reaching], { to: "2026-12-31" })).toEqual([
+// A move from bank to savings on `date`, as each bank lists it: by default
+// as a transfer to the other, or as `outflow` and `inflow` say.
+function move(
+  date: string,
+  amount: number,
+  {
+    outflow = {},
+    inflow = {},
+  }: { outflow?: Partial<BankTransaction>; inflow?: Partial<BankTransaction> } = {},
+) {
+  return [
+    { ...transfer(date, -amount, savings), ...outflow },
     {
-      accountExternalId: "bank",
-      description: "定額自動振替",
-      categoryMinor: "振替",
-      date: "2026-12-25",
-      amount: -50_000,
-      history,
-      transferAccountExternalId: "savings",
-    },
-    {
+      ...transfer(date, amount, main),
       accountExternalId: "savings",
-      description: "定額自動振替",
-      categoryMinor: "振替",
-      date: "2026-12-25",
-      amount: 50_000,
-      history,
-      transferAccountExternalId: "bank",
+      description: "振込1 ヤマダハナコ",
+      ...inflow,
     },
-  ]);
-  // Without the leaving side, the reaching side is still expected, and the
-  // other way round.
-  expect(flowsOf(reaching, { to: "2026-12-31" })).toEqual([{ date: "2026-12-25", amount: 50_000 }]);
-  expect(flowsOf(leaving, { to: "2026-12-31" })).toEqual([{ date: "2026-12-25", amount: -50_000 }]);
+  ];
+}
+
+// Neither bank lists the move as a transfer.
+const unflagged = {
+  outflow: {
+    categoryMajor: "未分類",
+    categoryMinor: "未分類",
+    description: "振込 ヤマダハナコ",
+    isTransfer: false,
+    counterpart: null,
+  },
+  inflow: {
+    categoryMajor: "未分類",
+    categoryMinor: "未分類",
+    isTransfer: false,
+    counterpart: null,
+  },
+};
+
+const MOVE_DATES = ["2026-09-25", "2026-10-26", "2026-11-25"];
+
+it("expects no side of a move between the user's banks, listed as a transfer or not", () => {
+  for (const sides of [{}, unflagged]) {
+    const moves = MOVE_DATES.flatMap((date) => move(date, 50_000, sides));
+
+    expect(expected(moves)).toEqual([]);
+    // Nor one side alone, though the other bank has not imported its side.
+    for (const account of ["bank", "savings"]) {
+      expect(
+        expected(moves.filter((side) => side.accountExternalId === account && side.isTransfer)),
+      ).toEqual([]);
+    }
+  }
 });
 
-it("does not expect a transfer to reach a bank once its day passed without it", () => {
-  // The transfer ran on the 1st through November; December's never came.
-  const dates = ["2026-09-01", "2026-10-01", "2026-11-02"];
-  const leaving = dates.map((date) =>
-    transfer(date, -50_000, { externalId: "savings", type: "bank" }),
-  );
-  const reaching = dates.map((date) => ({
-    ...transfer(date, 50_000, { externalId: "bank", type: "bank" }),
-    accountExternalId: "savings",
-  }));
+it("expects an inflow no outflow of another bank explains, as it did", () => {
+  // The other bank's outflow is of another amount, or 3 days apart.
+  for (const outflow of [{ amount: yen(-49_000) }, { date: day("2026-09-22") }]) {
+    const sides = { ...unflagged, outflow: { ...unflagged.outflow, ...outflow } };
+    const history = [
+      ...move("2026-09-25", 50_000, sides),
+      ...move("2026-10-26", 50_000, unflagged).filter((side) => side.amount > 0),
+      ...move("2026-11-25", 50_000, unflagged).filter((side) => side.amount > 0),
+    ];
 
-  expect(
-    expected([...leaving, ...reaching], { today: "2026-12-04" }).map(
-      ({ accountExternalId, date, amount }) => ({ accountExternalId, date, amount }),
+    expect(
+      expected(history, { to: "2026-12-31" }).map(({ accountExternalId, date, amount }) => ({
+        accountExternalId,
+        date,
+        amount,
+      })),
+    ).toEqual([{ accountExternalId: "savings", date: "2026-12-25", amount: 50_000 }]);
+  }
+});
+
+it("takes an inflow named like the moves its bank mostly received as one", () => {
+  // In November, the bank it left listed it 3 days before.
+  const history = [
+    ...move("2026-09-25", 50_000, unflagged),
+    ...move("2026-10-26", 50_000, unflagged),
+    ...move("2026-11-25", 50_000, unflagged).map((side) =>
+      side.amount < 0 ? { ...side, date: day("2026-11-22") } : side,
     ),
-  ).toEqual([
-    // The bank it leaves still owes December's, today.
-    { accountExternalId: "bank", date: "2026-12-04", amount: -50_000 },
-    { accountExternalId: "bank", date: "2027-01-01", amount: -50_000 },
-    { accountExternalId: "savings", date: "2027-01-01", amount: 50_000 },
-  ]);
+  ];
+
+  expect(expected(history)).toEqual([]);
 });
 
-it("expects a transfer to securities as leaving the banks", () => {
-  const nisa = { externalId: "nisa", type: "securities" } as const;
+const standing = (transactions: BankTransaction[], range?: { today?: string; to?: string }) =>
+  expectedStandingTransfers({
+    today: day(range?.today ?? "2026-12-03"),
+    to: day(range?.to ?? "2027-01-31"),
+    transactions,
+  });
 
-  expect(
-    expected(
-      ["2026-09-28", "2026-10-27", "2026-11-27"].map((date) => transfer(date, -30_000, nisa)),
-      { to: "2026-12-31" },
-    ).map(({ date, amount, transferAccountExternalId }) => ({
-      date,
-      amount,
-      transferAccountExternalId,
-    })),
-  ).toEqual([{ date: "2026-12-28", amount: -30_000, transferAccountExternalId: null }]);
+const standingFlowsOf = (
+  transactions: BankTransaction[],
+  range?: { today?: string; to?: string },
+) => standing(transactions, range).map(({ date, amount }) => ({ date, amount }));
+
+describe("a standing transfer between the user's banks", () => {
+  it("is expected on both sides, from the bank it leaves to the bank it reaches", () => {
+    for (const sides of [{}, unflagged]) {
+      expect(standing(MOVE_DATES.flatMap((date) => move(date, 50_000, sides)))).toEqual([
+        {
+          source: {
+            accountExternalId: "bank",
+            description: sides === unflagged ? "振込 ヤマダハナコ" : "定額自動振替",
+            categoryMinor: sides === unflagged ? "未分類" : "振替",
+          },
+          destination: {
+            accountExternalId: "savings",
+            description: "振込1 ヤマダハナコ",
+            categoryMinor: sides === unflagged ? "未分類" : "振替",
+          },
+          date: "2026-12-25",
+          amount: 50_000,
+          history: {
+            months: 3,
+            first: "2026-09-25",
+            last: "2026-11-25",
+            least: 50_000,
+            most: 50_000,
+          },
+        },
+        expect.objectContaining({ date: "2027-01-25", amount: 50_000 }),
+      ]);
+    }
+  });
+
+  it("is not expected for a month either bank already lists", () => {
+    const history = MOVE_DATES.flatMap((date) => move(date, 50_000));
+    for (const posted of move("2026-12-25", 50_000)) {
+      expect(standingFlowsOf([...history, posted], { today: "2026-12-26" })).toEqual([
+        { date: "2027-01-25", amount: 50_000 },
+      ]);
+    }
+  });
+
+  it("is expected on its due date, even past, for projectCashFlow to judge by the snapshots", () => {
+    expect(
+      standingFlowsOf(
+        ["2026-09-01", "2026-10-01", "2026-11-02"].flatMap((date) => move(date, 50_000)),
+        { today: "2026-12-04" },
+      ),
+    ).toEqual([
+      { date: "2026-12-01", amount: 50_000 },
+      { date: "2027-01-01", amount: 50_000 },
+    ]);
+  });
+
+  it("is not expected from one side alone", () => {
+    const moves = MOVE_DATES.flatMap((date) => move(date, 50_000));
+    for (const account of ["bank", "savings"]) {
+      expect(standing(moves.filter((side) => side.accountExternalId === account))).toEqual([]);
+    }
+  });
+
+  it("is not expected unless it moved the same amount on its day each of three months", () => {
+    for (const history of [
+      // Of another amount once.
+      [...move("2026-09-25", 50_000), ...move("2026-10-26", 50_000), ...move("2026-11-25", 51_000)],
+      // In two of the three months.
+      [...move("2026-10-26", 50_000), ...move("2026-11-25", 50_000)],
+      // Six days early once.
+      [...move("2026-09-25", 50_000), ...move("2026-10-20", 50_000), ...move("2026-11-25", 50_000)],
+    ]) {
+      expect(standing(history)).toEqual([]);
+    }
+  });
+
+  it("stops once a month passes without it", () => {
+    const history = ["2026-08-25", "2026-09-25", "2026-10-26"].flatMap((date) =>
+      move(date, 50_000),
+    );
+
+    expect(standing(history)).toEqual([]);
+  });
+});
+
+it("expects a savings plan to securities only while it moves the same amount each month", () => {
+  const nisa = { externalId: "nisa", type: "securities" } as const;
+  const plan = (sep: number, oct: number, nov: number) => [
+    transfer("2026-09-28", -sep, nisa),
+    transfer("2026-10-27", -oct, nisa),
+    transfer("2026-11-27", -nov, nisa),
+  ];
+
+  expect(flowsOf(plan(30_000, 30_000, 30_000), { to: "2026-12-31" })).toEqual([
+    { date: "2026-12-28", amount: -30_000 },
+  ]);
+  // Money moved to securities at will, within 1.5 times, is not a plan.
+  expect(flowsOf(plan(30_000, 40_000, 35_000), { to: "2026-12-31" })).toEqual([]);
+});
+
+// A 純金積立 debited by 口座振替, whose other side MoneyForward does not know.
+function goldPlan(sep: number, oct: number, nov: number) {
+  return [
+    transfer("2026-09-28", -sep, null),
+    transfer("2026-10-27", -oct, null),
+    transfer("2026-11-27", -nov, null),
+  ].map((side) => ({ ...side, description: "口座振替 純金積立" }));
+}
+
+it("expects a fixed transfer to an account MoneyForward does not know, as a 純金積立", () => {
+  expect(flowsOf(goldPlan(10_000, 10_000, 10_000), { to: "2026-12-31" })).toEqual([
+    { date: "2026-12-28", amount: -10_000 },
+  ]);
+  // A transfer of varying amounts may pay a card, which its bill charges.
+  expect(flowsOf(goldPlan(10_000, 12_000, 11_000), { to: "2026-12-31" })).toEqual([]);
+  // An inflow from one is never expected.
+  expect(flowsOf(goldPlan(-10_000, -10_000, -10_000), { to: "2026-12-31" })).toEqual([]);
 });
 
 function monthly(overrides: Partial<BankTransaction>, amount = -40_000) {
   return ["2026-09-28", "2026-10-27", "2026-11-27"].map((date) => row(date, amount, overrides));
 }
 
-it("leaves out card withdrawals, transfers to unknown accounts, loans and incomes", () => {
+it("leaves out card withdrawals, loans and incomes", () => {
   expect(
     expected([
       ...monthly({ isTransfer: true, counterpart: { externalId: "card", type: "card" } }),
       ...monthly({ categoryMajor: "現金・カード", categoryMinor: "カード引き落とし" }),
-      ...monthly({ isTransfer: true, counterpart: null }),
       ...monthly({ categoryMajor: "自動車", categoryMinor: "自動車ローン" }),
       ...monthly({ categoryMajor: "収入", categoryMinor: "給与" }, 300_000),
       ...monthly({ categoryMajor: "収入", categoryMinor: "不明な入金" }, 30_000),
@@ -444,7 +583,7 @@ it("takes a bill paid up to 10 days early or late as paying its due month", () =
   ).toEqual([{ date: "2027-01-27", amount: -10_000 }]);
 });
 
-it("takes an unlinked transfer as paying a due month of its series, but never as a series", () => {
+it("takes an unlinked transfer as paying a due month of its series", () => {
   const nisa = { externalId: "nisa", type: "securities" } as const;
   const history = ["2026-09-03", "2026-10-05", "2026-11-03"].map((date) =>
     transfer(date, -30_000, nisa),
@@ -460,6 +599,7 @@ it("takes an unlinked transfer as paying a due month of its series, but never as
     { date: "2026-12-04", amount: -30_000 },
     { date: "2027-01-04", amount: -30_000 },
   ]);
+  // Unlinked transfers of one amount each month form a series of their own.
   expect(
     flowsOf(
       ["2026-09-03", "2026-10-05", "2026-11-03", "2026-12-03"].map((date) =>
@@ -467,7 +607,7 @@ it("takes an unlinked transfer as paying a due month of its series, but never as
       ),
       range,
     ),
-  ).toEqual([]);
+  ).toEqual([{ date: "2027-01-04", amount: -30_000 }]);
 });
 
 it("lists the flows of every series of a bank by date, then outflows before inflows", () => {
@@ -545,9 +685,9 @@ function januaryOwed(first: string, last: string, months: number) {
 
 describe("an unlinked transfer", () => {
   const nisa = { externalId: "nisa", type: "securities" } as const;
-  const savings = { externalId: "savings", type: "bank" } as const;
+  const ideco = { externalId: "ideco", type: "securities" } as const;
   const history = (
-    to: typeof nisa | typeof savings,
+    to: typeof nisa | typeof ideco,
     dates = ["2026-09-03", "2026-10-05", "2026-11-03"],
   ) => dates.map((date) => transfer(date, -30_000, to));
   const range = { today: "2026-12-04", to: "2027-01-31" };
@@ -590,20 +730,14 @@ describe("an unlinked transfer", () => {
   it("pays one due month of one series, once", () => {
     const transactions = [
       ...history(nisa),
-      ...history(savings),
+      ...history(ideco),
       transfer("2026-12-03", -30_000, null),
     ];
 
-    expect(
-      expected(transactions, range).map(({ date, amount, transferAccountExternalId }) => ({
-        date,
-        amount,
-        transferAccountExternalId,
-      })),
-    ).toEqual([
-      { date: "2026-12-04", amount: -30_000, transferAccountExternalId: "savings" },
-      { date: "2027-01-04", amount: -30_000, transferAccountExternalId: null },
-      { date: "2027-01-04", amount: -30_000, transferAccountExternalId: "savings" },
+    expect(flowsOf(transactions, range)).toEqual([
+      { date: "2026-12-04", amount: -30_000 },
+      { date: "2027-01-04", amount: -30_000 },
+      { date: "2027-01-04", amount: -30_000 },
     ]);
   });
 
