@@ -10,7 +10,7 @@ import { addDays, monthlyOccurrences } from "./calendar.ts";
 import type { ExpectedIncome } from "./income.ts";
 import type { LoanRepayment } from "./loan-repayment.ts";
 import type { SeriesHistory } from "./monthly-series.ts";
-import type { ExpectedPeriodicFlow } from "./periodic-flow.ts";
+import type { ExpectedPeriodicFlow, ExpectedStandingTransfer } from "./periodic-flow.ts";
 
 export type RecurringFlow = {
   id: number;
@@ -60,6 +60,7 @@ export type CashFlowInput = {
   banks: BankInput[];
   cardWithdrawals: CardWithdrawal[];
   periodicFlows: ExpectedPeriodicFlow[];
+  standingTransfers: ExpectedStandingTransfer[];
 };
 
 // accountExternalId is null only for the withdrawal of a card without a
@@ -143,11 +144,15 @@ export type TransferSuggestion = {
 // posted, so one dated on or before balanceDate lands on the day after
 // instead. An expected income dated on or before balanceDate did not arrive,
 // so it is dropped. An expected periodic flow is treated as a loan repayment
-// when it leaves the bank and as an income when it reaches it. Each side of a
-// transfer between two banks is expected from its own bank's transactions,
-// so a side that bank does not expect is left out, and the total may dip
-// until it is. Later flows dated before the window start fold into
-// startBalance, and the rest are the window's events. The window starts at
+// when it leaves the bank and as an income when it reaches it. A standing
+// transfer pending on both sides moves money between two banks on one date:
+// it leaves one bank and reaches the other as two periodic flows, or, when
+// either bank's balanceDate is on or after its date without it, it did not
+// happen and moves neither. It shifts money between banks and never changes
+// the total, so the total leaves both sides out. A standing transfer pending
+// on one side, which the other bank already lists, is a periodic flow of that
+// side, which the total counts. Later flows dated before the window start
+// fold into startBalance, and the rest are the window's events. The window starts at
 // effectiveFrom: `from`, or balanceDate when `from` is earlier. A bank without a snapshot starts at 0 on `from`. The total starts
 // at the latest effectiveFrom of its banks. A card withdrawal lands on the
 // card's settlement bank. A card without one is listed in unmappedCards, and
@@ -181,18 +186,49 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
     if (!bank || to < flow.date) continue;
     const date = flow.amount < 0 ? latest(bank.flowsFrom, flow.date) : flow.date;
     if (date < bank.flowsFrom) continue;
-    const { accountExternalId, transferAccountExternalId, description, categoryMinor, history } =
-      flow;
+    const { accountExternalId, description, categoryMinor, history } = flow;
     bank.flows.push({
       kind: "periodic",
       accountExternalId,
-      transferAccountExternalId,
+      transferAccountExternalId: null,
       categoryMinor,
       history,
       date,
       amount: flow.amount,
       description,
     });
+  }
+
+  // The sides of the standing transfers. Both sides together shift money
+  // between banks, so the total leaves them out.
+  const moves = new Set<ScheduledFlow>();
+  for (const { source, destination, date, amount, pending, history } of input.standingTransfers) {
+    const sides = [
+      { name: "source", side: source, other: destination, signed: v.parse(yenSchema, -amount) },
+      { name: "destination", side: destination, other: source, signed: amount },
+    ].filter(({ name }) => pending === "both" || pending === name);
+    const flows = sides.flatMap(({ side, other, signed }) => {
+      const bank = banks.get(side.accountExternalId);
+      if (!bank || to < date) return [];
+      const posted = pending === "both" || signed > 0 ? date : latest(bank.flowsFrom, date);
+      if (posted < bank.flowsFrom) return [];
+      const flow: ScheduledFlow = {
+        kind: "periodic",
+        accountExternalId: side.accountExternalId,
+        transferAccountExternalId: other.accountExternalId,
+        categoryMinor: side.categoryMinor,
+        history,
+        date: posted,
+        amount: signed,
+        description: side.description,
+      };
+      return [{ bank, flow }];
+    });
+    if (flows.length < sides.length) continue;
+    for (const { bank, flow } of flows) {
+      bank.flows.push(flow);
+      if (pending === "both") moves.add(flow);
+    }
   }
 
   const withdrawals = input.cardWithdrawals
@@ -260,7 +296,10 @@ export function projectCashFlow(input: CashFlowInput): CashFlowProjection {
       v.parse(yenSchema, totalBalance),
       input.totalFloor,
       bankProjections.reduce((start, bank) => latest(start, bank.effectiveFrom), from),
-      [...projected.flatMap(({ flows }) => flows), ...unmappedFlows],
+      [
+        ...projected.flatMap(({ flows }) => flows.filter((flow) => !moves.has(flow))),
+        ...unmappedFlows,
+      ],
     ),
     banks: bankProjections,
     unmappedCards: [...unmappedCards.values()],

@@ -160,6 +160,42 @@ it("does not take a transfer in the income category as an income", () => {
   ).toEqual([]);
 });
 
+it("does not take money the user moved from another of their banks as an income", () => {
+  const moved = ["2026-09-25", "2026-10-23", "2026-11-25"].map((date) =>
+    income(date, { categoryMinor: "その他入金", description: "振込1 ヤマダハナコ" }),
+  );
+  // The bank it left lists each the day before, as no transfer.
+  const left = moved.map((row) => ({
+    ...row,
+    accountExternalId: "other",
+    date: addDays(row.date, -1),
+    amount: yen(-row.amount),
+    categoryMajor: "未分類",
+    categoryMinor: "未分類",
+    description: "振込 ヤマダハナコ",
+  }));
+
+  expect(datesOf([...moved, ...left])).toEqual([]);
+  expect(datesOf(moved)).toEqual(["2026-12-25", "2027-01-25"]);
+});
+
+const quarter = (overrides: Partial<BankTransaction>) =>
+  ["2026-09-25", "2026-10-23", "2026-11-25"].map((date) => income(date, overrides));
+
+it("expects a salary, but no interest nor an income under the least a flow must move", () => {
+  const transactions = [
+    ...quarter({}),
+    ...quarter({ amount: yen(120), categoryMinor: "受取利息", description: "利息" }),
+    ...quarter({ amount: yen(120), categoryMinor: "その他入金", description: "普通預金利子" }),
+    ...quarter({ amount: yen(999), categoryMinor: "その他入金", description: "ポイント還元" }),
+  ];
+
+  expect(expected(transactions).map(({ date, amount }) => ({ date, amount }))).toEqual([
+    { date: "2026-12-25", amount: 300_000 },
+    { date: "2027-01-25", amount: 300_000 },
+  ]);
+});
+
 it("lists the incomes of every series by date", () => {
   // 2026-10-10 and 2027-01-10 are a Saturday and a Sunday.
   const side = { description: "副業", amount: yen(50_000) };
@@ -443,6 +479,18 @@ it("expects what main expected before the income gates moved onto monthly-series
       if (random() < 0.3) {
         const date = addDays(day(`${month}-01`), Math.floor(random() * 28));
         if (date <= today) transactions.push(income(date, { amount: yen(600_000) }));
+      }
+      // Another bank's spending, of which none is the user's own move.
+      for (let i = Math.floor(random() * 6); i > 0; i--) {
+        const date = addDays(day(`${month}-01`), Math.floor(random() * 28));
+        if (date > today) continue;
+        transactions.push({
+          ...income(date, { amount: yen(-(500 + Math.floor(random() * 400_000))) }),
+          accountExternalId: "other",
+          categoryMajor: "未分類",
+          categoryMinor: "未分類",
+          description: "振込 オオヤ",
+        });
       }
     }
     const args = { today, to: day("2027-01-31"), transactions };

@@ -4,7 +4,9 @@ import {
   cautiousAmounts,
   dueDate,
   isDueMonth,
+  isInterest,
   matchPayments,
+  MIN_PROJECTED_YEN,
   monthlySeries,
   paysRegularly,
   paysSteadily,
@@ -16,6 +18,7 @@ import {
   type SeriesHistory,
   type SeriesKind,
 } from "./monthly-series.ts";
+import { ownMoves } from "./own-moves.ts";
 
 // An income expected to reach accountExternalId on `date`. amount is what
 // arrives, and history the payments it repeats.
@@ -43,14 +46,15 @@ export const INCOME_SERIES: SeriesKind = {
 };
 
 // An income is a non-transfer inflow in MoneyForward's income category,
-// except one-off and unknown inflows.
+// except one-off and unknown inflows, and interest (see isInterest).
 export function isIncome(row: BankTransaction): boolean {
   return (
     !row.isTransfer &&
     row.amount > 0 &&
     row.categoryMajor === INCOME_MAJOR &&
     row.categoryMinor !== null &&
-    !IRREGULAR_MINORS.has(row.categoryMinor)
+    !IRREGULAR_MINORS.has(row.categoryMinor) &&
+    !isInterest(row)
   );
 }
 
@@ -60,7 +64,9 @@ export function isIncome(row: BankTransaction): boolean {
 // A series is expected only while it pays regularly, steadily and still
 // (see monthly-series.ts), so inflows that come one to several times a month
 // on varying days and in varying amounts, and an income that stopped, are
-// not expected.
+// not expected. An inflow that is the user's own move from another of their
+// banks (see ownMoves) is not an income. An income under MIN_PROJECTED_YEN
+// is not expected.
 export function expectedIncomes({
   today,
   to,
@@ -70,20 +76,23 @@ export function expectedIncomes({
   to: IsoDate;
   transactions: BankTransaction[];
 }): ExpectedIncome[] {
-  const payments = transactions.filter(isIncome);
+  const moves = ownMoves(transactions).rows;
+  const payments = transactions.filter((row) => isIncome(row) && !moves.has(row));
   return monthlySeries({ payments, today, kind: INCOME_SERIES })
     .filter((series) => paysLikeIncome(series, today))
     .flatMap((series) => {
       const { accountExternalId, description, categoryMinor } = series;
       const history = seriesHistory(series);
-      return expectedInflows(series, today, to).map(({ date, amount }): ExpectedIncome => ({
-        accountExternalId,
-        description,
-        categoryMinor,
-        date,
-        amount,
-        history,
-      }));
+      return expectedInflows(series, today, to)
+        .filter(({ amount }) => amount >= MIN_PROJECTED_YEN)
+        .map(({ date, amount }): ExpectedIncome => ({
+          accountExternalId,
+          description,
+          categoryMinor,
+          date,
+          amount,
+          history,
+        }));
     })
     .toSorted((a, b) => compare(a.date, b.date) || a.amount - b.amount);
 }

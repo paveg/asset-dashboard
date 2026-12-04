@@ -26,9 +26,9 @@ export type MinorFilter = { name: string | null };
 // What the list narrows the period's rows to. minor is a minor of category
 // and is set only with it; null lets any minor through. q matches part of
 // the description. counted keeps the rows the 収支 screen counts (see
-// countsInTotals), and ids the rows with these externalIds, such as the
-// payments a 見込み repeats, so a drill-down lists exactly the rows behind
-// its number.
+// countsInTotals), billed the rows a card bills (see billsCard), and ids the
+// rows with these externalIds, such as the payments a 見込み repeats, so a
+// drill-down lists exactly the rows behind its number.
 export type TransactionFilters = {
   account: string | null;
   category: string | null;
@@ -37,6 +37,7 @@ export type TransactionFilters = {
   q: string;
   includeExcluded: boolean;
   counted: boolean;
+  billed: boolean;
   ids: string[] | null;
 };
 
@@ -50,6 +51,7 @@ export const NO_FILTERS: TransactionFilters = {
   q: "",
   includeExcluded: false,
   counted: false,
+  billed: false,
   ids: null,
 };
 
@@ -80,6 +82,7 @@ export function parseView(params: URLSearchParams, fallback: YearMonth): Transac
     q: params.get("q") ?? "",
     includeExcluded: params.get("includeExcluded") === "true",
     counted: params.get("counted") === "true",
+    billed: params.get("billed") === "true",
     ids: ids.length === 0 || ids.length > MAX_IDS || ids.includes("") ? null : ids,
   };
 }
@@ -112,6 +115,7 @@ export function viewQuery(view: TransactionView): string {
   if (view.q !== "") params.set("q", view.q);
   if (view.includeExcluded) params.set("includeExcluded", "true");
   if (view.counted) params.set("counted", "true");
+  if (view.billed) params.set("billed", "true");
   for (const id of view.ids ?? []) params.append("id", id);
   return params.toString();
 }
@@ -168,6 +172,7 @@ export function filterRows(rows: TransactionRow[], filters: TransactionFilters):
       (filters.kind === null || KIND[filters.kind](row)) &&
       (q === "" || row.description.toLowerCase().includes(q)) &&
       (!filters.counted || countsInTotals(row)) &&
+      (!filters.billed || billsCard(row)) &&
       (ids === null || ids.has(row.externalId)),
   );
 }
@@ -179,6 +184,7 @@ export function activeFilterCount(filters: TransactionFilters): number {
     filters.category !== null,
     filters.kind !== null,
     filters.counted,
+    filters.billed,
     filters.ids !== null,
   ].filter(Boolean).length;
 }
@@ -190,6 +196,13 @@ const COUNTED: ReadonlySet<AccountType> = new Set(COUNTED_ACCOUNT_TYPES);
 // account.
 export function countsInTotals(row: TransactionRow): boolean {
   return !row.isTransfer && !row.excluded && COUNTED.has(row.account.type);
+}
+
+// Whether a card's estimate sums a row of the card: every row but an
+// inbound transfer, which is a bank paying the card. An outbound one, as a
+// fund 積立 or an e-money charge on the card, is billed.
+export function billsCard(row: TransactionRow): boolean {
+  return !row.isTransfer || row.amount < 0;
 }
 
 export type Totals = { income: number; expense: number; net: number };
