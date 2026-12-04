@@ -366,14 +366,16 @@ export function paysSteadily(series: MonthlySeries): boolean {
 // leaves it out.
 export const MIN_PROJECTED_YEN = 1_000;
 
-// Whether a transaction is interest (利息, 利子), which the forecast never
-// projects as an income or a periodic flow.
+// Whether a transaction is interest a bank paid (利息, 利子), which the
+// forecast never projects as an income. Interest the user pays is an outflow
+// like any other.
 export function isInterest(row: BankTransaction): boolean {
+  if (row.amount <= 0) return false;
   return row.categoryMinor?.includes("利息") === true || /利息|利子/.test(row.description);
 }
 
 // Whether every payment of the history months moved the same amount, as a
-// standing transfer or a savings plan does.
+// standing transfer does.
 export function paysFixed(series: MonthlySeries): boolean {
   const amounts = series.history.flatMap((month) =>
     (series.paidByMonth.get(month) ?? []).map((row) => row.amount),

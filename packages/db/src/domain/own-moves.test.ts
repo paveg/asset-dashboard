@@ -6,12 +6,13 @@ import { projectCashFlow, type ScopeProjection } from "./cash-flow.ts";
 import { expectedIncomes } from "./income.ts";
 import { expectedLoanRepayments } from "./loan-repayment.ts";
 import type { BankTransaction } from "./monthly-series.ts";
-import { ownMoves } from "./own-moves.ts";
+import { counterpartyOf, ownMoves } from "./own-moves.ts";
 import { expectedPeriodicFlows, expectedStandingTransfers } from "./periodic-flow.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
 const yen = (amount: number) => v.parse(yenSchema, amount);
 
+// An unclassified 振込 the user makes to themselves, unless overridden.
 function row(
   accountExternalId: string,
   date: string,
@@ -40,11 +41,30 @@ const flagged = (other: string): Partial<BankTransaction> => ({
   isTransfer: true,
   counterpart: toBank(other),
 });
+const asIncome = { categoryMajor: "収入", categoryMinor: "その他入金" };
+const asRent = { categoryMajor: "住宅", categoryMinor: "家賃・地代", description: "ヤチン" };
+const fromPartner = { description: "振込 ヤマダジロウ" };
 
 function movesOf(transactions: BankTransaction[]) {
   const { rows } = ownMoves(transactions);
   return transactions.map((transaction) => rows.has(transaction));
 }
+
+describe("counterpartyOf", () => {
+  it("names the other party alike in full-width and half-width, with or without spaces and digits", () => {
+    for (const description of [
+      "振込 ヤマダハナコ",
+      "振込1 ヤマダハナコ",
+      "ﾌﾘｺﾐ ﾔﾏﾀﾞ ﾊﾅｺ",
+      "定額自動振替 ヤマダ　ハナコ",
+      "振込＊ヤマダハナコ（００１）",
+    ]) {
+      expect(counterpartyOf(description)).toBe("ヤマダハナコ");
+    }
+    expect(counterpartyOf("定額自動振替")).toBe("");
+    expect(counterpartyOf("振込 ヤマダジロウ")).not.toBe(counterpartyOf("振込 ヤマダハナコ"));
+  });
+});
 
 describe("ownMoves", () => {
   it("takes both sides of a transfer MoneyForward linked to a bank as a move, or one alone", () => {
@@ -56,118 +76,104 @@ describe("ownMoves", () => {
     expect(movesOf([inflow])).toEqual([true]);
   });
 
-  it("pairs an outflow and an inflow of two banks of one amount up to two days apart", () => {
-    for (const date of ["2026-11-23", "2026-11-25", "2026-11-27"]) {
-      expect(movesOf([row("a", "2026-11-25", -50_000), row("b", date, 50_000)])).toEqual([
-        true,
-        true,
+  it("takes the other side of a linked transfer, at the bank it links, up to 4 days apart", () => {
+    const linked = row("a", "2026-11-27", -50_000, flagged("b"));
+    for (const date of ["2026-11-27", "2026-11-30", "2026-12-01"]) {
+      const other = row("b", date, 50_000, { description: "フリコミ" });
+      expect(ownMoves([linked, other]).pairs).toEqual([{ outflow: linked, inflow: other }]);
+    }
+    for (const other of [
+      row("b", "2026-12-02", 50_000, { description: "フリコミ" }),
+      row("b", "2026-11-27", 50_001, { description: "フリコミ" }),
+      row("c", "2026-11-27", 50_000, { description: "フリコミ" }),
+      // A bill MoneyForward classified is never a move.
+      row("b", "2026-11-27", 50_000, { categoryMajor: "保険", categoryMinor: "生命保険" }),
+      // Nor a transaction that names someone else.
+      row("b", "2026-11-27", 50_000, fromPartner),
+    ]) {
+      expect(movesOf([linked, other])).toEqual([true, false]);
+    }
+    // Seen from the bank it reaches, a 振込 to someone else is no side of it.
+    const reached = row("b", "2026-11-27", 50_000, flagged("a"));
+    const rent = row("a", "2026-11-27", -50_000, { description: "振込 オオヤ" });
+    expect(movesOf([reached, rent])).toEqual([true, false]);
+  });
+
+  it("takes a party as the user once its moves reached another bank in two months", () => {
+    // Each left a on a Friday and reached b, as an income, on the Monday.
+    const moves = [
+      row("a", "2026-10-23", -50_000),
+      row("b", "2026-10-26", 50_000, { ...asIncome, description: "ﾌﾘｺﾐ ﾔﾏﾀﾞ ﾊﾅｺ" }),
+      row("a", "2026-11-27", -30_000),
+      row("b", "2026-11-30", 30_000, asIncome),
+    ];
+    // Then a move whose other side is not imported yet.
+    const alone = row("a", "2026-12-01", -20_000);
+
+    expect(movesOf([...moves, alone])).toEqual([true, true, true, true, true]);
+    expect(ownMoves(moves).pairs).toHaveLength(2);
+    // In one month, it may be anyone.
+    expect(movesOf(moves.slice(0, 2))).toEqual([false, false]);
+  });
+
+  it("takes the party a linked transfer names as the user", () => {
+    const linked = row("a", "2026-09-25", -50_000, {
+      ...flagged("b"),
+      description: "振込 ヤマダハナコ",
+    });
+
+    expect(movesOf([linked, row("a", "2026-11-20", -10_000)])).toEqual([true, true]);
+  });
+
+  it("never takes a partner who only sends money, nor a bill, for the user", () => {
+    for (const month of [["2026-09-25"], ["2026-09-25", "2026-10-26", "2026-11-25"]]) {
+      const rows = month.flatMap((date) => [
+        row("a", date, -80_000, asRent),
+        row("a", date, -50_000, { description: "振込 オオヤ" }),
+        row("b", date, 80_000, fromPartner),
+        row("c", date, 50_000, fromPartner),
       ]);
-    }
-    for (const inflow of [
-      row("b", "2026-11-22", 50_000),
-      row("b", "2026-11-28", 50_000),
-      row("b", "2026-11-25", 50_001),
-      row("a", "2026-11-25", 50_000),
-    ]) {
-      expect(movesOf([row("a", "2026-11-25", -50_000), inflow])).toEqual([false, false]);
+
+      expect(ownMoves(rows).rows.size).toBe(0);
     }
   });
 
-  it("pairs no loan payment, card withdrawal, or transfer to a card or securities", () => {
-    for (const outflow of [
-      { categoryMajor: "自動車", categoryMinor: "自動車ローン" },
-      { categoryMajor: "現金・カード", categoryMinor: "カード引き落とし" },
-      { isTransfer: true, counterpart: { externalId: "card", type: "card" as const } },
-      { isTransfer: true, counterpart: { externalId: "nisa", type: "securities" as const } },
-    ]) {
-      expect(
-        movesOf([row("a", "2026-11-25", -50_000, outflow), row("b", "2026-11-25", 50_000)]),
-      ).toEqual([false, false]);
-    }
-    // Nor an inflow from securities.
-    expect(
-      movesOf([
-        row("a", "2026-11-25", -50_000),
-        row("b", "2026-11-25", 50_000, {
-          isTransfer: true,
-          counterpart: { externalId: "nisa", type: "securities" },
-        }),
-      ]),
-    ).toEqual([false, false]);
-  });
-
-  it("pairs a side linked to a bank only with that bank, and linked sides first", () => {
+  it("pairs linked sides first, then the closest in date, each once", () => {
+    const earlier = ["2026-09-25", "2026-10-26"].flatMap((date) => [
+      row("a", date, -10_000),
+      row("b", date, 10_000),
+    ]);
     const linkedOut = row("a", "2026-11-25", -50_000, flagged("c"));
-    // An unlinked outflow of a that could pair with c's linked inflow, as
-    // close in date, and first by name.
-    const unlinkedOut = row("a", "2026-11-25", -50_000, { description: "ネット振込" });
-    const toB = row("b", "2026-11-26", 50_000);
-    const toC = row("c", "2026-11-25", 50_000, flagged("a"));
+    const early = row("a", "2026-11-23", -50_000);
+    const late = row("a", "2026-11-25", -50_000, { externalId: "late" });
+    const toB = row("b", "2026-11-25", 50_000);
+    // It reaches c, but its name does not say from whom.
+    const toC = row("c", "2026-11-25", 50_000, { description: "フリコミ" });
 
     for (const order of [
-      [unlinkedOut, linkedOut, toB, toC],
-      [toC, toB, linkedOut, unlinkedOut],
+      [early, late, linkedOut, toB, toC],
+      [toC, toB, linkedOut, late, early],
     ]) {
-      expect(ownMoves(order).pairs).toEqual(
+      const { pairs } = ownMoves([...earlier, ...order]);
+      expect(pairs).toHaveLength(4);
+      expect(pairs).toEqual(
         expect.arrayContaining([
           { outflow: linkedOut, inflow: toC },
-          { outflow: unlinkedOut, inflow: toB },
+          { outflow: late, inflow: toB },
         ]),
       );
     }
   });
-
-  it("pairs the closest sides in date, each once", () => {
-    const early = row("a", "2026-11-23", -50_000);
-    const late = row("a", "2026-11-25", -50_000);
-    const inflow = row("b", "2026-11-25", 50_000);
-
-    for (const order of [
-      [early, late, inflow],
-      [inflow, late, early],
-    ]) {
-      expect(ownMoves(order).pairs).toEqual([{ outflow: late, inflow }]);
-    }
-  });
-
-  it("takes an inflow named like the inflows its bank mostly received as moves as one", () => {
-    const paired = [
-      row("a", "2026-09-25", -50_000),
-      row("b", "2026-09-25", 50_000),
-      row("a", "2026-10-26", -60_000),
-      row("b", "2026-10-26", 60_000),
-    ];
-    // Its outflow left three days before.
-    const late = [row("a", "2026-11-22", -40_000), row("b", "2026-11-25", 40_000)];
-
-    expect(movesOf([...paired, ...late])).toEqual([true, true, true, true, false, true]);
-    // An inflow named like the moves less often than not stays an inflow.
-    const partner = ["2026-09-10", "2026-10-09", "2026-11-10"].map((date) =>
-      row("b", date, 30_000),
-    );
-    expect(movesOf([...paired.slice(0, 2), ...partner])).toEqual([true, true, false, false, false]);
-  });
 });
 
-// A linear congruential generator, so every run draws the same histories.
-function seeded(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
-    return state / 2 ** 32;
-  };
-}
-
 const BANKS = ["a", "b", "c"] as const;
-const MONTHS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
-const pad = (n: number) => String(n).padStart(2, "0");
 
 // The forecast of the three banks from today through February, as
 // getCashForecast reads it.
 function forecast(
   transactions: BankTransaction[],
   today: IsoDate,
-  snapshots: Map<string, { balance: number; balanceDate: IsoDate | null }>,
+  snapshots: Map<string, { balance: number; balanceDate: IsoDate | null }> = new Map(),
 ) {
   const range = { today, to: day("2027-02-28"), transactions };
   const loans = expectedLoanRepayments(range);
@@ -197,9 +203,55 @@ function dailyBalances(total: ScopeProjection) {
   return Object.fromEntries(total.events.map(({ date, balanceAfter }) => [date, balanceAfter]));
 }
 
-// A bank history of a salary, bills, a loan, a fund 積立, a card, a partner's
-// transfers, and the user's own moves of amounts no other flow takes: linked
-// transfers, unlinked pairs, and a standing transfer.
+it("never counts the user's moves as income, though the bank they reach lists them so days later", () => {
+  const today = day("2026-12-04");
+  for (const moves of [
+    // Fridays to Mondays, in two months.
+    [
+      row("a", "2026-10-23", -50_000),
+      row("b", "2026-10-26", 50_000, asIncome),
+      row("a", "2026-11-27", -50_000),
+      row("b", "2026-11-30", 50_000, asIncome),
+    ],
+    // Monthly, the first on a weekday and the rest over a weekend.
+    [
+      row("a", "2026-09-24", -50_000),
+      row("b", "2026-09-25", 50_000, asIncome),
+      row("a", "2026-10-23", -50_000),
+      row("b", "2026-10-26", 50_000, asIncome),
+      row("a", "2026-11-27", -50_000),
+      row("b", "2026-11-30", 50_000, asIncome),
+    ],
+  ]) {
+    const { total, banks } = forecast(moves, today);
+
+    expect(total).toEqual(forecast([], today).total);
+    // At most a standing transfer between the two banks.
+    expect(
+      banks
+        .flatMap(({ events }) => events)
+        .filter((event) => event.kind !== "periodic" || event.transferAccountExternalId === null),
+    ).toEqual([]);
+  }
+});
+
+// A linear congruential generator, so every run draws the same histories.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+const MONTHS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
+const pad = (n: number) => String(n).padStart(2, "0");
+
+// A bank history of a salary, bills, rent, a loan, a fund 積立, a card, a
+// partner's transfers, refunds, and the user's own moves: linked transfers,
+// unlinked ones that may reach the other bank after a weekend, and a standing
+// transfer. Rent, the partner's transfers and refunds often match a move's
+// amount, and the partner often sends the rent's amount on its day.
 function history(random: () => number, today: IsoDate) {
   const rows: BankTransaction[] = [];
   const own = new Set<BankTransaction>();
@@ -214,6 +266,8 @@ function history(random: () => number, today: IsoDate) {
   const payday = 1 + Math.floor(random() * 28);
   const standingDay = 1 + Math.floor(random() * 28);
   const standingAmount = ownAmount();
+  const rent = ownAmount();
+  const rentDay = 1 + Math.floor(random() * 28);
   for (const month of MONTHS) {
     if (random() < 0.9) {
       push(() =>
@@ -231,6 +285,8 @@ function history(random: () => number, today: IsoDate) {
         description: "水道",
       }),
     );
+    push(() => row("a", `${month}-${pad(rentDay)}`, -rent, asRent));
+    if (random() < 0.5) push(() => row("b", `${month}-${pad(rentDay)}`, rent, fromPartner));
     push(() =>
       row("a", `${month}-10`, -(5_001 + Math.floor(random() * 90_000)), {
         categoryMajor: "現金・カード",
@@ -262,9 +318,14 @@ function history(random: () => number, today: IsoDate) {
       }),
     );
     for (let i = Math.floor(random() * 3); i > 0; i--) {
+      push(() => row("b", randomDay(month), ownAmount(), fromPartner));
+    }
+    if (random() < 0.3) {
       push(() =>
-        row("b", randomDay(month), 10_000 * (1 + Math.floor(random() * 9)), {
-          description: "振込 ヤマダジロウ",
+        row(random() < 0.5 ? "b" : "c", randomDay(month), ownAmount(), {
+          categoryMajor: "収入",
+          categoryMinor: "臨時収入",
+          description: "振込 カ)ホケン",
         }),
       );
     }
@@ -277,7 +338,7 @@ function history(random: () => number, today: IsoDate) {
       if (random() < 0.9) push(() => row(from, date, -amount, flagged(to)), true);
       if (random() < 0.9) push(() => row(to, date, amount, flagged(from)), true);
     }
-    // Unlinked, from a to b, reaching b up to two days later, listed as
+    // Unlinked, from a to b, reaching b up to four days later, listed as
     // unclassified or as an income.
     for (let i = Math.floor(random() * 3); i > 0; i--) {
       const date = day(randomDay(month));
@@ -285,24 +346,20 @@ function history(random: () => number, today: IsoDate) {
       const income = random() < 0.5;
       push(() => row("a", date, -amount), true);
       push(
-        () =>
-          row(
-            "b",
-            addDays(date, Math.floor(random() * 3)),
-            amount,
-            income ? { categoryMajor: "収入", categoryMinor: "その他入金" } : {},
-          ),
+        () => row("b", addDays(date, Math.floor(random() * 5)), amount, income ? asIncome : {}),
         true,
       );
     }
-    // A standing transfer from c to b, of which this month's may have posted
-    // at one bank only.
+    // A standing transfer from c to b, of which this month's may not have
+    // posted yet.
     const standingDate = `${month}-${pad(standingDay)}`;
-    const thisMonth = month === monthOf(today);
-    if (!thisMonth || random() < 0.5) {
-      push(() => row("c", standingDate, -standingAmount, { description: "定額自動振替" }), true);
+    if (month !== monthOf(today) || random() < 0.5) {
+      push(
+        () => row("c", standingDate, -standingAmount, { description: "定額自動振替 ヤマダハナコ" }),
+        true,
+      );
+      push(() => row("b", standingDate, standingAmount), true);
     }
-    if (!thisMonth || random() < 0.5) push(() => row("b", standingDate, standingAmount), true);
   }
   return { rows, own };
 }
@@ -358,13 +415,16 @@ it("expects nothing from moves the user makes at will between their banks", () =
   let expectedRuns = 0;
   for (let run = 0; run < runs; run++) {
     // One to three moves a month from a to b, on random days, of amounts
-    // around what a loan needs, reaching b up to two days later.
+    // around what a loan needs, reaching b up to four days later.
     const usual = 30_000 + Math.floor(random() * 50_000);
     const rows = MONTHS.slice(2, 6).flatMap((month) =>
       Array.from({ length: 1 + Math.floor(random() * 3) }, () => {
         const date = day(`${month}-${pad(1 + Math.floor(random() * 28))}`);
         const amount = Math.round(usual * (0.8 + 0.4 * random()));
-        return [row("a", date, -amount), row("b", addDays(date, Math.floor(random() * 3)), amount)];
+        return [
+          row("a", date, -amount),
+          row("b", addDays(date, Math.floor(random() * 5)), amount, asIncome),
+        ];
       }).flat(),
     );
     const range = { today: day("2026-12-01"), to: day("2027-01-31"), transactions: rows };
@@ -381,22 +441,20 @@ it("expects nothing from moves the user makes at will between their banks", () =
   expect(expectedRuns).toBe(0);
 }, 120_000);
 
-it("takes hardly any recurring flows of two banks that match by chance for a move", () => {
-  // A monthly round 振込 out of a and a partner's monthly round transfer into
-  // b, of independent amounts and days, pair only when they match in amount
-  // and fall within two days, about 1 run in 11 times 5 in 28: the 振込 is
-  // then not expected.
+it("never takes a monthly 振込 for a move because a partner's transfer matches it", () => {
+  // A monthly 振込 out of a and a partner's monthly transfer into b, of
+  // amounts and days that often match.
   const random = seeded(3);
   const runs = 2000;
   let dropped = 0;
   for (let run = 0; run < runs; run++) {
-    const rentDay = 1 + Math.floor(random() * 28);
-    const partnerDay = 1 + Math.floor(random() * 28);
-    const rent = 10_000 * (5 + Math.floor(random() * 11));
-    const partner = 10_000 * (5 + Math.floor(random() * 11));
+    const rentDay = 1 + Math.floor(random() * 5);
+    const partnerDay = 1 + Math.floor(random() * 5);
+    const rent = 10_000 * (5 + Math.floor(random() * 3));
+    const partner = 10_000 * (5 + Math.floor(random() * 3));
     const rows = MONTHS.slice(2, 6).flatMap((month) => [
       row("a", `${month}-${pad(rentDay)}`, -rent, { description: "振込 オオヤ" }),
-      row("b", `${month}-${pad(partnerDay)}`, partner, { description: "振込 ヤマダジロウ" }),
+      row("b", `${month}-${pad(partnerDay)}`, partner, fromPartner),
     ]);
     const flows = expectedPeriodicFlows({
       today: day("2026-12-01"),
@@ -406,10 +464,10 @@ it("takes hardly any recurring flows of two banks that match by chance for a mov
     if (!flows.some(({ accountExternalId }) => accountExternalId === "a")) dropped++;
   }
 
-  expect(dropped).toBeLessThanOrEqual(runs / 50);
+  expect(dropped).toBe(0);
 }, 120_000);
 
-it("finds no move among flows of two banks in amounts other than round ones", () => {
+it("finds no move among a bank's spending and a partner's transfers", () => {
   const random = seeded(9);
   const runs = 2000;
   let found = 0;
@@ -419,7 +477,7 @@ it("finds no move among flows of two banks in amounts other than round ones", ()
         row(
           "a",
           `${month}-${pad(1 + Math.floor(random() * 28))}`,
-          -(500 + Math.floor(random() * 20_000)),
+          -(1_000 * (1 + Math.floor(random() * 20))),
           {
             categoryMajor: "食費",
             categoryMinor: "食料品",
@@ -431,15 +489,13 @@ it("finds no move among flows of two banks in amounts other than round ones", ()
         row(
           "b",
           `${month}-${pad(1 + Math.floor(random() * 28))}`,
-          5_000 + Math.floor(random() * 90_000),
-          {
-            description: "振込 ヤマダジロウ",
-          },
+          1_000 * (1 + Math.floor(random() * 20)),
+          fromPartner,
         ),
       ),
     ]);
     if (ownMoves(rows).rows.size > 0) found++;
   }
 
-  expect(found).toBeLessThanOrEqual(runs / 100);
+  expect(found).toBe(0);
 }, 120_000);
