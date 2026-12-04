@@ -355,6 +355,28 @@ describe("eventTag", () => {
     });
   });
 
+  it("tags a salary expected in the month it pays less every year with those years' pay", () => {
+    const event: CashEvent = {
+      kind: "income",
+      accountExternalId: "bank",
+      categoryMinor: "給与",
+      history: history("2027-08-13", "2027-10-15", 312_000, 313_000),
+      dips: [
+        { month: v.parse(yearMonthSchema, "2025-11"), amount: yen(130_000) },
+        { month: v.parse(yearMonthSchema, "2026-11"), amount: yen(131_000) },
+      ],
+      date: date("2027-11-15"),
+      amount: yen(132_117),
+      description: "給与 テスト商事",
+      balanceAfter: yen(450_000),
+    };
+
+    expect(eventTag(event)).toEqual({
+      label: "見込み",
+      tip: "給与。11月は例年少なめ（2025年 ¥130,000、2026年 ¥131,000）。3か月分（8/13〜10/15、¥312,000〜¥313,000）から推定",
+    });
+  });
+
   it("tags an expected periodic flow as an estimate from its series", () => {
     expect(eventTag(periodic(-3_300, null))).toEqual({
       label: "見込み",
