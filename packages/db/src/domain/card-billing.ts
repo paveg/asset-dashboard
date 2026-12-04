@@ -27,8 +27,9 @@ export type PeriodRule = BillingRule & { earliestClosingDay?: number | null };
 
 // The periods of `rule` withdrawn in [from, to]. A withdrawal on a Saturday
 // or Sunday moves to the Monday after, which can carry it into the next
-// month, so the search starts a month before `from`. With an
-// earliestClosingDay, the first period starts after it (widenFirst).
+// month, so the search starts a month before `from`. The first period
+// follows a bill already paid, so it starts after the earliest closing day
+// (widened).
 export function billingPeriods(rule: PeriodRule, from: IsoDate, to: IsoDate): BillingPeriod[] {
   const periods: BillingPeriod[] = [];
   for (
@@ -46,18 +47,20 @@ export function billingPeriods(rule: PeriodRule, from: IsoDate, to: IsoDate): Bi
       withdrawalDate,
     });
   }
-  return widenFirst(periods, rule);
+  const [first, ...rest] = periods;
+  return first ? [widened(first, rule), ...rest] : periods;
 }
 
-// The periods with the first one starting the day after the earliest
-// closing day. Whichever day in the range the card really closes on, the
-// first bill then holds no less than the true one, and every bill after
-// ends no earlier, so the forecast never withdraws less by any date.
-function widenFirst(periods: BillingPeriod[], rule: PeriodRule): BillingPeriod[] {
-  const [first, ...rest] = periods;
-  if (!first || !rule.earliestClosingDay) return periods;
-  const start = addDays(dayInMonth(addMonths(first.closingMonth, -1), rule.earliestClosingDay), 1);
-  return [{ ...first, start }, ...rest];
+// `period` starting the day after the earliest closing day, for a period
+// that follows a known bill: one paid, or one scraped. That bill closed on
+// the card's true day, any day of the range, so this period holds every
+// purchase the true one does. Every period ends on the latest day, so no
+// purchase moves to a later bill than its own either, and the forecast never
+// withdraws less by any date than the true rule would.
+function widened(period: BillingPeriod, rule: PeriodRule): BillingPeriod {
+  if (!rule.earliestClosingDay) return period;
+  const closing = dayInMonth(addMonths(period.closingMonth, -1), rule.earliestClosingDay);
+  return { ...period, start: addDays(closing, 1) };
 }
 
 // The category MoneyForward gives a card's withdrawal from a bank that it
@@ -142,17 +145,34 @@ export function withCardEstimates({
   recent: RecentBilling[];
   spending: CardSpending[];
 }): CardWithdrawal[] {
-  const estimates = billings.flatMap(({ card, settlementBankExternalId, rule }) =>
-    // A scraped bill stands for the first period, so the next one starts
-    // after the earliest closing day instead.
-    widenFirst(unscraped(card, billingPeriods(rule, from, to), scraped), rule).flatMap(
-      (period): CardWithdrawal[] => {
+  const estimates = billings.flatMap(({ card, settlementBankExternalId, rule }) => {
+    const periods = billingPeriods(rule, from, to);
+    const kept = unscraped(card, periods, scraped);
+    // A period after a scraped bill follows a known bill too.
+    return kept
+      .map((period) => {
+        const before = periods[periods.indexOf(period) - 1];
+        return before && !kept.includes(before) ? widened(period, rule) : period;
+      })
+      .flatMap((period): CardWithdrawal[] => {
+        // A refund counts only from the day after the latest closing day
+        // of the month before through the earliest one, the days sure to be
+        // this bill's, so it lowers no bill it may not be in.
+        const refundStart = addDays(
+          dayInMonth(addMonths(period.closingMonth, -1), rule.closingDay),
+          1,
+        );
+        const refundEnd = dayInMonth(
+          period.closingMonth,
+          rule.earliestClosingDay ?? rule.closingDay,
+        );
         const net = spending
           .filter(
             (row) =>
               row.cardExternalId === card.externalId &&
-              period.start <= row.date &&
-              row.date <= period.end,
+              (row.amount < 0
+                ? period.start <= row.date && row.date <= period.end
+                : refundStart <= row.date && row.date <= refundEnd),
           )
           .reduce((sum, row) => sum + row.amount, 0);
         if (net >= 0) return [];
@@ -171,9 +191,8 @@ export function withCardEstimates({
             },
           },
         ];
-      },
-    ),
-  );
+      });
+  });
   // The periods of 末日締め翌月 give each withdrawal day and the month
   // before it as the statement month.
   const expected = recent.flatMap(

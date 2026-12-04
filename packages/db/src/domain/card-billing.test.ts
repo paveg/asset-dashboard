@@ -287,9 +287,20 @@ describe("withCardEstimates", () => {
 
 // The amount withdrawn through each withdrawal date, in date order.
 function runningTotals(rows: { date: string; amount: number }[]) {
-  return rows.map(({ date }) =>
-    rows.filter((row) => row.date <= date).reduce((sum, row) => sum + row.amount, 0),
-  );
+  return rows.map(({ date }) => withdrawnBy(rows, date));
+}
+
+function withdrawnBy(rows: { date: string; amount: number }[], date: string) {
+  return rows.filter((row) => row.date <= date).reduce((sum, row) => sum + row.amount, 0);
+}
+
+// A linear congruential generator, so every run draws the same cases.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
 }
 
 describe("withCardEstimates with a range of closing days", () => {
@@ -327,6 +338,42 @@ describe("withCardEstimates with a range of closing days", () => {
     },
   );
 
+  it("never withdraws less by any date than any closing day of the range would, with refunds and any bill scraped", () => {
+    const random = seeded(29);
+    const pick = (low: number, high: number) => low + Math.floor(random() * (high - low + 1));
+    for (let run = 0; run < 500; run++) {
+      const offset = random() < 0.5 ? 1 : 2;
+      const latest = pick(2, 31);
+      const earliest = pick(1, latest - 1);
+      const truth = rule(pick(earliest, latest), pick(1, 31), offset);
+      const ranged = { ...rule(latest, truth.withdrawalDay, offset), earliestClosingDay: earliest };
+      // A purchase or now and then a refund on most days, but none on a run
+      // of quiet days each month.
+      const quietFrom = pick(1, 31);
+      const quietDays = pick(0, 10);
+      const rows = Array.from({ length: 300 }, (_, index) => addDays(day("2026-06-01"), index))
+        .filter((date) => {
+          const dayOfMonth = Number(date.slice(8));
+          return (dayOfMonth < quietFrom || quietFrom + quietDays <= dayOfMonth) && random() < 0.7;
+        })
+        .map((date) =>
+          spending("card", date, random() < 0.1 ? pick(100, 20_000) : -pick(100, 50_000)),
+        );
+      const from = addDays(day("2026-11-01"), pick(0, 60));
+      const window = { from, to: "2027-03-31", today: from, rows };
+      // The true bills, of which MoneyForward lists any.
+      const scrapedRows = estimates({ ...window, billings: { card: truth } })
+        .filter(() => random() < 0.4)
+        .map(({ date, amount }) => scraped("card", date, amount));
+      const ours = estimates({ ...window, billings: { card: ranged }, scrapedRows });
+      const theirs = estimates({ ...window, billings: { card: truth }, scrapedRows });
+
+      for (const { date } of [...ours, ...theirs]) {
+        expect(withdrawnBy(ours, date)).toBeGreaterThanOrEqual(withdrawnBy(theirs, date));
+      }
+    }
+  });
+
   it("starts the first period not scraped after the earliest closing day", () => {
     expect(
       estimates({
@@ -343,6 +390,41 @@ describe("withCardEstimates with a range of closing days", () => {
         { kind: "estimated", periodStart: "2026-11-09", periodEnd: "2026-12-22", open: true },
       ],
     ]);
+  });
+
+  it("starts the period after a scraped bill after the earliest closing day, though one comes before", () => {
+    expect(
+      estimates({
+        from: "2026-12-01",
+        to: "2027-02-28",
+        billings: { card: range },
+        rows: [...daily, spending("card", "2026-12-15", -1_000)],
+        scrapedRows: [scraped("card", "2027-01-11", 50_000)],
+      }).map(({ date, basis }) => [date, basis.kind === "estimated" ? basis.periodStart : null]),
+    ).toEqual([
+      ["2027-01-11", null],
+      ["2026-12-10", "2026-10-09"],
+      ["2027-02-10", "2026-12-09"],
+    ]);
+  });
+
+  // The estimates withdrawn in December of 30,000 spent and 5,000 refunded
+  // on `date`.
+  const refund = (date: string) =>
+    estimates({
+      from: "2026-12-01",
+      to: "2026-12-31",
+      billings: { card: range },
+      rows: [spending("card", "2026-11-01", -30_000), spending("card", date, 5_000)],
+    }).map(({ amount }) => amount);
+
+  it("counts a refund only on the days sure to be its bill's", () => {
+    // The bill withdrawn 12/10 holds 10/9 to 11/22, of which only 10/23 to
+    // 11/8 are sure to be its own.
+    expect(refund("2026-10-23")).toEqual([25_000]);
+    expect(refund("2026-11-08")).toEqual([25_000]);
+    expect(refund("2026-10-22")).toEqual([30_000]);
+    expect(refund("2026-11-09")).toEqual([30_000]);
   });
 });
 

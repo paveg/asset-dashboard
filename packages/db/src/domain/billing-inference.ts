@@ -35,10 +35,6 @@ const TOLERANCE_RATE = 0.005;
 // tried both ways, which bounds the sums tried at 256 a month.
 const POSTING_LAG_DAYS = 2;
 const MAX_LAGGED_ROWS = 8;
-// Candidates spread over more days than this that fit as well as the winner
-// leave the closing day somewhere among them, as for a card used about the
-// same every day.
-const MAX_SPAN_DAYS = 10;
 // A rival that matches as many months as the winner leaves no rule unless
 // the winner's sums came this many times closer to the bills.
 const MISS_MARGIN = 2;
@@ -80,12 +76,12 @@ export function billingHistoryStart(today: IsoDate): IsoDate {
 //    MIN_MATCHED_MONTHS. A candidate away from it that matches as many
 //    months leaves no rule, unless the winner's sums came MISS_MARGIN times
 //    closer to the bills (chooseClosing).
-// 4. When the neighbours that match all but one month as many as the winner
-//    span more than MAX_SPAN_DAYS of one offset, the closing day is anywhere
-//    in them. The rule takes the latest of them, and earliestClosingDay the
-//    earliest, so the forecast can count every purchase the next bill may
-//    hold (billingPeriods). Neighbours across both offsets leave no rule, as
-//    for a card that bills one subscription.
+// 4. When neighbours of one offset match all but one month as many as the
+//    winner, the closing day is anywhere in them, however few. The rule takes
+//    the latest of them, so no purchase moves to a later bill than its own,
+//    and earliestClosingDay the earliest, so the forecast counts every
+//    purchase the next bill may hold (billingPeriods). Neighbours across both
+//    offsets leave no rule, as for a card that bills one subscription.
 //
 // A card with no rule and no spending since the first of last month stays
 // out. A card whose bills keep a day but fit no single rule is expected at
@@ -223,7 +219,7 @@ export type CandidateFit = {
 // - A candidate outside the run that matches as many months as the winner
 //   is a rival. The winner stands only if its miss is under 1 / MISS_MARGIN
 //   of every rival's, else "ambiguous".
-// - A run wider than MAX_SPAN_DAYS is a range: the latest closing day, and
+// - A run of more than the winner is a range: the latest closing day, and
 //   the earliest. A range across both offsets is "ambiguous".
 export function chooseClosing(fits: CandidateFit[]):
   | {
@@ -254,11 +250,10 @@ export function chooseClosing(fits: CandidateFit[]):
     (fit, index) => (index < first || last < index) && fit.matched === winner.matched,
   );
   if (rivals.some((rival) => rival.miss <= winner.miss * MISS_MARGIN)) return "ambiguous";
-  const run = fits.slice(first, last + 1);
-  if (run.length <= MAX_SPAN_DAYS) {
+  if (first === last) {
     return { candidate: winner.candidate, earliestClosingDay: null, matched: winner.matched };
   }
-  const [earliest = winner, latest = winner] = [run[0], run.at(-1)];
+  const [earliest = winner, latest = winner] = [fits[first], fits[last]];
   if (earliest.candidate.withdrawalMonthOffset !== latest.candidate.withdrawalMonthOffset) {
     return "ambiguous";
   }

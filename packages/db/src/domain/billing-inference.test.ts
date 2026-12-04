@@ -9,6 +9,8 @@ import {
   type CandidateFit,
 } from "./billing-inference.ts";
 import { addDays, addMonths, dayInMonth, nextWeekday } from "./calendar.ts";
+import { forecastBillings, withCardEstimates, type CardBilling } from "./card-billing.ts";
+import type { CardWithdrawal } from "./cash-flow.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
 const yen = (amount: number) => v.parse(yenSchema, amount);
@@ -79,23 +81,38 @@ const rule = (closingDay: number, withdrawalDay: number, withdrawalMonthOffset: 
 
 describe("billingSourceOf", () => {
   // 2026-06-27 is a Saturday and 2026-09-27 a Sunday, so the 27日 bills of
-  // those months come on Monday.
+  // those months come on Monday. A purchase up to two days before a closing
+  // day may be booked in the next period, so the closing days up to two days
+  // after the true one match too, and the 30th closes as the 31st in a month
+  // of 30 days.
   it.each([
-    ["15日締め翌月10日", rule(15, 10)],
-    ["末日締め翌月26日", rule(31, 26)],
-    ["5日締め翌月4日", rule(5, 4)],
-    ["27日締め翌月27日", rule(27, 27)],
-    ["10日締め翌月4日", rule(10, 4)],
-    ["末日締め翌々月4日", rule(31, 4, 2)],
-  ])("infers %s from six months of bills", (_, billing) => {
+    ["15日締め翌月10日", rule(15, 10), 15, 17],
+    ["末日締め翌月26日", rule(31, 26), 30, 31],
+    ["5日締め翌月4日", rule(5, 4), 5, 7],
+    ["27日締め翌月27日", rule(27, 27), 27, 29],
+    ["10日締め翌月4日", rule(10, 4), 10, 12],
+  ])(
+    "infers %s as closing on one of the days from it from six months of bills",
+    (_, billing, earliest, latest) => {
+      const spending = dailySpending();
+
+      expect(infer({ payments: bills(billing, spending), spending })).toEqual({
+        source: "inferred",
+        rule: { ...billing, closingDay: latest },
+        earliestClosingDay: earliest,
+        matchedMonths: 6,
+        checkedMonths: 6,
+      });
+    },
+  );
+
+  it("infers no rule for 末日締め翌々月, whose matching closing days run on into 翌月", () => {
     const spending = dailySpending();
 
-    expect(infer({ payments: bills(billing, spending), spending })).toEqual({
-      source: "inferred",
-      rule: billing,
-      earliestClosingDay: null,
-      matchedMonths: 6,
-      checkedMonths: 6,
+    expect(infer({ payments: bills(rule(31, 4, 2), spending), spending })).toMatchObject({
+      source: "recent",
+      withdrawalDay: 4,
+      reason: "ambiguous",
     });
   });
 
@@ -119,8 +136,8 @@ describe("billingSourceOf", () => {
 
     expect(infer({ payments, spending: [...spending, split] })).toEqual({
       source: "inferred",
-      rule: billing,
-      earliestClosingDay: null,
+      rule: rule(17, 10),
+      earliestClosingDay: 15,
       matchedMonths: 4,
       checkedMonths: 6,
     });
@@ -154,7 +171,7 @@ describe("billingSourceOf", () => {
 
     expect(infer({ payments: all.slice(0, 3), statements: all, spending })).toMatchObject({
       source: "inferred",
-      rule: billing,
+      rule: rule(17, 10),
       checkedMonths: 6,
     });
   });
@@ -175,8 +192,8 @@ describe("billingSourceOf", () => {
       }),
     ).toEqual({
       source: "inferred",
-      rule: billing,
-      earliestClosingDay: null,
+      rule: rule(17, 31),
+      earliestClosingDay: 15,
       matchedMonths: 6,
       checkedMonths: 6,
     });
@@ -337,11 +354,24 @@ function tied(rivalMiss: number) {
 
 describe("chooseClosing", () => {
   it("keeps the winner when a rival as good misses at least twice as far", () => {
+    // The winner, the 5th, and its neighbours from the 3rd through the 10th.
     expect(chooseClosing(tied(4_000))).toEqual({
-      candidate: { closingDay: 5, withdrawalMonthOffset: 1 },
-      earliestClosingDay: null,
+      candidate: { closingDay: 10, withdrawalMonthOffset: 1 },
+      earliestClosingDay: 3,
       matched: 6,
     });
+  });
+
+  it("gives a range for a winner whose neighbour fits too, however few days they span", () => {
+    expect(chooseClosing(fitsOf({ "1/15": [6, 1_000], "1/16": [5, 20_000] }))).toEqual({
+      candidate: { closingDay: 16, withdrawalMonthOffset: 1 },
+      earliestClosingDay: 15,
+      matched: 6,
+    });
+  });
+
+  it("leaves no rule when the winner's neighbours run on into the other offset", () => {
+    expect(chooseClosing(fitsOf({ "2/31": [6, 1_000], "1/1": [5, 20_000] }))).toBe("ambiguous");
   });
 
   it("leaves no rule when a rival as good misses about as little", () => {
@@ -358,4 +388,156 @@ describe("chooseClosing", () => {
       matched: 5,
     });
   });
+});
+
+// A linear congruential generator, so every run draws the same cases.
+function seeded(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+// How much of `rows` comes out by `date`.
+const withdrawnBy = (rows: CardWithdrawal[], date: string) =>
+  rows.filter((row) => row.date <= date).reduce((sum, row) => sum + row.amount, 0);
+
+// A purchase of `least` yen up to `spread` more on each day from February
+// through yesterday but the days `quietFrom` through `quietTo` of each
+// month, plus `extra`.
+function quietDays({
+  quietFrom,
+  quietTo,
+  least,
+  spread,
+  extra,
+}: {
+  quietFrom: number;
+  quietTo: number;
+  least: number;
+  spread: number;
+  extra: [string, number][];
+}): BilledRow[] {
+  let seed = 11;
+  const rows = extra.map(([date, amount]) => ({ date: day(date), amount: yen(amount) }));
+  for (let date = day("2026-02-01"); date < today; date = addDays(date, 1)) {
+    const dayOfMonth = Number(date.slice(8));
+    if (quietFrom <= dayOfMonth && dayOfMonth <= quietTo) continue;
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    rows.push({ date, amount: yen(-(least + Math.floor((seed / 2_147_483_648) * spread))) });
+  }
+  return rows;
+}
+
+// A purchase of 1,000 to 20,000 yen on each day but the quiet ones.
+const busyBut = (quietFrom: number, quietTo: number, extra: [string, number][]) =>
+  quietDays({ quietFrom, quietTo, least: 1_000, spread: 19_000, extra });
+
+describe("the forecast of an inferred rule", () => {
+  const card = { externalId: "card", name: "card", institution: "Test" };
+  const bank = { externalId: "bank", source: "derived" as const };
+
+  // The withdrawals of `billings` from today through April, with `scraped`
+  // listed.
+  function forecast(
+    billings: CardBilling[],
+    spending: BilledRow[],
+    scraped: CardWithdrawal[] = [],
+  ) {
+    return withCardEstimates({
+      from: today,
+      to: day("2027-04-30"),
+      today,
+      scraped,
+      billings,
+      recent: [],
+      spending: spending.map((row) => ({ cardExternalId: card.externalId, ...row })),
+    });
+  }
+
+  // Infers the billing of a card the issuer bills by `truth`, and expects
+  // the forecast of an inferred rule to withdraw no less by any date than
+  // `truth` would, with no bill listed yet and with the next true bill
+  // listed.
+  function expectCautious(truth: BillingRule, spending: BilledRow[], bookedLate: BilledRow[] = []) {
+    const billing = infer({ payments: bills(truth, spending, bookedLate), spending });
+    if (billing.source !== "inferred") return billing;
+    const ours = forecastBillings([{ card, bank, billing }]).billings;
+    const theirs = [{ card, settlementBankExternalId: bank.externalId, rule: truth }];
+    const [next] = forecast(theirs, spending);
+    for (const scraped of [
+      [],
+      next ? [{ ...next, basis: { kind: "unconfirmed" as const } }] : [],
+    ]) {
+      const [byOurs, byTheirs] = [
+        forecast(ours, spending, scraped),
+        forecast(theirs, spending, scraped),
+      ];
+      for (const { date } of [...byOurs, ...byTheirs]) {
+        expect(withdrawnBy(byOurs, date)).toBeGreaterThanOrEqual(withdrawnBy(byTheirs, date));
+      }
+    }
+    return billing;
+  }
+
+  // Closing days from the 6th through the 10th bill the same, but for a
+  // purchase on each 8th through October that makes the 8th to 10th miss
+  // least.
+  const eighths = ["02", "03", "04", "05", "06", "07", "08", "09", "10"].map(
+    (month): [string, number] => [`2026-${month}-08`, -30_000],
+  );
+
+  it("counts a purchase after the true closing day, though a later one fits as well", () => {
+    expect(expectCautious(rule(6, 27), busyBut(6, 10, eighths))).toMatchObject({
+      source: "inferred",
+    });
+  });
+
+  it("counts a purchase after the true closing day in the bill after a listed one", () => {
+    expect(
+      expectCautious(rule(6, 27), busyBut(6, 10, [...eighths, ["2026-11-08", -30_000]])),
+    ).toMatchObject({ source: "inferred" });
+  });
+
+  it("counts a large purchase on a quiet day after the true closing day in the bill after a listed one", () => {
+    const spending = quietDays({
+      quietFrom: 4,
+      quietTo: 10,
+      least: 2_000,
+      spread: 20_000,
+      extra: [["2026-11-07", -80_000]],
+    });
+
+    expect(expectCautious(rule(5, 27), spending)).toMatchObject({ source: "inferred" });
+  });
+
+  it("never withdraws less by any date than the card's true rule would", () => {
+    const random = seeded(5);
+    const pick = (low: number, high: number) => low + Math.floor(random() * (high - low + 1));
+    let inferred = 0;
+    for (let run = 0; run < 200; run++) {
+      const truth = rule(pick(1, 31), pick(1, 28), random() < 0.75 ? 1 : 2);
+      // Purchases and now and then a refund on some or most days, none on a
+      // run of quiet days each month, a quarter of them booked two days late.
+      const busy = random();
+      const quietFrom = pick(1, 31);
+      const quietFor = pick(0, 8);
+      const spending: BilledRow[] = [];
+      const bookedLate: BilledRow[] = [];
+      for (let date = day("2026-02-01"); date < today; date = addDays(date, 1)) {
+        const dayOfMonth = Number(date.slice(8));
+        if (quietFrom <= dayOfMonth && dayOfMonth < quietFrom + quietFor) continue;
+        for (let count = pick(0, 3); count > 0; count--) {
+          if (random() > busy) continue;
+          const amount = random() < 0.05 ? pick(300, 10_000) : -pick(300, 30_000);
+          const row = { date, amount: yen(amount) };
+          spending.push(row);
+          if (random() < 0.25) bookedLate.push(row);
+        }
+      }
+      if (expectCautious(truth, spending, bookedLate).source === "inferred") inferred++;
+    }
+    expect(inferred).toBeGreaterThan(150);
+  }, 60_000);
 });

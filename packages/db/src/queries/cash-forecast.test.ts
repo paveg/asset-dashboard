@@ -470,6 +470,147 @@ it("keeps a configured billing rule over the one the payments follow", async () 
   expect(forecast.banks[0]?.events.map(({ date }) => date)).toEqual(["2026-12-10"]);
 });
 
+// A card used on days 1-3 and 11-28 of each month only, from `since`
+// through `until`, plus `extra`, so every closing day from the 3rd through
+// the 10th bills the same. The issuer closes it on `closingDay` and
+// withdraws on the 27th of the next month, and books each of `bookedLate`
+// the day after its date.
+function quietCard({
+  closingDay,
+  since,
+  until,
+  extra = [],
+  bookedLate = [],
+}: {
+  closingDay: number;
+  since: string;
+  until: string;
+  extra?: ReturnType<typeof spend>[];
+  bookedLate?: ReturnType<typeof spend>[];
+}) {
+  const rows = [...extra];
+  for (let date = v.parse(isoDateSchema, since), index = 0; date <= until; index++) {
+    const dayOfMonth = Number(date.slice(8));
+    if (dayOfMonth <= 3 || (11 <= dayOfMonth && dayOfMonth <= 28)) {
+      rows.push(spend(`spend-${date}`, date, -(1_000 + ((index * 7_919) % 9_000))));
+    }
+    date = addDays(date, 1);
+  }
+  // The true bill withdrawn in `month`, of the spending known so far.
+  const bill = (month: string) => {
+    const closing = (offset: number) =>
+      dayInMonth(addMonths(v.parse(yearMonthSchema, month), offset), closingDay);
+    const [start, end] = [addDays(closing(-2), 1), closing(-1)];
+    return -rows
+      .filter((row) => {
+        const booked = bookedLate.includes(row)
+          ? addDays(v.parse(isoDateSchema, row.date), 1)
+          : row.date;
+        return start <= booked && booked <= end;
+      })
+      .reduce((sum, row) => sum + row.amount, 0);
+  };
+  const payments = (months: string[]) =>
+    months.map((month) => ({
+      ...cardPayment(
+        `payment-${month}`,
+        "bank",
+        nextWeekday(dayInMonth(v.parse(yearMonthSchema, month), 27)),
+      ),
+      amount: -bill(month),
+    }));
+  return { rows, bill, payments };
+}
+
+// The card withdrawals of `forecast` through `date`, as a positive amount.
+function withdrawnBy(forecast: Awaited<ReturnType<typeof getCashForecast>>, date: string) {
+  return -forecast.banks
+    .flatMap((bank) => bank.events)
+    .filter((event) => event.kind === "card_withdrawal" && event.date <= date)
+    .reduce((sum, event) => sum + event.amount, 0);
+}
+
+it("counts a purchase after the true closing day in the bill after a scraped one, though a later closing day fits", async () => {
+  const asOf = v.parse(isoDateSchema, "2026-10-12");
+  const card = quietCard({
+    closingDay: 5,
+    since: "2026-02-06",
+    until: asOf,
+    extra: [spend("large", "2026-10-07", -100_000)],
+  });
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        {
+          accountExternalId: "bank",
+          date: "2026-10-11",
+          category: "預金・現金",
+          amount: 1_000_000,
+        },
+      ],
+      transactions: [
+        ...card.rows,
+        ...card.payments(["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]),
+      ],
+      // MoneyForward lists the bill closed on 10/5, withdrawn 11/27.
+      cardWithdrawals: [
+        { statementMonth: "2026-10", date: "2026-11-27", amount: card.bill("2026-11") },
+      ],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, {
+    from: asOf,
+    to: v.parse(isoDateSchema, "2026-12-31"),
+    today: asOf,
+  });
+
+  expect(withdrawnBy(forecast, "2026-12-31")).toBeGreaterThanOrEqual(
+    card.bill("2026-10") + card.bill("2026-11") + card.bill("2026-12"),
+  );
+});
+
+it("withdraws a purchase on the true closing day with its own bill, though a purchase booked late made an earlier day fit closer", async () => {
+  const asOf = v.parse(isoDateSchema, "2026-11-12");
+  const late = spend("late", "2026-07-10", -50_000);
+  const card = quietCard({
+    closingDay: 10,
+    since: "2026-03-11",
+    until: asOf,
+    extra: [late, spend("large", "2026-11-10", -100_000)],
+    bookedLate: [late],
+  });
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        {
+          accountExternalId: "bank",
+          date: "2026-11-11",
+          category: "預金・現金",
+          amount: 1_000_000,
+        },
+      ],
+      transactions: [
+        ...card.rows,
+        ...card.payments(["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]),
+      ],
+    }),
+  );
+
+  const forecast = await getCashForecast(db, {
+    from: asOf,
+    to: v.parse(isoDateSchema, "2026-12-31"),
+    today: asOf,
+  });
+
+  expect(withdrawnBy(forecast, "2026-11-30")).toBeGreaterThanOrEqual(card.bill("2026-11"));
+  expect(withdrawnBy(forecast, "2026-12-31")).toBeGreaterThanOrEqual(
+    card.bill("2026-11") + card.bill("2026-12"),
+  );
+});
+
 it("lists a card used lately whose billing it cannot infer as left out", async () => {
   await seedCardSpending();
 
