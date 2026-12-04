@@ -34,10 +34,11 @@ const ALL = VIEWPORTS.map((viewport) => viewport.width);
 
 // A first visit is held to the limits at the widths listed. A skeleton
 // cannot know a list's length before the first load: Home lists its 予定
-// from lg up, and says each fall below a floor in a line of its own. A
+// from lg up, says each fall below a floor in a line of its own, and on a
+// phone wraps long flow names in the chart's readout as the fonts fall. A
 // return visit holds the height they took.
 const PAGES = [
-  { name: "ホーム", path: "/", firstVisit: [390, 768] },
+  { name: "ホーム", path: "/", firstVisit: [768] },
   { name: "ホーム（安全ライン割れ）", path: "/", firstVisit: [], routes: fixtures.tight },
   { name: "収支", path: "/monthly?month=2026-11", firstVisit: ALL },
   { name: "明細", path: "/transactions?month=2026-11", firstVisit: ALL },

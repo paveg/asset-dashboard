@@ -187,6 +187,7 @@ function randomForecast(seed: number) {
     banks,
     cardWithdrawals: [],
     periodicFlows: [],
+    standingTransfers: [],
   });
 }
 
