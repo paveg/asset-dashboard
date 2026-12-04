@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { yenSchema, type IsoDate, type YearMonth, type Yen } from "../types.ts";
-import { addDays, addMonths, dayInMonth, monthOf } from "./calendar.ts";
+import { addDays, addMonths, dayInMonth, monthOf, monthsBetween } from "./calendar.ts";
 import {
   cautiousAmounts,
   dueDate,
@@ -160,7 +160,12 @@ export function expectedInflows(
 // payments of the SALARY_HISTORY_MONTHS before this month too.
 const SALARY_HISTORY_MONTHS = 24;
 // A month's pay is a dip when it is under this share of the median month's.
-const DIP_SHARE = 0.7;
+// A salary whose months swing 2.5 times one another usually pays over half
+// its median in its least month.
+const DIP_SHARE = 0.5;
+// A dip must pay less than every other month within this many months of it,
+// so it is the least month of any 12-month year it falls in.
+const DIP_REACH = 11;
 // A salary is typically the least it paid in this many of its latest months
 // outside its dip months.
 const TYPICAL_MONTHS = 3;
@@ -175,18 +180,22 @@ export function salaryHistoryStart(today: IsoDate): IsoDate {
 // What a salary pays in a due month, when it dips in some month of the year
 // every year. Its months are the SALARY_HISTORY_MONTHS before this month and
 // this month, each holding the payments it was paid by (see dueMonthOf). A
-// month holding more than one, as a bonus paid with the salary, is left out,
-// since which of them is the salary is unclear. A month of the year dips
-// every year when the salary paid it in two or more years and each was a dip
-// (see DIP_SHARE). So a dip seen in one year only, or in one year but not
-// another, makes no season, and such a salary is expected as any income is,
-// at the least of its latest months, the dip included.
+// month's salary is its payment closest in amount to the median payment, so
+// a bonus or an adjustment paid in the same month is not the salary, and the
+// month still counts.
+//
+// A month of the year dips every year when the salary paid it in two or more
+// years, and each time paid under DIP_SHARE of the median month and less
+// than every other month within DIP_REACH months of it. So a dip seen in one
+// year only, a low month that is not the year's least, or a dip in one year
+// but not another makes no season, and such a salary is expected as any
+// income is, at the least of its latest months, the dip included.
 //
 // A salary that dips every year is expected at its typical amount, the least
-// of its latest TYPICAL_MONTHS months outside its dip months, and in a dip
-// month at its typical amount times the deepest share of the median month
-// that month of the year paid. history holds the payments the typical amount
-// comes from.
+// of its latest TYPICAL_MONTHS months outside its dip months. In a dip month
+// it is expected at its typical amount times the deepest share of the median
+// month that month of the year paid, and never above that deepest dip.
+// history holds the salaries the typical amount comes from.
 //
 // A series that pays more than one income a month, or is no salary, has no
 // seasonal pay.
@@ -200,50 +209,66 @@ function seasonalPay(
   if (series.categoryMinor !== SALARY_MINOR || series.regularCount !== 1) return undefined;
   const earliest = addMonths(monthOf(today), -SALARY_HISTORY_MONTHS);
   const start = salaryHistoryStart(today);
-  const byMonth = Map.groupBy(
-    payments.filter(
-      (row) =>
-        start <= row.date &&
-        row.accountExternalId === series.accountExternalId &&
-        row.description === series.description &&
-        row.categoryMinor === series.categoryMinor,
+  const rows = payments.filter(
+    (row) =>
+      start <= row.date &&
+      row.accountExternalId === series.accountExternalId &&
+      row.description === series.description &&
+      row.categoryMinor === series.categoryMinor,
+  );
+  const usual = median(rows.map(({ amount }) => amount));
+  const salaries = new Map(
+    [...Map.groupBy(rows, (row) => dueMonthOf(series, row.date, INCOME_SERIES))].flatMap(
+      ([month, paid]) => {
+        const [salary] = paid.toSorted(
+          (a, b) => Math.abs(a.amount - usual) - Math.abs(b.amount - usual) || a.amount - b.amount,
+        );
+        return month && earliest <= month && salary ? [[month, salary] as const] : [];
+      },
     ),
-    (row) => dueMonthOf(series, row.date, INCOME_SERIES),
   );
-  const paid = [...byMonth].flatMap(([month, [row, ...rest]]): PaidMonth[] =>
-    month && earliest <= month && row && rest.length === 0 ? [{ month, amount: row.amount }] : [],
-  );
-  const sorted = paid.map(({ amount }) => amount).toSorted((a, b) => a - b);
-  const median = sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
+  const paid = [...salaries].map(([month, { amount }]): PaidMonth => ({ month, amount }));
+  const medianPay = median(paid.map(({ amount }) => amount));
+  const isDip = ({ month, amount }: PaidMonth) =>
+    amount < DIP_SHARE * medianPay &&
+    paid.every(
+      (other) =>
+        other.month === month ||
+        Math.abs(monthsBetween(month, other.month)) > DIP_REACH ||
+        amount < other.amount,
+    );
   const dipMonths = new Map(
     [...Map.groupBy(paid, ({ month }) => monthOfYear(month))].filter(
-      ([, months]) =>
-        months.length >= 2 && months.every(({ amount }) => amount < DIP_SHARE * median),
+      ([, months]) => months.length >= 2 && months.every(isDip),
     ),
   );
-  const latest = paid
-    .filter(({ month }) => !dipMonths.has(monthOfYear(month)))
-    .toSorted((a, b) => compare(b.month, a.month))
+  const latest = [...salaries]
+    .filter(([month]) => !dipMonths.has(monthOfYear(month)))
+    .toSorted(([a], [b]) => compare(b, a))
     .slice(0, TYPICAL_MONTHS);
   if (dipMonths.size === 0 || latest.length === 0) return undefined;
-  const typical = Math.min(...latest.map(({ amount }) => amount));
+  const typical = Math.min(...latest.map(([, { amount }]) => amount));
   return {
     history: seriesHistory({
       ...series,
-      paidByMonth: new Map<YearMonth, BankTransaction[]>(
-        latest.map(({ month }) => [month, byMonth.get(month) ?? []]),
-      ),
+      paidByMonth: new Map(latest.map(([month, salary]) => [month, [salary]])),
     }),
     payIn: (month) => {
       const dips = dipMonths.get(monthOfYear(month));
       if (!dips) return { amount: v.parse(yenSchema, typical) };
       const deepest = Math.min(...dips.map(({ amount }) => amount));
       return {
-        amount: v.parse(yenSchema, Math.floor((typical * deepest) / median)),
+        amount: v.parse(yenSchema, Math.min(deepest, Math.floor((typical * deepest) / medianPay))),
         dips: dips.toSorted((a, b) => compare(a.month, b.month)),
       };
     },
   };
+}
+
+// The lower middle of `amounts`, 0 for none.
+function median(amounts: number[]): number {
+  const sorted = amounts.toSorted((a, b) => a - b);
+  return sorted[Math.floor((sorted.length - 1) / 2)] ?? 0;
 }
 
 // "11" for "2026-11".
