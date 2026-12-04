@@ -262,12 +262,20 @@ export type SettlementBank = { externalId: string; source: "configured" | "deriv
 
 // How the forecast withdraws a card's spending. A configured rule is set on
 // 設定. An inferred one explains matchedMonths of the checkedMonths latest
-// withdrawals. A card whose withdrawals keep a day but fit no single rule is
-// expected at the largest of its latest `months` withdrawals each month.
-// The rest stay out of the forecast, for `reason`.
+// withdrawals. When earliestClosingDay is set, the closing day lies anywhere
+// from it through rule.closingDay, the latest. A card whose withdrawals keep
+// a day but fit no single rule is expected at the largest of its latest
+// `months` withdrawals each month. The rest stay out of the forecast, for
+// `reason`.
 export type BillingSource =
   | { source: "configured"; rule: BillingRule }
-  | { source: "inferred"; rule: BillingRule; matchedMonths: number; checkedMonths: number }
+  | {
+      source: "inferred";
+      rule: BillingRule;
+      earliestClosingDay: number | null;
+      matchedMonths: number;
+      checkedMonths: number;
+    }
   | {
       source: "recent";
       withdrawalDay: number;

@@ -74,7 +74,13 @@ describe("draftOf", () => {
     const row = {
       card,
       bank: { externalId: "a", source: "derived" as const },
-      billing: { source: "inferred" as const, rule, matchedMonths: 5, checkedMonths: 6 },
+      billing: {
+        source: "inferred" as const,
+        rule,
+        earliestClosingDay: null,
+        matchedMonths: 5,
+        checkedMonths: 6,
+      },
     };
 
     expect(savedOf(row)).toEqual(empty);
@@ -107,12 +113,27 @@ describe("billingNote", () => {
         {
           source: "inferred",
           rule: { closingDay: 15, withdrawalDay: 10, withdrawalMonthOffset: 1 },
+          earliestClosingDay: null,
           matchedMonths: 5,
           checkedMonths: 6,
         },
         empty,
       ),
     ).toBe("締め日と引き落とし日は、6か月中5か月の引き落とし額と一致します");
+    expect(
+      billingNote(
+        {
+          source: "inferred",
+          rule: { closingDay: 31, withdrawalDay: 26, withdrawalMonthOffset: 1 },
+          earliestClosingDay: 18,
+          matchedMonths: 6,
+          checkedMonths: 6,
+        },
+        empty,
+      ),
+    ).toBe(
+      "締め日は18日〜末日のどこか。多めに見て末日締めで見積もり、次の引き落としには18日締めの翌日からの利用を数えます",
+    );
     expect(billingNote(recent, empty)).toBe(
       "締め日の候補を1つに絞れません。毎月27日に、直近3か月で最も多い¥42,000を見込みます",
     );

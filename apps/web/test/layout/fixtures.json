@@ -2510,6 +2510,7 @@
             "withdrawalDay": 27,
             "withdrawalMonthOffset": 1
           },
+          "earliestClosingDay": 20,
           "matchedMonths": 5,
           "checkedMonths": 6
         }

@@ -87,6 +87,7 @@ describe("billingSourceOf", () => {
     expect(infer({ payments: bills(billing, spending), spending })).toEqual({
       source: "inferred",
       rule: billing,
+      earliestClosingDay: null,
       matchedMonths: 6,
       checkedMonths: 6,
     });
@@ -113,6 +114,7 @@ describe("billingSourceOf", () => {
     expect(infer({ payments, spending: [...spending, split] })).toEqual({
       source: "inferred",
       rule: billing,
+      earliestClosingDay: null,
       matchedMonths: 4,
       checkedMonths: 6,
     });
@@ -133,6 +135,7 @@ describe("billingSourceOf", () => {
     expect(infer({ payments: bills(billing, spending, late), spending })).toEqual({
       source: "inferred",
       rule: billing,
+      earliestClosingDay: null,
       matchedMonths: 6,
       checkedMonths: 6,
     });
@@ -164,7 +167,13 @@ describe("billingSourceOf", () => {
         statements: shifted ? [{ ...shifted, date: day("2026-10-31") }] : [],
         spending,
       }),
-    ).toEqual({ source: "inferred", rule: billing, matchedMonths: 6, checkedMonths: 6 });
+    ).toEqual({
+      source: "inferred",
+      rule: billing,
+      earliestClosingDay: null,
+      matchedMonths: 6,
+      checkedMonths: 6,
+    });
   });
 
   it("infers no rule from bills of fewer than three months", () => {
@@ -199,6 +208,27 @@ describe("billingSourceOf", () => {
       amount: 1_980,
       months: 3,
       reason: "ambiguous",
+    });
+  });
+
+  it("gives the range of closing days that fit a card used on the same days each month", () => {
+    // Purchases on the 3rd and the 25th only, so any closing day from the
+    // 3rd through the 24th bills the same, and the 25th and 26th match if
+    // the 25th's purchase was booked late.
+    const spending = Array.from({ length: 10 }, (_, index) => {
+      const month = addMonths(v.parse(yearMonthSchema, "2026-02"), index);
+      return [
+        { date: dayInMonth(month, 3), amount: yen(-(20_000 + index * 3_100)) },
+        { date: dayInMonth(month, 25), amount: yen(-(40_000 - index * 1_700)) },
+      ];
+    }).flat();
+
+    expect(infer({ payments: bills(rule(15, 10), spending), spending })).toEqual({
+      source: "inferred",
+      rule: rule(26, 10),
+      earliestClosingDay: 3,
+      matchedMonths: 6,
+      checkedMonths: 6,
     });
   });
 

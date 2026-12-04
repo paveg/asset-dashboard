@@ -36,7 +36,8 @@ const TOLERANCE_RATE = 0.005;
 const POSTING_LAG_DAYS = 2;
 const MAX_LAGGED_ROWS = 8;
 // Candidates spread over more days than this that fit as well as the winner
-// leave the closing day unknown, as for a card that bills one subscription.
+// leave the closing day somewhere among them, as for a card used about the
+// same every day.
 const MAX_SPAN_DAYS = 10;
 // A card with no rule is expected at the largest of this many latest bills.
 const RECENT_MONTHS = 3;
@@ -74,8 +75,13 @@ export function billingHistoryStart(today: IsoDate): IsoDate {
 //    sums by date came closest to the bills, then the later closing day,
 //    which withdraws spending no later than it is. It must match at least
 //    MIN_MATCHED_MONTHS, and the candidates that match all but one month as
-//    many must be its neighbours, at most MAX_SPAN_DAYS of them, so a second
-//    rule that fits as well leaves no rule.
+//    many must be its neighbours, so a second rule that fits as well leaves
+//    no rule.
+// 4. When those neighbours span more than MAX_SPAN_DAYS of one offset, the
+//    closing day is anywhere in them. The rule takes the latest of them, and
+//    earliestClosingDay the earliest, so the forecast can count every
+//    purchase the next bill may hold (billingPeriods). Neighbours across both
+//    offsets leave no rule, as for a card that bills one subscription.
 //
 // A card with no rule and no spending since the first of last month stays
 // out. A card whose bills keep a day but fit no single rule is expected at
@@ -165,15 +171,19 @@ export function billingSourceOf({
       ? fit
       : best,
   );
-  const reason = winner.matched < MIN_MATCHED_MONTHS ? "mismatch" : rivalOf(fits, winner);
-  if (reason === null) {
+  const run = winner.matched < MIN_MATCHED_MONTHS ? "mismatch" : runOf(fits, winner);
+  if (typeof run !== "string") {
+    const [earliest, latest] = [run[0] ?? winner, run.at(-1) ?? winner];
+    const wide = run.length > MAX_SPAN_DAYS;
     return {
       source: "inferred",
-      rule: { ...winner.candidate, withdrawalDay: due.day },
+      rule: { ...(wide ? latest : winner).candidate, withdrawalDay: due.day },
+      earliestClosingDay: wide ? earliest.candidate.closingDay : null,
       matchedMonths: winner.matched,
       checkedMonths: checked.length,
     };
   }
+  const reason = run;
   if (unused) return { source: "none", reason: "unused" };
   const recent = checked.slice(0, RECENT_MONTHS).map(([, bill]) => bill);
   return {
@@ -197,21 +207,28 @@ function reachable(gap: number, deltas: number[], tolerance: number): boolean {
   return false;
 }
 
-// "ambiguous" when the run of candidates around the winner that each match
-// all but one of the months the winner matches, or more, spans more than
-// MAX_SPAN_DAYS, or a candidate outside the run matches that many.
-function rivalOf(fits: { matched: number }[], winner: { matched: number }): "ambiguous" | null {
-  const close = (fit: { matched: number } | undefined) =>
-    fit !== undefined && fit.matched >= winner.matched - 1;
+type Fit = {
+  candidate: { closingDay: number; withdrawalMonthOffset: 1 | 2 };
+  matched: number;
+};
+
+// The run of candidates around the winner that each match all but one of
+// the months the winner matches, or more. "ambiguous" when a candidate
+// outside the run matches that many, or a run wider than MAX_SPAN_DAYS
+// takes in both offsets.
+function runOf(fits: Fit[], winner: Fit): Fit[] | "ambiguous" {
+  const close = (fit: Fit | undefined) => fit !== undefined && fit.matched >= winner.matched - 1;
   const at = fits.indexOf(winner);
   let first = at;
   let last = at;
   while (close(fits[first - 1])) first--;
   while (close(fits[last + 1])) last++;
-  return last - first + 1 > MAX_SPAN_DAYS ||
-    fits.some((fit, index) => (index < first || last < index) && close(fit))
+  const run = fits.slice(first, last + 1);
+  const offsets = new Set(run.map((fit) => fit.candidate.withdrawalMonthOffset));
+  return fits.some((fit, index) => (index < first || last < index) && close(fit)) ||
+    (run.length > MAX_SPAN_DAYS && offsets.size > 1)
     ? "ambiguous"
-    : null;
+    : run;
 }
 
 // The amounts of the rows from day `from` through day `to`, both inclusive

@@ -89,6 +89,12 @@ export function billingNote(billing: BillingSource, saved: Draft): string {
     case "configured":
       return configured;
     case "inferred":
+      if (billing.earliestClosingDay !== null) {
+        const [earliest, latest] = [billing.earliestClosingDay, billing.rule.closingDay].map(
+          dayLabel,
+        );
+        return `締め日は${earliest}〜${latest}のどこか。多めに見て${latest}締めで見積もり、次の引き落としには${earliest}締めの翌日からの利用を数えます`;
+      }
       return `締め日と引き落とし日は、${billing.checkedMonths}か月中${billing.matchedMonths}か月の引き落とし額と一致します`;
     case "recent":
       return `${GAP_LABELS[billing.reason]}。毎月${dayLabel(billing.withdrawalDay)}に、直近${billing.months}か月で最も多い${formatYen(billing.amount)}を見込みます`;

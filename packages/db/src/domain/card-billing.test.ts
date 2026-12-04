@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as v from "valibot";
 import { isoDateSchema, yearMonthSchema, yenSchema, type BillingRule } from "../types.ts";
-import { billingPeriods, withCardEstimates, type CardSpending } from "./card-billing.ts";
+import { addDays } from "./calendar.ts";
+import {
+  billingPeriods,
+  withCardEstimates,
+  type CardSpending,
+  type PeriodRule,
+} from "./card-billing.ts";
 import type { CardWithdrawal } from "./cash-flow.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
@@ -94,7 +100,7 @@ function estimates({
   from?: string;
   to?: string;
   today?: string;
-  billings?: Record<string, BillingRule>;
+  billings?: Record<string, PeriodRule>;
   recent?: { card: string; withdrawalDay: number; amount: number }[];
   rows?: CardSpending[];
   scrapedRows?: CardWithdrawal[];
@@ -275,6 +281,67 @@ describe("withCardEstimates", () => {
         amount: 42_000,
         basis: { kind: "recent", months: 3 },
       },
+    ]);
+  });
+});
+
+// The amount withdrawn through each withdrawal date, in date order.
+function runningTotals(rows: { date: string; amount: number }[]) {
+  return rows.map(({ date }) =>
+    rows.filter((row) => row.date <= date).reduce((sum, row) => sum + row.amount, 0),
+  );
+}
+
+describe("withCardEstimates with a range of closing days", () => {
+  // A purchase every day from August 8 through today, December 5.
+  const daily = Array.from({ length: 120 }, (_, index) =>
+    spending("card", addDays(day("2026-08-08"), index), -(1_000 + ((index * 7_919) % 9_000))),
+  );
+  // Withdrawn on the 10th of the next month, closing anywhere from the 8th
+  // through the 22nd.
+  const range = { ...rule(22, 10), earliestClosingDay: 8 };
+  const closingDays = Array.from({ length: 15 }, (_, index) => 8 + index);
+
+  // From December 1 the first bill is November's, closed, then December's,
+  // open. From December 11 the first is December's.
+  it.each(["2026-12-01", "2026-12-11"])(
+    "never withdraws less by any date than the true closing day would, from %s",
+    (from) => {
+      const forecast = (billing: PeriodRule) =>
+        estimates({
+          from,
+          to: "2027-02-28",
+          today: "2026-12-05",
+          billings: { card: billing },
+          rows: daily,
+        });
+      const ours = forecast(range);
+      for (const closingDay of closingDays) {
+        const truth = forecast(rule(closingDay, 10));
+        expect(ours.map(({ date }) => date)).toEqual(truth.map(({ date }) => date));
+        expect(ours[0]?.amount).toBeGreaterThanOrEqual(truth[0]?.amount ?? 0);
+        runningTotals(ours).forEach((total, index) =>
+          expect(total).toBeGreaterThanOrEqual(runningTotals(truth)[index] ?? 0),
+        );
+      }
+    },
+  );
+
+  it("starts the first period not scraped after the earliest closing day", () => {
+    expect(
+      estimates({
+        from: "2026-12-01",
+        to: "2027-01-31",
+        billings: { card: range },
+        rows: daily,
+        scrapedRows: [scraped("card", "2026-12-10", 50_000)],
+      }).map(({ date, basis }) => [date, basis]),
+    ).toEqual([
+      ["2026-12-10", { kind: "unconfirmed" }],
+      [
+        "2027-01-11",
+        { kind: "estimated", periodStart: "2026-11-09", periodEnd: "2026-12-22", open: true },
+      ],
     ]);
   });
 });
