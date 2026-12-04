@@ -15,7 +15,7 @@ export function Shell({ current, children }: { current: Route; children: ReactNo
         <header className="flex items-center justify-between gap-4 md:grid md:grid-cols-[1fr_auto_1fr]">
           <div className="flex items-center gap-2.5">
             <div aria-hidden className="size-[22px] rounded-md bg-accent" />
-            <span className="text-[15px] font-bold">asset-dashboard</span>
+            <span className="text-[15px] font-bold md:max-lg:sr-only">asset-dashboard</span>
           </div>
           <nav aria-label="メイン" className="hidden gap-1 md:flex">
             {ROUTES.map((route) => (
@@ -69,7 +69,7 @@ function NavLink({
   };
   const className = iconOnly
     ? `flex h-[60px] items-center justify-center ${active ? "text-accent" : "text-muted"}`
-    : `flex h-10 items-center gap-2 rounded-[10px] border px-3.5 text-sm ${
+    : `flex h-10 items-center gap-2 rounded-[10px] border px-2.5 text-sm whitespace-nowrap lg:px-3.5 ${
         active
           ? "border-border bg-surface font-bold text-ink"
           : "border-transparent text-muted hover:text-ink"

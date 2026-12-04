@@ -1,0 +1,3002 @@
+{
+  "routes": {
+    "/api/assets": {
+      "date": "2026-12-09",
+      "oldestDate": "2026-12-08",
+      "total": 1600000,
+      "byCategory": [
+        {
+          "category": "預金・現金・暗号資産",
+          "amount": 1100000
+        },
+        {
+          "category": "投資信託",
+          "amount": 400000
+        },
+        {
+          "category": "株式（現物）",
+          "amount": 88000
+        },
+        {
+          "category": "ポイント・マイル",
+          "amount": 12000
+        }
+      ]
+    },
+    "/api/cash-forecast": {
+      "from": "2026-12-10",
+      "to": "2027-01-31",
+      "total": {
+        "effectiveFrom": "2026-12-10",
+        "startBalance": 1100000,
+        "endBalance": 1527000,
+        "minBalance": 1063000,
+        "minDate": "2026-12-15",
+        "floor": 0,
+        "floorBreachDate": null,
+        "events": [
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": "bank-b",
+            "categoryMinor": "振替",
+            "history": {
+              "months": 3,
+              "first": "2026-09-10",
+              "last": "2026-11-10",
+              "least": 20000,
+              "most": 20000,
+              "payments": ["move-0", "move-1", "move-2"]
+            },
+            "date": "2026-12-10",
+            "amount": -20000,
+            "description": "振替 B銀行",
+            "balanceAfter": 1080000
+          },
+          {
+            "kind": "card_withdrawal",
+            "card": {
+              "externalId": "card-main",
+              "name": "三井住友カード プラチナプリファード（メイン）",
+              "institution": "Aカード"
+            },
+            "statementMonth": "2026-11",
+            "basis": {
+              "kind": "estimated",
+              "periodStart": "2026-10-16",
+              "periodEnd": "2026-11-15",
+              "open": false
+            },
+            "date": "2026-12-10",
+            "accountExternalId": "bank-a",
+            "amount": -10000,
+            "description": "三井住友カード プラチナプリファード（メイン）",
+            "balanceAfter": 1070000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電気代",
+            "history": {
+              "months": 3,
+              "first": "2026-09-15",
+              "last": "2026-11-16",
+              "least": 6000,
+              "most": 7000,
+              "payments": ["electricity-0", "electricity-1", "electricity-2"]
+            },
+            "date": "2026-12-15",
+            "amount": -7000,
+            "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+            "balanceAfter": 1063000
+          },
+          {
+            "kind": "income",
+            "categoryMinor": "給与",
+            "history": {
+              "months": 3,
+              "first": "2026-09-25",
+              "last": "2026-11-25",
+              "least": 300000,
+              "most": 300000,
+              "payments": ["salary-0", "salary-1", "salary-2"]
+            },
+            "date": "2026-12-25",
+            "accountExternalId": "bank-a",
+            "amount": 300000,
+            "description": "給与",
+            "balanceAfter": 1363000
+          },
+          {
+            "kind": "loan_repayment",
+            "categoryMinor": "住宅ローン",
+            "lastPaymentDate": "2026-11-27",
+            "history": {
+              "months": 3,
+              "first": "2026-09-28",
+              "last": "2026-11-27",
+              "least": 50000,
+              "most": 50000,
+              "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+            },
+            "date": "2026-12-28",
+            "accountExternalId": "bank-a",
+            "amount": -50000,
+            "description": "住宅ローン",
+            "balanceAfter": 1313000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電子マネー",
+            "history": {
+              "months": 4,
+              "first": "2026-09-07",
+              "last": "2026-12-07",
+              "least": 3000,
+              "most": 3000,
+              "payments": ["charge-0", "charge-1", "charge-2", "charge-3"]
+            },
+            "date": "2027-01-05",
+            "amount": -3000,
+            "description": "オートチャージ",
+            "balanceAfter": 1310000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": "bank-b",
+            "categoryMinor": "振替",
+            "history": {
+              "months": 3,
+              "first": "2026-09-10",
+              "last": "2026-11-10",
+              "least": 20000,
+              "most": 20000,
+              "payments": ["move-0", "move-1", "move-2"]
+            },
+            "date": "2027-01-11",
+            "amount": -20000,
+            "description": "振替 B銀行",
+            "balanceAfter": 1290000
+          },
+          {
+            "kind": "card_withdrawal",
+            "card": {
+              "externalId": "card-main",
+              "name": "三井住友カード プラチナプリファード（メイン）",
+              "institution": "Aカード"
+            },
+            "statementMonth": "2026-12",
+            "basis": {
+              "kind": "estimated",
+              "periodStart": "2026-11-16",
+              "periodEnd": "2026-12-15",
+              "open": true
+            },
+            "date": "2027-01-11",
+            "accountExternalId": "bank-a",
+            "amount": -6000,
+            "description": "三井住友カード プラチナプリファード（メイン）",
+            "balanceAfter": 1284000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電気代",
+            "history": {
+              "months": 3,
+              "first": "2026-09-15",
+              "last": "2026-11-16",
+              "least": 6000,
+              "most": 7000,
+              "payments": ["electricity-0", "electricity-1", "electricity-2"]
+            },
+            "date": "2027-01-15",
+            "amount": -7000,
+            "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+            "balanceAfter": 1277000
+          },
+          {
+            "kind": "income",
+            "categoryMinor": "給与",
+            "history": {
+              "months": 3,
+              "first": "2026-09-25",
+              "last": "2026-11-25",
+              "least": 300000,
+              "most": 300000,
+              "payments": ["salary-0", "salary-1", "salary-2"]
+            },
+            "date": "2027-01-25",
+            "accountExternalId": "bank-a",
+            "amount": 300000,
+            "description": "給与",
+            "balanceAfter": 1577000
+          },
+          {
+            "kind": "loan_repayment",
+            "categoryMinor": "住宅ローン",
+            "lastPaymentDate": "2026-11-27",
+            "history": {
+              "months": 3,
+              "first": "2026-09-28",
+              "last": "2026-11-27",
+              "least": 50000,
+              "most": 50000,
+              "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+            },
+            "date": "2027-01-27",
+            "accountExternalId": "bank-a",
+            "amount": -50000,
+            "description": "住宅ローン",
+            "balanceAfter": 1527000
+          }
+        ]
+      },
+      "banks": [
+        {
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "institution": "A銀行"
+          },
+          "balanceDate": "2026-12-09",
+          "effectiveFrom": "2026-12-10",
+          "startBalance": 800000,
+          "endBalance": 1227000,
+          "minBalance": 763000,
+          "minDate": "2026-12-15",
+          "floor": 0,
+          "floorBreachDate": null,
+          "events": [
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": "bank-b",
+              "categoryMinor": "振替",
+              "history": {
+                "months": 3,
+                "first": "2026-09-10",
+                "last": "2026-11-10",
+                "least": 20000,
+                "most": 20000,
+                "payments": ["move-0", "move-1", "move-2"]
+              },
+              "date": "2026-12-10",
+              "amount": -20000,
+              "description": "振替 B銀行",
+              "balanceAfter": 780000
+            },
+            {
+              "kind": "card_withdrawal",
+              "card": {
+                "externalId": "card-main",
+                "name": "三井住友カード プラチナプリファード（メイン）",
+                "institution": "Aカード"
+              },
+              "statementMonth": "2026-11",
+              "basis": {
+                "kind": "estimated",
+                "periodStart": "2026-10-16",
+                "periodEnd": "2026-11-15",
+                "open": false
+              },
+              "date": "2026-12-10",
+              "accountExternalId": "bank-a",
+              "amount": -10000,
+              "description": "三井住友カード プラチナプリファード（メイン）",
+              "balanceAfter": 770000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電気代",
+              "history": {
+                "months": 3,
+                "first": "2026-09-15",
+                "last": "2026-11-16",
+                "least": 6000,
+                "most": 7000,
+                "payments": ["electricity-0", "electricity-1", "electricity-2"]
+              },
+              "date": "2026-12-15",
+              "amount": -7000,
+              "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+              "balanceAfter": 763000
+            },
+            {
+              "kind": "income",
+              "categoryMinor": "給与",
+              "history": {
+                "months": 3,
+                "first": "2026-09-25",
+                "last": "2026-11-25",
+                "least": 300000,
+                "most": 300000,
+                "payments": ["salary-0", "salary-1", "salary-2"]
+              },
+              "date": "2026-12-25",
+              "accountExternalId": "bank-a",
+              "amount": 300000,
+              "description": "給与",
+              "balanceAfter": 1063000
+            },
+            {
+              "kind": "loan_repayment",
+              "categoryMinor": "住宅ローン",
+              "lastPaymentDate": "2026-11-27",
+              "history": {
+                "months": 3,
+                "first": "2026-09-28",
+                "last": "2026-11-27",
+                "least": 50000,
+                "most": 50000,
+                "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+              },
+              "date": "2026-12-28",
+              "accountExternalId": "bank-a",
+              "amount": -50000,
+              "description": "住宅ローン",
+              "balanceAfter": 1013000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電子マネー",
+              "history": {
+                "months": 4,
+                "first": "2026-09-07",
+                "last": "2026-12-07",
+                "least": 3000,
+                "most": 3000,
+                "payments": ["charge-0", "charge-1", "charge-2", "charge-3"]
+              },
+              "date": "2027-01-05",
+              "amount": -3000,
+              "description": "オートチャージ",
+              "balanceAfter": 1010000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": "bank-b",
+              "categoryMinor": "振替",
+              "history": {
+                "months": 3,
+                "first": "2026-09-10",
+                "last": "2026-11-10",
+                "least": 20000,
+                "most": 20000,
+                "payments": ["move-0", "move-1", "move-2"]
+              },
+              "date": "2027-01-11",
+              "amount": -20000,
+              "description": "振替 B銀行",
+              "balanceAfter": 990000
+            },
+            {
+              "kind": "card_withdrawal",
+              "card": {
+                "externalId": "card-main",
+                "name": "三井住友カード プラチナプリファード（メイン）",
+                "institution": "Aカード"
+              },
+              "statementMonth": "2026-12",
+              "basis": {
+                "kind": "estimated",
+                "periodStart": "2026-11-16",
+                "periodEnd": "2026-12-15",
+                "open": true
+              },
+              "date": "2027-01-11",
+              "accountExternalId": "bank-a",
+              "amount": -6000,
+              "description": "三井住友カード プラチナプリファード（メイン）",
+              "balanceAfter": 984000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電気代",
+              "history": {
+                "months": 3,
+                "first": "2026-09-15",
+                "last": "2026-11-16",
+                "least": 6000,
+                "most": 7000,
+                "payments": ["electricity-0", "electricity-1", "electricity-2"]
+              },
+              "date": "2027-01-15",
+              "amount": -7000,
+              "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+              "balanceAfter": 977000
+            },
+            {
+              "kind": "income",
+              "categoryMinor": "給与",
+              "history": {
+                "months": 3,
+                "first": "2026-09-25",
+                "last": "2026-11-25",
+                "least": 300000,
+                "most": 300000,
+                "payments": ["salary-0", "salary-1", "salary-2"]
+              },
+              "date": "2027-01-25",
+              "accountExternalId": "bank-a",
+              "amount": 300000,
+              "description": "給与",
+              "balanceAfter": 1277000
+            },
+            {
+              "kind": "loan_repayment",
+              "categoryMinor": "住宅ローン",
+              "lastPaymentDate": "2026-11-27",
+              "history": {
+                "months": 3,
+                "first": "2026-09-28",
+                "last": "2026-11-27",
+                "least": 50000,
+                "most": 50000,
+                "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+              },
+              "date": "2027-01-27",
+              "accountExternalId": "bank-a",
+              "amount": -50000,
+              "description": "住宅ローン",
+              "balanceAfter": 1227000
+            }
+          ]
+        },
+        {
+          "account": {
+            "externalId": "bank-b",
+            "name": "普通預金B",
+            "institution": "B銀行"
+          },
+          "balanceDate": "2026-12-09",
+          "effectiveFrom": "2026-12-10",
+          "startBalance": 300000,
+          "endBalance": 300000,
+          "minBalance": 300000,
+          "minDate": "2026-12-10",
+          "floor": 0,
+          "floorBreachDate": null,
+          "events": []
+        }
+      ],
+      "unmappedCards": [],
+      "suggestions": []
+    },
+    "/api/net-worth-history": [
+      {
+        "month": "2024-01",
+        "date": "2024-01-31",
+        "total": 842000,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 600000
+          },
+          {
+            "category": "投資信託",
+            "amount": 150000
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 80000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12000
+          }
+        ]
+      },
+      {
+        "month": "2024-02",
+        "date": "2024-02-28",
+        "total": 955584,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 688468
+          },
+          {
+            "category": "投資信託",
+            "amount": 170816
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 84000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12300
+          }
+        ]
+      },
+      {
+        "month": "2024-03",
+        "date": "2024-03-31",
+        "total": 1064918,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 773767
+          },
+          {
+            "category": "投資信託",
+            "amount": 190551
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 88000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12600
+          }
+        ]
+      },
+      {
+        "month": "2024-04",
+        "date": "2024-04-30",
+        "total": 1166001,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 852857
+          },
+          {
+            "category": "投資信託",
+            "amount": 208244
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 92000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12900
+          }
+        ]
+      },
+      {
+        "month": "2024-05",
+        "date": "2024-05-31",
+        "total": 1255300,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 922942
+          },
+          {
+            "category": "投資信託",
+            "amount": 223158
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 96000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 13200
+          }
+        ]
+      },
+      {
+        "month": "2024-06",
+        "date": "2024-06-30",
+        "total": 1329950,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 981588
+          },
+          {
+            "category": "投資信託",
+            "amount": 234862
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 100000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 13500
+          }
+        ]
+      },
+      {
+        "month": "2024-07",
+        "date": "2024-07-31",
+        "total": 1387895,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1026816
+          },
+          {
+            "category": "投資信託",
+            "amount": 243279
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 104000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 13800
+          }
+        ]
+      },
+      {
+        "month": "2024-08",
+        "date": "2024-08-31",
+        "total": 1427973,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1057180
+          },
+          {
+            "category": "投資信託",
+            "amount": 248693
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 108000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 14100
+          }
+        ]
+      },
+      {
+        "month": "2024-09",
+        "date": "2024-09-30",
+        "total": 1449947,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1071829
+          },
+          {
+            "category": "投資信託",
+            "amount": 251718
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 112000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 14400
+          }
+        ]
+      },
+      {
+        "month": "2024-10",
+        "date": "2024-10-31",
+        "total": 1454473,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1070539
+          },
+          {
+            "category": "投資信託",
+            "amount": 253234
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 116000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 14700
+          }
+        ]
+      },
+      {
+        "month": "2024-11",
+        "date": "2024-11-30",
+        "total": 1443002,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1053719
+          },
+          {
+            "category": "投資信託",
+            "amount": 254283
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 120000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 15000
+          }
+        ]
+      },
+      {
+        "month": "2024-12",
+        "date": "2024-12-31",
+        "total": 1417661,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1022399
+          },
+          {
+            "category": "投資信託",
+            "amount": 255962
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 124000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 15300
+          }
+        ]
+      },
+      {
+        "month": "2025-01",
+        "date": "2025-01-31",
+        "total": 1381081,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 978185
+          },
+          {
+            "category": "投資信託",
+            "amount": 259296
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 128000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 15600
+          }
+        ]
+      },
+      {
+        "month": "2025-02",
+        "date": "2025-02-28",
+        "total": 1336231,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 923201
+          },
+          {
+            "category": "投資信託",
+            "amount": 265130
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 132000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 15900
+          }
+        ]
+      },
+      {
+        "month": "2025-03",
+        "date": "2025-03-31",
+        "total": 1286226,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 859995
+          },
+          {
+            "category": "投資信託",
+            "amount": 274031
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 136000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 16200
+          }
+        ]
+      },
+      {
+        "month": "2025-04",
+        "date": "2025-04-30",
+        "total": 1234180,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 791448
+          },
+          {
+            "category": "投資信託",
+            "amount": 286232
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 140000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 16500
+          }
+        ]
+      },
+      {
+        "month": "2025-05",
+        "date": "2025-05-31",
+        "total": 1183050,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 720650
+          },
+          {
+            "category": "投資信託",
+            "amount": 301600
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 144000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 16800
+          }
+        ]
+      },
+      {
+        "month": "2025-06",
+        "date": "2025-06-30",
+        "total": 1135538,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 650784
+          },
+          {
+            "category": "投資信託",
+            "amount": 319654
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 148000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 17100
+          }
+        ]
+      },
+      {
+        "month": "2025-07",
+        "date": "2025-07-31",
+        "total": 1094010,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 584992
+          },
+          {
+            "category": "投資信託",
+            "amount": 339618
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 152000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 17400
+          }
+        ]
+      },
+      {
+        "month": "2025-08",
+        "date": "2025-08-31",
+        "total": 1060461,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 526257
+          },
+          {
+            "category": "投資信託",
+            "amount": 360504
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 156000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 17700
+          }
+        ]
+      },
+      {
+        "month": "2025-09",
+        "date": "2025-09-30",
+        "total": 1036504,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 477279
+          },
+          {
+            "category": "投資信託",
+            "amount": 381225
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 160000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 18000
+          }
+        ]
+      },
+      {
+        "month": "2025-10",
+        "date": "2025-10-31",
+        "total": 1023380,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 440370
+          },
+          {
+            "category": "投資信託",
+            "amount": 400710
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 164000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 18300
+          }
+        ]
+      },
+      {
+        "month": "2025-11",
+        "date": "2025-11-30",
+        "total": 1021984,
+        "byCategory": [
+          {
+            "category": "投資信託",
+            "amount": 418025
+          },
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 417359
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 168000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 18600
+          }
+        ]
+      },
+      {
+        "month": "2025-12",
+        "date": "2025-12-31",
+        "total": 1032899,
+        "byCategory": [
+          {
+            "category": "投資信託",
+            "amount": 432475
+          },
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 409524
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 172000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 18900
+          }
+        ]
+      },
+      {
+        "month": "2026-01",
+        "date": "2026-01-31",
+        "total": 1056415,
+        "byCategory": [
+          {
+            "category": "投資信託",
+            "amount": 443681
+          },
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 417534
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 176000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 19200
+          }
+        ]
+      },
+      {
+        "month": "2026-02",
+        "date": "2026-02-28",
+        "total": 1092549,
+        "byCategory": [
+          {
+            "category": "投資信託",
+            "amount": 451619
+          },
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 441430
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 180000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 19500
+          }
+        ]
+      },
+      {
+        "month": "2026-03",
+        "date": "2026-03-31",
+        "total": 1141045,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 480618
+          },
+          {
+            "category": "投資信託",
+            "amount": 456627
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 184000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 19800
+          }
+        ]
+      },
+      {
+        "month": "2026-04",
+        "date": "2026-04-30",
+        "total": 1201358,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 533894
+          },
+          {
+            "category": "投資信託",
+            "amount": 459364
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 188000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 20100
+          }
+        ]
+      },
+      {
+        "month": "2026-05",
+        "date": "2026-05-31",
+        "total": 1272633,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 599493
+          },
+          {
+            "category": "投資信託",
+            "amount": 460740
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 192000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 20400
+          }
+        ]
+      },
+      {
+        "month": "2026-06",
+        "date": "2026-06-30",
+        "total": 1353673,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 675159
+          },
+          {
+            "category": "投資信託",
+            "amount": 461814
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 196000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 20700
+          }
+        ]
+      },
+      {
+        "month": "2026-07",
+        "date": "2026-07-31",
+        "total": 1442913,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 758234
+          },
+          {
+            "category": "投資信託",
+            "amount": 463679
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 200000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 21000
+          }
+        ]
+      },
+      {
+        "month": "2026-08",
+        "date": "2026-08-31",
+        "total": 1538406,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 845764
+          },
+          {
+            "category": "投資信託",
+            "amount": 467342
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 204000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 21300
+          }
+        ]
+      },
+      {
+        "month": "2026-09",
+        "date": "2026-09-30",
+        "total": 1637828,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 934620
+          },
+          {
+            "category": "投資信託",
+            "amount": 473608
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 208000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 21600
+          }
+        ]
+      },
+      {
+        "month": "2026-10",
+        "date": "2026-10-31",
+        "total": 1738517,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1021617
+          },
+          {
+            "category": "投資信託",
+            "amount": 483000
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 212000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 21900
+          }
+        ]
+      },
+      {
+        "month": "2026-11",
+        "date": "2026-11-30",
+        "total": 1837540,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1103645
+          },
+          {
+            "category": "投資信託",
+            "amount": 495695
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 216000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 22200
+          }
+        ]
+      },
+      {
+        "month": "2026-12",
+        "date": "2026-12-09",
+        "total": 1600000,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1100000
+          },
+          {
+            "category": "投資信託",
+            "amount": 400000
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 88000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12000
+          }
+        ]
+      }
+    ],
+    "/api/summary?month=2026-08": {
+      "month": "2026-08",
+      "income": 0,
+      "expense": 0,
+      "net": 0,
+      "byCategory": []
+    },
+    "/api/summary?month=2026-09": {
+      "month": "2026-09",
+      "income": 300000,
+      "expense": 59000,
+      "net": 241000,
+      "byCategory": [
+        {
+          "categoryMajor": "住宅",
+          "categoryMinor": null,
+          "amount": -50000
+        },
+        {
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": null,
+          "amount": -6000
+        },
+        {
+          "categoryMajor": "その他",
+          "categoryMinor": null,
+          "amount": -3000
+        },
+        {
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "amount": 300000
+        }
+      ]
+    },
+    "/api/summary?month=2026-10": {
+      "month": "2026-10",
+      "income": 800000,
+      "expense": 60220,
+      "net": 739780,
+      "byCategory": [
+        {
+          "categoryMajor": "住宅",
+          "categoryMinor": null,
+          "amount": -50000
+        },
+        {
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": null,
+          "amount": -7000
+        },
+        {
+          "categoryMajor": "その他",
+          "categoryMinor": null,
+          "amount": -3000
+        },
+        {
+          "categoryMajor": "通信費",
+          "categoryMinor": null,
+          "amount": -220
+        },
+        {
+          "categoryMajor": "収入",
+          "categoryMinor": "賞与",
+          "amount": 50000
+        },
+        {
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "amount": 750000
+        }
+      ]
+    },
+    "/api/summary?month=2026-11": {
+      "month": "2026-11",
+      "income": 301000,
+      "expense": 73500,
+      "net": 227500,
+      "byCategory": [
+        {
+          "categoryMajor": "住宅",
+          "categoryMinor": null,
+          "amount": -50000
+        },
+        {
+          "categoryMajor": "食費",
+          "categoryMinor": null,
+          "amount": -10000
+        },
+        {
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": null,
+          "amount": -6500
+        },
+        {
+          "categoryMajor": "日用品",
+          "categoryMinor": null,
+          "amount": -4000
+        },
+        {
+          "categoryMajor": "その他",
+          "categoryMinor": null,
+          "amount": -3000
+        },
+        {
+          "categoryMajor": "収入",
+          "categoryMinor": null,
+          "amount": 1000
+        },
+        {
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "amount": 300000
+        }
+      ]
+    },
+    "/api/summary?month=2026-12": {
+      "month": "2026-12",
+      "income": 0,
+      "expense": 2000,
+      "net": -2000,
+      "byCategory": [
+        {
+          "categoryMajor": "交通費",
+          "categoryMinor": null,
+          "amount": -2000
+        }
+      ]
+    },
+    "/api/transactions?month=2026-08&includeExcluded=true": {
+      "from": "2026-08-01",
+      "to": "2026-08-31",
+      "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/08/01&month=8&year=2026",
+      "readAt": null,
+      "transactions": []
+    },
+    "/api/transactions?month=2026-09&includeExcluded=true": {
+      "from": "2026-09-01",
+      "to": "2026-09-30",
+      "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/09/01&month=9&year=2026",
+      "readAt": null,
+      "transactions": [
+        {
+          "externalId": "mortgage-0",
+          "date": "2026-09-28",
+          "amount": -50000,
+          "description": "住宅ローン",
+          "categoryMajor": "住宅",
+          "categoryMinor": "住宅ローン",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "salary-0",
+          "date": "2026-09-25",
+          "amount": 300000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "electricity-0",
+          "date": "2026-09-15",
+          "amount": -6000,
+          "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": "電気代",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "move-0",
+          "date": "2026-09-10",
+          "amount": -20000,
+          "description": "振替 B銀行",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": {
+            "externalId": "bank-b",
+            "name": "普通預金B",
+            "type": "bank"
+          }
+        },
+        {
+          "externalId": "charge-0",
+          "date": "2026-09-07",
+          "amount": -3000,
+          "description": "オートチャージ",
+          "categoryMajor": "その他",
+          "categoryMinor": "電子マネー",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        }
+      ]
+    },
+    "/api/transactions?month=2026-10&includeExcluded=true": {
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/10/01&month=10&year=2026",
+      "readAt": "2026-12-09T00:00:00.000Z",
+      "transactions": [
+        {
+          "externalId": "award",
+          "date": "2026-10-31",
+          "amount": 50000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "賞与",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "fee",
+          "date": "2026-10-30",
+          "amount": -220,
+          "description": "給与振込手数料",
+          "categoryMajor": "通信費",
+          "categoryMinor": "その他通信費",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "mortgage-1",
+          "date": "2026-10-27",
+          "amount": -50000,
+          "description": "住宅ローン",
+          "categoryMajor": "住宅",
+          "categoryMinor": "住宅ローン",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "salary-1",
+          "date": "2026-10-23",
+          "amount": 300000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "electricity-1",
+          "date": "2026-10-15",
+          "amount": -7000,
+          "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": "電気代",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "move-1",
+          "date": "2026-10-12",
+          "amount": -20000,
+          "description": "振替 B銀行",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": {
+            "externalId": "bank-b",
+            "name": "普通預金B",
+            "type": "bank"
+          }
+        },
+        {
+          "externalId": "bonus",
+          "date": "2026-10-09",
+          "amount": 450000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "charge-1",
+          "date": "2026-10-05",
+          "amount": -3000,
+          "description": "オートチャージ",
+          "categoryMajor": "その他",
+          "categoryMinor": "電子マネー",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        }
+      ]
+    },
+    "/api/transactions?month=2026-11&includeExcluded=true": {
+      "from": "2026-11-01",
+      "to": "2026-11-30",
+      "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/11/01&month=11&year=2026",
+      "readAt": "2026-12-09T00:00:00.000Z",
+      "transactions": [
+        {
+          "externalId": "ex-mortgage",
+          "date": "2026-11-28",
+          "amount": -50000,
+          "description": "住宅ローン",
+          "categoryMajor": "住宅",
+          "categoryMinor": "住宅ローン",
+          "isTransfer": false,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "pay-card",
+          "date": "2026-11-27",
+          "amount": -30000,
+          "description": "口座振替 カード",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          }
+        },
+        {
+          "externalId": "mortgage-2",
+          "date": "2026-11-27",
+          "amount": -50000,
+          "description": "住宅ローン",
+          "categoryMajor": "住宅",
+          "categoryMinor": "住宅ローン",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "ex-salary",
+          "date": "2026-11-26",
+          "amount": 100000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "isTransfer": false,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "salary-2",
+          "date": "2026-11-25",
+          "amount": 300000,
+          "description": "給与",
+          "categoryMajor": "収入",
+          "categoryMinor": "給与",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "card-2",
+          "date": "2026-11-20",
+          "amount": -4000,
+          "description": "雑貨店",
+          "categoryMajor": "日用品",
+          "categoryMinor": "雑貨",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "electricity-2",
+          "date": "2026-11-16",
+          "amount": -6500,
+          "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": "電気代",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "no-minor",
+          "date": "2026-11-12",
+          "amount": 1000,
+          "description": "利息",
+          "categoryMajor": "収入",
+          "categoryMinor": null,
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "ex-card",
+          "date": "2026-11-10",
+          "amount": -7777,
+          "description": "レストラン",
+          "categoryMajor": "食費",
+          "categoryMinor": "外食",
+          "isTransfer": false,
+          "excluded": true,
+          "account": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "move-2",
+          "date": "2026-11-10",
+          "amount": -20000,
+          "description": "振替 B銀行",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": {
+            "externalId": "bank-b",
+            "name": "普通預金B",
+            "type": "bank"
+          }
+        },
+        {
+          "externalId": "suica-1",
+          "date": "2026-11-06",
+          "amount": -800,
+          "description": "コンビニ",
+          "categoryMajor": "食費",
+          "categoryMinor": "コンビニ",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "suica",
+            "name": "モバイルSuica",
+            "type": "emoney"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "suica-charged",
+          "date": "2026-11-05",
+          "amount": 3000,
+          "description": "チャージ",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "suica",
+            "name": "モバイルSuica",
+            "type": "emoney"
+          },
+          "counterpart": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          }
+        },
+        {
+          "externalId": "card-1",
+          "date": "2026-11-05",
+          "amount": -10000,
+          "description": "レストラン",
+          "categoryMajor": "食費",
+          "categoryMinor": "外食",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "charge-2",
+          "date": "2026-11-05",
+          "amount": -3000,
+          "description": "オートチャージ",
+          "categoryMajor": "その他",
+          "categoryMinor": "電子マネー",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "points-1",
+          "date": "2026-11-01",
+          "amount": 100,
+          "description": "ポイント付与",
+          "categoryMajor": "収入",
+          "categoryMinor": "ポイント",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "points",
+            "name": "Tポイント",
+            "type": "point"
+          },
+          "counterpart": null
+        }
+      ]
+    },
+    "/api/transactions?month=2026-12&includeExcluded=true": {
+      "from": "2026-12-01",
+      "to": "2026-12-31",
+      "moneyforwardUrl": "https://moneyforward.com/cf?from=2026/12/01&month=12&year=2026",
+      "readAt": "2026-12-09T00:00:00.000Z",
+      "transactions": [
+        {
+          "externalId": "charge-3",
+          "date": "2026-12-07",
+          "amount": -3000,
+          "description": "オートチャージ",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": {
+            "externalId": "suica",
+            "name": "モバイルSuica",
+            "type": "emoney"
+          }
+        },
+        {
+          "externalId": "card-charge",
+          "date": "2026-12-03",
+          "amount": -5000,
+          "description": "モバイルSuicaチャージ",
+          "categoryMajor": "振替",
+          "categoryMinor": null,
+          "isTransfer": true,
+          "excluded": false,
+          "account": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          },
+          "counterpart": {
+            "externalId": "suica",
+            "name": "モバイルSuica",
+            "type": "emoney"
+          }
+        },
+        {
+          "externalId": "card-3",
+          "date": "2026-12-02",
+          "amount": -2000,
+          "description": "電車",
+          "categoryMajor": "交通費",
+          "categoryMinor": "電車",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "card-main",
+            "name": "三井住友カード プラチナプリファード（メイン）",
+            "type": "card"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "wallet-1",
+          "date": "2026-12-01",
+          "amount": -300,
+          "description": "屋台",
+          "categoryMajor": "食費",
+          "categoryMinor": "外食",
+          "isTransfer": false,
+          "excluded": false,
+          "account": {
+            "externalId": "wallet",
+            "name": "財布",
+            "type": "wallet"
+          },
+          "counterpart": null
+        },
+        {
+          "externalId": "ex-electricity",
+          "date": "2026-12-01",
+          "amount": -9999,
+          "description": "電気料金",
+          "categoryMajor": "水道・光熱費",
+          "categoryMinor": "電気代",
+          "isTransfer": false,
+          "excluded": true,
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "type": "bank"
+          },
+          "counterpart": null
+        }
+      ]
+    },
+    "/api/cashflow?from=2025-12&to=2026-11": [
+      {
+        "month": "2025-12",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-01",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-02",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-03",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-04",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-05",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-06",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-07",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-08",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-09",
+        "income": 300000,
+        "expense": 59000,
+        "net": 241000
+      },
+      {
+        "month": "2026-10",
+        "income": 800000,
+        "expense": 60220,
+        "net": 739780
+      },
+      {
+        "month": "2026-11",
+        "income": 301000,
+        "expense": 73500,
+        "net": 227500
+      }
+    ],
+    "/api/cashflow?from=2026-01&to=2026-12": [
+      {
+        "month": "2026-01",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-02",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-03",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-04",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-05",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-06",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-07",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-08",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-09",
+        "income": 300000,
+        "expense": 59000,
+        "net": 241000
+      },
+      {
+        "month": "2026-10",
+        "income": 800000,
+        "expense": 60220,
+        "net": 739780
+      },
+      {
+        "month": "2026-11",
+        "income": 301000,
+        "expense": 73500,
+        "net": 227500
+      },
+      {
+        "month": "2026-12",
+        "income": 0,
+        "expense": 2000,
+        "net": -2000
+      }
+    ],
+    "/api/cashflow?from=2026-06&to=2026-11": [
+      {
+        "month": "2026-06",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-07",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-08",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-09",
+        "income": 300000,
+        "expense": 59000,
+        "net": 241000
+      },
+      {
+        "month": "2026-10",
+        "income": 800000,
+        "expense": 60220,
+        "net": 739780
+      },
+      {
+        "month": "2026-11",
+        "income": 301000,
+        "expense": 73500,
+        "net": 227500
+      }
+    ],
+    "/api/cashflow?from=2026-07&to=2026-12": [
+      {
+        "month": "2026-07",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-08",
+        "income": 0,
+        "expense": 0,
+        "net": 0
+      },
+      {
+        "month": "2026-09",
+        "income": 300000,
+        "expense": 59000,
+        "net": 241000
+      },
+      {
+        "month": "2026-10",
+        "income": 800000,
+        "expense": 60220,
+        "net": 739780
+      },
+      {
+        "month": "2026-11",
+        "income": 301000,
+        "expense": 73500,
+        "net": 227500
+      },
+      {
+        "month": "2026-12",
+        "income": 0,
+        "expense": 2000,
+        "net": -2000
+      }
+    ],
+    "/api/balance-sheet": {
+      "assets": {
+        "date": "2026-12-09",
+        "total": 1600000,
+        "byCategory": [
+          {
+            "category": "預金・現金・暗号資産",
+            "amount": 1100000
+          },
+          {
+            "category": "投資信託",
+            "amount": 400000
+          },
+          {
+            "category": "株式（現物）",
+            "amount": 88000
+          },
+          {
+            "category": "ポイント・マイル",
+            "amount": 12000
+          }
+        ]
+      },
+      "liabilities": {
+        "date": "2026-12-09",
+        "total": 216000,
+        "byCategory": [
+          {
+            "category": "住宅ローン",
+            "total": 200000,
+            "items": [
+              {
+                "name": "住宅ローン",
+                "institution": "A銀行",
+                "amount": 200000
+              }
+            ]
+          },
+          {
+            "category": "クレジットカード利用残高",
+            "total": 16000,
+            "items": [
+              {
+                "name": "ご利用残高（リボ・分割を含む）",
+                "institution": "三菱ＵＦＪ銀行 スーパー普通預金（メインバンク） ＡＮＡマイレージクラブ提携",
+                "amount": 16000
+              }
+            ]
+          }
+        ]
+      },
+      "netWorth": 1384000
+    },
+    "/api/holdings": {
+      "date": "2026-12-09",
+      "total": {
+        "value": 488000,
+        "cost": 389000,
+        "gain": 99000,
+        "gainRate": 0.2544987146529563,
+        "dailyChange": 700
+      },
+      "holdings": [
+        {
+          "externalId": "holding-0",
+          "name": "eMAXIS Slim 全世界株式（オール・カントリー）",
+          "kind": "投資信託",
+          "account": {
+            "externalId": "sec-1",
+            "name": "特定口座",
+            "institution": "SBI証券"
+          },
+          "date": "2026-12-09",
+          "value": 260000,
+          "cost": 190000,
+          "gain": 70000,
+          "gainRate": 0.3684210526315789,
+          "dailyChange": 1800,
+          "weight": 0.5327868852459017
+        },
+        {
+          "externalId": "holding-1",
+          "name": "eMAXIS Slim 米国株式（S&P500）",
+          "kind": "投資信託",
+          "account": {
+            "externalId": "sec-1",
+            "name": "特定口座",
+            "institution": "SBI証券"
+          },
+          "date": "2026-12-09",
+          "value": 140000,
+          "cost": 110000,
+          "gain": 30000,
+          "gainRate": 0.2727272727272727,
+          "dailyChange": -600,
+          "weight": 0.28688524590163933
+        },
+        {
+          "externalId": "holding-2",
+          "name": "トヨタ自動車",
+          "kind": "株式（現物）",
+          "account": {
+            "externalId": "sec-1",
+            "name": "特定口座",
+            "institution": "SBI証券"
+          },
+          "date": "2026-12-09",
+          "value": 52000,
+          "cost": 48000,
+          "gain": 4000,
+          "gainRate": 0.08333333333333333,
+          "dailyChange": 400,
+          "weight": 0.10655737704918032
+        },
+        {
+          "externalId": "holding-3",
+          "name": "ソニーグループ",
+          "kind": "株式（現物）",
+          "account": {
+            "externalId": "sec-1",
+            "name": "特定口座",
+            "institution": "SBI証券"
+          },
+          "date": "2026-12-09",
+          "value": 36000,
+          "cost": 41000,
+          "gain": -5000,
+          "gainRate": -0.12195121951219512,
+          "dailyChange": -900,
+          "weight": 0.07377049180327869
+        }
+      ]
+    },
+    "/api/investment-history?months=12": [
+      {
+        "month": "2026-01",
+        "date": "2026-01-31",
+        "oldestDate": "2026-01-31",
+        "value": 300000,
+        "cost": 280000
+      },
+      {
+        "month": "2026-02",
+        "date": "2026-02-28",
+        "oldestDate": "2026-02-28",
+        "value": 331829,
+        "cost": 289000
+      },
+      {
+        "month": "2026-03",
+        "date": "2026-03-31",
+        "oldestDate": "2026-03-31",
+        "value": 348186,
+        "cost": 298000
+      },
+      {
+        "month": "2026-04",
+        "date": "2026-04-30",
+        "oldestDate": "2026-04-30",
+        "value": 347822,
+        "cost": 307000
+      },
+      {
+        "month": "2026-05",
+        "date": "2026-05-31",
+        "oldestDate": "2026-05-31",
+        "value": 344864,
+        "cost": 316000
+      },
+      {
+        "month": "2026-06",
+        "date": "2026-06-30",
+        "oldestDate": "2026-06-30",
+        "value": 355822,
+        "cost": 325000
+      },
+      {
+        "month": "2026-07",
+        "date": "2026-07-31",
+        "oldestDate": "2026-07-31",
+        "value": 384412,
+        "cost": 334000
+      },
+      {
+        "month": "2026-08",
+        "date": "2026-08-31",
+        "oldestDate": "2026-08-31",
+        "value": 418140,
+        "cost": 343000
+      },
+      {
+        "month": "2026-09",
+        "date": "2026-09-30",
+        "oldestDate": "2026-09-30",
+        "value": 439787,
+        "cost": 352000
+      },
+      {
+        "month": "2026-10",
+        "date": "2026-10-31",
+        "oldestDate": "2026-10-31",
+        "value": 443242,
+        "cost": 361000
+      },
+      {
+        "month": "2026-11",
+        "date": "2026-11-30",
+        "oldestDate": "2026-11-30",
+        "value": 439120,
+        "cost": 370000
+      },
+      {
+        "month": "2026-12",
+        "date": "2026-12-09",
+        "oldestDate": "2026-12-09",
+        "value": 445000,
+        "cost": 379000
+      }
+    ],
+    "/api/card-settlements": [
+      {
+        "card": {
+          "externalId": "card-main",
+          "name": "三井住友カード プラチナプリファード（メイン）",
+          "institution": "Aカード"
+        },
+        "bank": {
+          "externalId": "bank-a",
+          "source": "configured"
+        },
+        "billing": {
+          "closingDay": 15,
+          "withdrawalDay": 10,
+          "withdrawalMonthOffset": 1
+        }
+      },
+      {
+        "card": {
+          "externalId": "card-sub",
+          "name": "楽天カード",
+          "institution": "楽天カード"
+        },
+        "bank": {
+          "externalId": "bank-b",
+          "source": "derived"
+        },
+        "billing": null
+      },
+      {
+        "card": {
+          "externalId": "card-3",
+          "name": "第三カード",
+          "institution": "Cカード"
+        },
+        "bank": null,
+        "billing": null
+      }
+    ],
+    "/api/banks": [
+      {
+        "externalId": "bank-a",
+        "name": "普通預金",
+        "institution": "A銀行"
+      },
+      {
+        "externalId": "bank-b",
+        "name": "普通預金B",
+        "institution": "B銀行"
+      }
+    ]
+  },
+  "tight": {
+    "/api/cash-forecast": {
+      "from": "2026-12-10",
+      "to": "2027-01-31",
+      "total": {
+        "effectiveFrom": "2026-12-10",
+        "startBalance": 500000,
+        "endBalance": 927000,
+        "minBalance": 463000,
+        "minDate": "2026-12-15",
+        "floor": 180000,
+        "floorBreachDate": null,
+        "events": [
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": "bank-b",
+            "categoryMinor": "振替",
+            "history": {
+              "months": 3,
+              "first": "2026-09-10",
+              "last": "2026-11-10",
+              "least": 20000,
+              "most": 20000,
+              "payments": ["move-0", "move-1", "move-2"]
+            },
+            "date": "2026-12-10",
+            "amount": -20000,
+            "description": "振替 B銀行",
+            "balanceAfter": 480000
+          },
+          {
+            "kind": "card_withdrawal",
+            "card": {
+              "externalId": "card-main",
+              "name": "三井住友カード プラチナプリファード（メイン）",
+              "institution": "Aカード"
+            },
+            "statementMonth": "2026-11",
+            "basis": {
+              "kind": "estimated",
+              "periodStart": "2026-10-16",
+              "periodEnd": "2026-11-15",
+              "open": false
+            },
+            "date": "2026-12-10",
+            "accountExternalId": "bank-a",
+            "amount": -10000,
+            "description": "三井住友カード プラチナプリファード（メイン）",
+            "balanceAfter": 470000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電気代",
+            "history": {
+              "months": 3,
+              "first": "2026-09-15",
+              "last": "2026-11-16",
+              "least": 6000,
+              "most": 7000,
+              "payments": ["electricity-0", "electricity-1", "electricity-2"]
+            },
+            "date": "2026-12-15",
+            "amount": -7000,
+            "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+            "balanceAfter": 463000
+          },
+          {
+            "kind": "income",
+            "categoryMinor": "給与",
+            "history": {
+              "months": 3,
+              "first": "2026-09-25",
+              "last": "2026-11-25",
+              "least": 300000,
+              "most": 300000,
+              "payments": ["salary-0", "salary-1", "salary-2"]
+            },
+            "date": "2026-12-25",
+            "accountExternalId": "bank-a",
+            "amount": 300000,
+            "description": "給与",
+            "balanceAfter": 763000
+          },
+          {
+            "kind": "loan_repayment",
+            "categoryMinor": "住宅ローン",
+            "lastPaymentDate": "2026-11-27",
+            "history": {
+              "months": 3,
+              "first": "2026-09-28",
+              "last": "2026-11-27",
+              "least": 50000,
+              "most": 50000,
+              "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+            },
+            "date": "2026-12-28",
+            "accountExternalId": "bank-a",
+            "amount": -50000,
+            "description": "住宅ローン",
+            "balanceAfter": 713000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電子マネー",
+            "history": {
+              "months": 4,
+              "first": "2026-09-07",
+              "last": "2026-12-07",
+              "least": 3000,
+              "most": 3000,
+              "payments": ["charge-0", "charge-1", "charge-2", "charge-3"]
+            },
+            "date": "2027-01-05",
+            "amount": -3000,
+            "description": "オートチャージ",
+            "balanceAfter": 710000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": "bank-b",
+            "categoryMinor": "振替",
+            "history": {
+              "months": 3,
+              "first": "2026-09-10",
+              "last": "2026-11-10",
+              "least": 20000,
+              "most": 20000,
+              "payments": ["move-0", "move-1", "move-2"]
+            },
+            "date": "2027-01-11",
+            "amount": -20000,
+            "description": "振替 B銀行",
+            "balanceAfter": 690000
+          },
+          {
+            "kind": "card_withdrawal",
+            "card": {
+              "externalId": "card-main",
+              "name": "三井住友カード プラチナプリファード（メイン）",
+              "institution": "Aカード"
+            },
+            "statementMonth": "2026-12",
+            "basis": {
+              "kind": "estimated",
+              "periodStart": "2026-11-16",
+              "periodEnd": "2026-12-15",
+              "open": true
+            },
+            "date": "2027-01-11",
+            "accountExternalId": "bank-a",
+            "amount": -6000,
+            "description": "三井住友カード プラチナプリファード（メイン）",
+            "balanceAfter": 684000
+          },
+          {
+            "kind": "periodic",
+            "accountExternalId": "bank-a",
+            "transferAccountExternalId": null,
+            "categoryMinor": "電気代",
+            "history": {
+              "months": 3,
+              "first": "2026-09-15",
+              "last": "2026-11-16",
+              "least": 6000,
+              "most": 7000,
+              "payments": ["electricity-0", "electricity-1", "electricity-2"]
+            },
+            "date": "2027-01-15",
+            "amount": -7000,
+            "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+            "balanceAfter": 677000
+          },
+          {
+            "kind": "income",
+            "categoryMinor": "給与",
+            "history": {
+              "months": 3,
+              "first": "2026-09-25",
+              "last": "2026-11-25",
+              "least": 300000,
+              "most": 300000,
+              "payments": ["salary-0", "salary-1", "salary-2"]
+            },
+            "date": "2027-01-25",
+            "accountExternalId": "bank-a",
+            "amount": 300000,
+            "description": "給与",
+            "balanceAfter": 977000
+          },
+          {
+            "kind": "loan_repayment",
+            "categoryMinor": "住宅ローン",
+            "lastPaymentDate": "2026-11-27",
+            "history": {
+              "months": 3,
+              "first": "2026-09-28",
+              "last": "2026-11-27",
+              "least": 50000,
+              "most": 50000,
+              "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+            },
+            "date": "2027-01-27",
+            "accountExternalId": "bank-a",
+            "amount": -50000,
+            "description": "住宅ローン",
+            "balanceAfter": 927000
+          }
+        ]
+      },
+      "banks": [
+        {
+          "account": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "institution": "A銀行"
+          },
+          "balanceDate": "2026-12-09",
+          "effectiveFrom": "2026-12-10",
+          "startBalance": 200000,
+          "endBalance": 627000,
+          "minBalance": 163000,
+          "minDate": "2026-12-15",
+          "floor": 180000,
+          "floorBreachDate": "2026-12-10",
+          "events": [
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": "bank-b",
+              "categoryMinor": "振替",
+              "history": {
+                "months": 3,
+                "first": "2026-09-10",
+                "last": "2026-11-10",
+                "least": 20000,
+                "most": 20000,
+                "payments": ["move-0", "move-1", "move-2"]
+              },
+              "date": "2026-12-10",
+              "amount": -20000,
+              "description": "振替 B銀行",
+              "balanceAfter": 180000
+            },
+            {
+              "kind": "card_withdrawal",
+              "card": {
+                "externalId": "card-main",
+                "name": "三井住友カード プラチナプリファード（メイン）",
+                "institution": "Aカード"
+              },
+              "statementMonth": "2026-11",
+              "basis": {
+                "kind": "estimated",
+                "periodStart": "2026-10-16",
+                "periodEnd": "2026-11-15",
+                "open": false
+              },
+              "date": "2026-12-10",
+              "accountExternalId": "bank-a",
+              "amount": -10000,
+              "description": "三井住友カード プラチナプリファード（メイン）",
+              "balanceAfter": 170000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電気代",
+              "history": {
+                "months": 3,
+                "first": "2026-09-15",
+                "last": "2026-11-16",
+                "least": 6000,
+                "most": 7000,
+                "payments": ["electricity-0", "electricity-1", "electricity-2"]
+              },
+              "date": "2026-12-15",
+              "amount": -7000,
+              "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+              "balanceAfter": 163000
+            },
+            {
+              "kind": "income",
+              "categoryMinor": "給与",
+              "history": {
+                "months": 3,
+                "first": "2026-09-25",
+                "last": "2026-11-25",
+                "least": 300000,
+                "most": 300000,
+                "payments": ["salary-0", "salary-1", "salary-2"]
+              },
+              "date": "2026-12-25",
+              "accountExternalId": "bank-a",
+              "amount": 300000,
+              "description": "給与",
+              "balanceAfter": 463000
+            },
+            {
+              "kind": "loan_repayment",
+              "categoryMinor": "住宅ローン",
+              "lastPaymentDate": "2026-11-27",
+              "history": {
+                "months": 3,
+                "first": "2026-09-28",
+                "last": "2026-11-27",
+                "least": 50000,
+                "most": 50000,
+                "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+              },
+              "date": "2026-12-28",
+              "accountExternalId": "bank-a",
+              "amount": -50000,
+              "description": "住宅ローン",
+              "balanceAfter": 413000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電子マネー",
+              "history": {
+                "months": 4,
+                "first": "2026-09-07",
+                "last": "2026-12-07",
+                "least": 3000,
+                "most": 3000,
+                "payments": ["charge-0", "charge-1", "charge-2", "charge-3"]
+              },
+              "date": "2027-01-05",
+              "amount": -3000,
+              "description": "オートチャージ",
+              "balanceAfter": 410000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": "bank-b",
+              "categoryMinor": "振替",
+              "history": {
+                "months": 3,
+                "first": "2026-09-10",
+                "last": "2026-11-10",
+                "least": 20000,
+                "most": 20000,
+                "payments": ["move-0", "move-1", "move-2"]
+              },
+              "date": "2027-01-11",
+              "amount": -20000,
+              "description": "振替 B銀行",
+              "balanceAfter": 390000
+            },
+            {
+              "kind": "card_withdrawal",
+              "card": {
+                "externalId": "card-main",
+                "name": "三井住友カード プラチナプリファード（メイン）",
+                "institution": "Aカード"
+              },
+              "statementMonth": "2026-12",
+              "basis": {
+                "kind": "estimated",
+                "periodStart": "2026-11-16",
+                "periodEnd": "2026-12-15",
+                "open": true
+              },
+              "date": "2027-01-11",
+              "accountExternalId": "bank-a",
+              "amount": -6000,
+              "description": "三井住友カード プラチナプリファード（メイン）",
+              "balanceAfter": 384000
+            },
+            {
+              "kind": "periodic",
+              "accountExternalId": "bank-a",
+              "transferAccountExternalId": null,
+              "categoryMinor": "電気代",
+              "history": {
+                "months": 3,
+                "first": "2026-09-15",
+                "last": "2026-11-16",
+                "least": 6000,
+                "most": 7000,
+                "payments": ["electricity-0", "electricity-1", "electricity-2"]
+              },
+              "date": "2027-01-15",
+              "amount": -7000,
+              "description": "口座振替 トウキヨウデンリヨク エナジーパートナー 電気料金（従量電灯Ｂ）",
+              "balanceAfter": 377000
+            },
+            {
+              "kind": "income",
+              "categoryMinor": "給与",
+              "history": {
+                "months": 3,
+                "first": "2026-09-25",
+                "last": "2026-11-25",
+                "least": 300000,
+                "most": 300000,
+                "payments": ["salary-0", "salary-1", "salary-2"]
+              },
+              "date": "2027-01-25",
+              "accountExternalId": "bank-a",
+              "amount": 300000,
+              "description": "給与",
+              "balanceAfter": 677000
+            },
+            {
+              "kind": "loan_repayment",
+              "categoryMinor": "住宅ローン",
+              "lastPaymentDate": "2026-11-27",
+              "history": {
+                "months": 3,
+                "first": "2026-09-28",
+                "last": "2026-11-27",
+                "least": 50000,
+                "most": 50000,
+                "payments": ["mortgage-0", "mortgage-1", "mortgage-2"]
+              },
+              "date": "2027-01-27",
+              "accountExternalId": "bank-a",
+              "amount": -50000,
+              "description": "住宅ローン",
+              "balanceAfter": 627000
+            }
+          ]
+        },
+        {
+          "account": {
+            "externalId": "bank-b",
+            "name": "普通預金B",
+            "institution": "B銀行"
+          },
+          "balanceDate": "2026-12-09",
+          "effectiveFrom": "2026-12-10",
+          "startBalance": 300000,
+          "endBalance": 300000,
+          "minBalance": 300000,
+          "minDate": "2026-12-10",
+          "floor": 0,
+          "floorBreachDate": null,
+          "events": []
+        }
+      ],
+      "unmappedCards": [],
+      "suggestions": [
+        {
+          "destination": {
+            "externalId": "bank-a",
+            "name": "普通預金",
+            "institution": "A銀行"
+          },
+          "deadline": "2026-12-14",
+          "shortfall": 17000,
+          "transfers": [
+            {
+              "source": {
+                "externalId": "bank-b",
+                "name": "普通預金B",
+                "institution": "B銀行"
+              },
+              "amount": 17000
+            }
+          ],
+          "uncovered": 0
+        }
+      ]
+    }
+  }
+}
