@@ -793,6 +793,52 @@ it("stops expecting this month's salary once it posts or its payday passes", asy
   }
 });
 
+it("expects a salary that pays less every November at its usual amount after November", async () => {
+  // Paid on the 15th, or the Friday before a weekend, at 130,000 each
+  // November.
+  const paydays = [
+    "2025-11-14",
+    "2025-12-15",
+    "2026-01-15",
+    "2026-02-13",
+    "2026-03-13",
+    "2026-04-15",
+    "2026-05-15",
+    "2026-06-15",
+    "2026-07-15",
+    "2026-08-14",
+    "2026-09-15",
+    "2026-10-15",
+    "2026-11-13",
+  ];
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-12-04", category: "預金・現金", amount: 100_000 },
+      ],
+      transactions: paydays.map((date) => ({
+        ...salary(date, date),
+        amount: date.slice(5, 7) === "11" ? 130_000 : 300_000,
+      })),
+    }),
+  );
+  const earlyDecember = v.parse(isoDateSchema, "2026-12-05");
+
+  const forecast = await getCashForecast(db, {
+    from: earlyDecember,
+    to: v.parse(isoDateSchema, "2027-01-31"),
+    today: earlyDecember,
+  });
+
+  expect(
+    forecast.banks[0]?.events.map(({ kind, date, amount }) => ({ kind, date, amount })),
+  ).toEqual([
+    { kind: "income", date: "2026-12-15", amount: 300_000 },
+    { kind: "income", date: "2027-01-15", amount: 300_000 },
+  ]);
+});
+
 function waterBill(externalId: string, date: string, amount: number) {
   return {
     externalId,

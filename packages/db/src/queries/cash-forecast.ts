@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, max, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
 import { addDays } from "../domain/calendar.ts";
@@ -15,7 +15,13 @@ import {
   type CashFlowProjection,
   type TransferSuggestion,
 } from "../domain/cash-flow.ts";
-import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
+import {
+  expectedIncomes,
+  INCOME_MAJOR,
+  INCOME_SERIES,
+  SALARY_MINOR,
+  salaryHistoryStart,
+} from "../domain/income.ts";
 import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
 import { seriesHistoryStart, type BankTransaction } from "../domain/monthly-series.ts";
 import {
@@ -49,9 +55,10 @@ export type CashForecast = CashFlowProjection & {
 // periods are still open. A scraped withdrawal lands on the card's configured
 // bank, else its derived one. A card's estimates follow its configured or
 // inferred billing rule, else its recent bills (forecastBillings), and
-// excludedCards lists the cards left out. Loan repayments, incomes, periodic flows and
-// standing transfers are expected from the banks' recent transactions. A scope without a
-// configured floor has a floor of 0.
+// excludedCards lists the cards left out. Loan repayments, incomes, periodic
+// flows and standing transfers are expected from the banks' recent
+// transactions, and a salary from its payments of the last two years too (see
+// salaryHistoryStart). A scope without a configured floor has a floor of 0.
 export async function getCashForecast(
   db: Db,
   { from, to, today }: { from: IsoDate; to: IsoDate; today: IsoDate },
@@ -142,7 +149,18 @@ export async function getCashForecast(
         ),
       )
       .where(
-        and(eq(accounts.type, "bank"), countedTransaction, gte(transactions.date, historyStart)),
+        and(
+          eq(accounts.type, "bank"),
+          countedTransaction,
+          or(
+            gte(transactions.date, historyStart),
+            and(
+              gte(transactions.date, salaryHistoryStart(today)),
+              eq(transactions.categoryMajor, INCOME_MAJOR),
+              eq(transactions.categoryMinor, SALARY_MINOR),
+            ),
+          ),
+        ),
       ),
   ]);
 
@@ -167,7 +185,9 @@ export async function getCashForecast(
           : { externalId: counterpartExternalId, type: counterpartType },
     }),
   );
-  const loanRepayments = expectedLoanRepayments({ today, to, transactions: bankRows });
+  // Only a salary reads the transactions before historyStart.
+  const recentRows = bankRows.filter((row) => historyStart <= row.date);
+  const loanRepayments = expectedLoanRepayments({ today, to, transactions: recentRows });
   const incomes = expectedIncomes({ today, to, transactions: bankRows });
 
   const floorOf = (accountId: number | null) =>
@@ -197,8 +217,8 @@ export async function getCashForecast(
       recent,
       spending,
     }),
-    periodicFlows: expectedPeriodicFlows({ today, to, transactions: bankRows }),
-    standingTransfers: expectedStandingTransfers({ today, to, transactions: bankRows }),
+    periodicFlows: expectedPeriodicFlows({ today, to, transactions: recentRows }),
+    standingTransfers: expectedStandingTransfers({ today, to, transactions: recentRows }),
   });
   return { ...projection, suggestions: suggestTransfers(projection), excludedCards: excluded };
 }

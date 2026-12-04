@@ -7,7 +7,7 @@ import {
   type Yen,
 } from "../types.ts";
 import { addDays, monthlyOccurrences } from "./calendar.ts";
-import type { ExpectedIncome } from "./income.ts";
+import type { ExpectedIncome, PaidMonth } from "./income.ts";
 import type { LoanRepayment } from "./loan-repayment.ts";
 import type { SeriesHistory } from "./monthly-series.ts";
 import type { ExpectedPeriodicFlow, ExpectedStandingTransfer } from "./periodic-flow.ts";
@@ -88,7 +88,13 @@ type ScheduledFlow = {
       lastPaymentDate: IsoDate;
       history: SeriesHistory;
     }
-  | { kind: "income"; accountExternalId: string; categoryMinor: string; history: SeriesHistory }
+  | {
+      kind: "income";
+      accountExternalId: string;
+      categoryMinor: string;
+      history: SeriesHistory;
+      dips?: PaidMonth[];
+    }
   | {
       kind: "periodic";
       accountExternalId: string;
@@ -403,6 +409,7 @@ function scheduledFlowsOf(bank: BankInput, from: IsoDate, to: IsoDate): Schedule
         kind: "income",
         categoryMinor: income.categoryMinor,
         history: income.history,
+        ...(income.dips && { dips: income.dips }),
         date: income.date,
         accountExternalId,
         amount: income.amount,
