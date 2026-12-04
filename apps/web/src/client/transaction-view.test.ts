@@ -72,6 +72,7 @@ describe("parseView and viewQuery", () => {
         q: "給与 振込&100%",
         includeExcluded: true,
         counted: true,
+        billed: true,
         ids: ["mf-1", "mf-2,3"],
       },
       {
@@ -198,6 +199,12 @@ describe("filterRows", () => {
 
   it("keeps only the rows the totals count, or only the rows named", () => {
     expect(ids({ counted: true, includeExcluded: true })).toEqual(["salary", "lunch", "refund"]);
+    expect(
+      filterRows([...rows, row("repaid", { amount: 30_000, isTransfer: true, excluded: true })], {
+        ...NO_FILTERS,
+        billed: true,
+      }).map((kept) => kept.externalId),
+    ).toEqual(["salary", "lunch", "refund", "pay-card", "suica"]);
     expect(ids({ ids: ["refund", "pay-card", "gone"] })).toEqual(["refund", "pay-card"]);
   });
 });

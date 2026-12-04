@@ -1537,7 +1537,7 @@ describe("a drill-down", () => {
     }
   });
 
-  it("lists exactly the spending a card estimate sums, its transfers left out", async () => {
+  it("lists exactly the rows a card estimate sums: a charge it bills, not its repayment", async () => {
     await ingest({
       ...copyScrape,
       transactions: [
@@ -1550,6 +1550,7 @@ describe("a drill-down", () => {
           "suica",
           "モバイルSuicaチャージ",
         ),
+        transfer("card-paid", "card-main", "2026-12-04", 9_000, "bank-a", "お支払い"),
       ],
     });
     await asUser("/api/card-settlements/card-main", {
@@ -1568,7 +1569,7 @@ describe("a drill-down", () => {
     if (!estimate || !href) throw new Error("no estimate");
     const rows = await rowsBehind(href);
 
-    expect(idsOf(rows)).toEqual(["card-2", "card-3"]);
+    expect(idsOf(rows)).toEqual(["card-2", "card-3", "card-charge"]);
     expect(sumOf(rows)).toBe(estimate.amount);
   });
 

@@ -361,6 +361,26 @@ export function paysSteadily(series: MonthlySeries): boolean {
   );
 }
 
+// The least a projected income or periodic flow moves. A flow smaller than
+// this, as a deposit's interest, hardly matters for cash, so the forecast
+// leaves it out.
+export const MIN_PROJECTED_YEN = 1_000;
+
+// Whether a transaction is interest (利息, 利子), which the forecast never
+// projects as an income or a periodic flow.
+export function isInterest(row: BankTransaction): boolean {
+  return row.categoryMinor?.includes("利息") === true || /利息|利子/.test(row.description);
+}
+
+// Whether every payment of the history months moved the same amount, as a
+// standing transfer or a savings plan does.
+export function paysFixed(series: MonthlySeries): boolean {
+  const amounts = series.history.flatMap((month) =>
+    (series.paidByMonth.get(month) ?? []).map((row) => row.amount),
+  );
+  return new Set(amounts).size === 1;
+}
+
 // Whether a series paid for its latest due month before this month, or for
 // this month, so one that stopped is left out.
 export function paysStill(series: MonthlySeries, today: IsoDate): boolean {

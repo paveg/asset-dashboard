@@ -373,7 +373,7 @@ describe("eventHref", () => {
       period: { kind: "range", from: "2026-10-16", to: "2026-11-15" },
       ...NO_FILTERS,
       account: "card",
-      counted: true,
+      billed: true,
     });
     expect(viewOfHref(withdrawal({ kind: "confirmed" }))).toBeNull();
   });
