@@ -205,26 +205,30 @@ function PeriodHeading({
 
 // How old the copy of the period's 明細 is, so a reader at night knows: when
 // its days were last read from MoneyForward, the oldest of them when they
-// differ. A period with a day never read has no age to show.
+// differ. A period with a day never read has no age to show. It stays one
+// line, as tall as its skeleton whatever the font; a phone drops the words
+// the tip repeats, so the age still fits.
 function Freshness({ readAt }: { readAt: string | null }) {
   const now = useNow();
   const stale = readAt !== null && now.getTime() - Date.parse(readAt) > STALE_MS;
   return (
     <Tip
       content="この期間の明細を MoneyForward から読み込んだ日時。日によって違うときは最も古い日時です。ここは読み取り専用の写しです"
-      className={`flex min-h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+      className={`flex h-8 min-w-0 items-center gap-1.5 rounded-full border px-3 text-xs ${
         stale ? "border-loss/40 text-loss" : "border-border bg-surface text-muted"
       }`}
     >
-      <Clock size={14} strokeWidth={1.75} aria-hidden />
-      {readAt === null ? (
-        "読み込んだ記録がありません"
-      ) : (
-        <span>
-          <span className="num font-semibold text-ink">{formatJstTime(readAt)}</span> 時点の写し （
-          {formatAge(readAt, now)}）
-        </span>
-      )}
+      <Clock size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
+      <span className="truncate">
+        {readAt === null ? (
+          "読み込んだ記録がありません"
+        ) : (
+          <>
+            <span className="num font-semibold text-ink">{formatJstTime(readAt)}</span>
+            <span className="hidden sm:inline"> 時点の写し </span>（{formatAge(readAt, now)}）
+          </>
+        )}
+      </span>
     </Tip>
   );
 }
