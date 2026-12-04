@@ -39,6 +39,9 @@ const MAX_LAGGED_ROWS = 8;
 // leave the closing day somewhere among them, as for a card used about the
 // same every day.
 const MAX_SPAN_DAYS = 10;
+// A rival that matches as many months as the winner leaves no rule unless
+// the winner's sums came this many times closer to the bills.
+const MISS_MARGIN = 2;
 // A card with no rule is expected at the largest of this many latest bills.
 const RECENT_MONTHS = 3;
 const WEEKEND_SHIFT_DAYS = 2;
@@ -74,14 +77,15 @@ export function billingHistoryStart(today: IsoDate): IsoDate {
 // 3. The candidate that matches the most months wins, then the one whose
 //    sums by date came closest to the bills, then the later closing day,
 //    which withdraws spending no later than it is. It must match at least
-//    MIN_MATCHED_MONTHS, and the candidates that match all but one month as
-//    many must be its neighbours, so a second rule that fits as well leaves
-//    no rule.
-// 4. When those neighbours span more than MAX_SPAN_DAYS of one offset, the
-//    closing day is anywhere in them. The rule takes the latest of them, and
-//    earliestClosingDay the earliest, so the forecast can count every
-//    purchase the next bill may hold (billingPeriods). Neighbours across both
-//    offsets leave no rule, as for a card that bills one subscription.
+//    MIN_MATCHED_MONTHS. A candidate away from it that matches as many
+//    months leaves no rule, unless the winner's sums came MISS_MARGIN times
+//    closer to the bills (chooseClosing).
+// 4. When the neighbours that match all but one month as many as the winner
+//    span more than MAX_SPAN_DAYS of one offset, the closing day is anywhere
+//    in them. The rule takes the latest of them, and earliestClosingDay the
+//    earliest, so the forecast can count every purchase the next bill may
+//    hold (billingPeriods). Neighbours across both offsets leave no rule, as
+//    for a card that bills one subscription.
 //
 // A card with no rule and no spending since the first of last month stays
 // out. A card whose bills keep a day but fit no single rule is expected at
@@ -166,24 +170,18 @@ export function billingSourceOf({
     }
     return { candidate, matched, miss };
   });
-  const winner = fits.reduce((best, fit) =>
-    fit.matched > best.matched || (fit.matched === best.matched && fit.miss <= best.miss)
-      ? fit
-      : best,
-  );
-  const run = winner.matched < MIN_MATCHED_MONTHS ? "mismatch" : runOf(fits, winner);
-  if (typeof run !== "string") {
-    const [earliest, latest] = [run[0] ?? winner, run.at(-1) ?? winner];
-    const wide = run.length > MAX_SPAN_DAYS;
+  const choice = chooseClosing(fits);
+  if (typeof choice !== "string") {
+    const { candidate, earliestClosingDay, matched } = choice;
     return {
       source: "inferred",
-      rule: { ...(wide ? latest : winner).candidate, withdrawalDay: due.day },
-      earliestClosingDay: wide ? earliest.candidate.closingDay : null,
-      matchedMonths: winner.matched,
+      rule: { ...candidate, withdrawalDay: due.day },
+      earliestClosingDay,
+      matchedMonths: matched,
       checkedMonths: checked.length,
     };
   }
-  const reason = run;
+  const reason = choice;
   if (unused) return { source: "none", reason: "unused" };
   const recent = checked.slice(0, RECENT_MONTHS).map(([, bill]) => bill);
   return {
@@ -207,28 +205,68 @@ function reachable(gap: number, deltas: number[], tolerance: number): boolean {
   return false;
 }
 
-type Fit = {
+// How well a candidate closing day and offset fit the bills: the months
+// it matches, and how far its sums by date came from the bills in total.
+export type CandidateFit = {
   candidate: { closingDay: number; withdrawalMonthOffset: 1 | 2 };
   matched: number;
+  miss: number;
 };
 
-// The run of candidates around the winner that each match all but one of
-// the months the winner matches, or more. "ambiguous" when a candidate
-// outside the run matches that many, or a run wider than MAX_SPAN_DAYS
-// takes in both offsets.
-function runOf(fits: Fit[], winner: Fit): Fit[] | "ambiguous" {
-  const close = (fit: Fit | undefined) => fit !== undefined && fit.matched >= winner.matched - 1;
+// The closing day and offset among `fits`, given in CANDIDATES order, with
+// the earliest closing day of a range (see billingSourceOf, steps 3 and 4):
+//
+// - The winner matches the most months, then misses least, then closes
+//   latest. It must match MIN_MATCHED_MONTHS, else "mismatch".
+// - Its run is the candidates around it that each match all but one month
+//   as many, or more.
+// - A candidate outside the run that matches as many months as the winner
+//   is a rival. The winner stands only if its miss is under 1 / MISS_MARGIN
+//   of every rival's, else "ambiguous".
+// - A run wider than MAX_SPAN_DAYS is a range: the latest closing day, and
+//   the earliest. A range across both offsets is "ambiguous".
+export function chooseClosing(fits: CandidateFit[]):
+  | {
+      candidate: CandidateFit["candidate"];
+      earliestClosingDay: number | null;
+      matched: number;
+    }
+  | "mismatch"
+  | "ambiguous" {
+  const [head] = fits;
+  if (!head) return "mismatch";
+  const winner = fits.reduce(
+    (best, fit) =>
+      fit.matched > best.matched || (fit.matched === best.matched && fit.miss <= best.miss)
+        ? fit
+        : best,
+    head,
+  );
+  if (winner.matched < MIN_MATCHED_MONTHS) return "mismatch";
+  const near = (fit: CandidateFit | undefined) =>
+    fit !== undefined && fit.matched >= winner.matched - 1;
   const at = fits.indexOf(winner);
   let first = at;
   let last = at;
-  while (close(fits[first - 1])) first--;
-  while (close(fits[last + 1])) last++;
+  while (near(fits[first - 1])) first--;
+  while (near(fits[last + 1])) last++;
+  const rivals = fits.filter(
+    (fit, index) => (index < first || last < index) && fit.matched === winner.matched,
+  );
+  if (rivals.some((rival) => rival.miss <= winner.miss * MISS_MARGIN)) return "ambiguous";
   const run = fits.slice(first, last + 1);
-  const offsets = new Set(run.map((fit) => fit.candidate.withdrawalMonthOffset));
-  return fits.some((fit, index) => (index < first || last < index) && close(fit)) ||
-    (run.length > MAX_SPAN_DAYS && offsets.size > 1)
-    ? "ambiguous"
-    : run;
+  if (run.length <= MAX_SPAN_DAYS) {
+    return { candidate: winner.candidate, earliestClosingDay: null, matched: winner.matched };
+  }
+  const [earliest = winner, latest = winner] = [run[0], run.at(-1)];
+  if (earliest.candidate.withdrawalMonthOffset !== latest.candidate.withdrawalMonthOffset) {
+    return "ambiguous";
+  }
+  return {
+    candidate: latest.candidate,
+    earliestClosingDay: earliest.candidate.closingDay,
+    matched: winner.matched,
+  };
 }
 
 // The amounts of the rows from day `from` through day `to`, both inclusive

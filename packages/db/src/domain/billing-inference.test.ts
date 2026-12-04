@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import * as v from "valibot";
 import { isoDateSchema, yearMonthSchema, yenSchema, type BillingRule } from "../types.ts";
-import { billingSourceOf, type BilledRow, type BillPayment } from "./billing-inference.ts";
+import {
+  billingSourceOf,
+  chooseClosing,
+  type BilledRow,
+  type BillPayment,
+  type CandidateFit,
+} from "./billing-inference.ts";
 import { addDays, addMonths, dayInMonth, nextWeekday } from "./calendar.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
@@ -294,6 +300,62 @@ describe("billingSourceOf", () => {
     expect(infer({ payments: [], spending, hasBank: false })).toEqual({
       source: "none",
       reason: "unused",
+    });
+  });
+});
+
+// The 62 candidates in order, 翌々月 then 翌月, each closing day 1 to 31. A
+// candidate not listed matches 1 month and misses by far.
+function fitsOf(listed: Record<string, [matched: number, miss: number]>): CandidateFit[] {
+  return ([2, 1] as const).flatMap((withdrawalMonthOffset) =>
+    Array.from({ length: 31 }, (_, index) => {
+      const [matched, miss] = listed[`${withdrawalMonthOffset}/${index + 1}`] ?? [1, 900_000];
+      return { candidate: { closingDay: index + 1, withdrawalMonthOffset }, matched, miss };
+    }),
+  );
+}
+
+const range = (offset: 1 | 2, from: number, to: number, fit: [number, number]) =>
+  Object.fromEntries(
+    Array.from({ length: to - from + 1 }, (_, index) => [`${offset}/${from + index}`, fit]),
+  );
+
+// A card billed 5日締め翌月4日: the 5th to the 10th and the 21st alone
+// match all 6 months, with near misses around both.
+function tied(rivalMiss: number) {
+  return fitsOf({
+    ...range(1, 3, 4, [5, 30_000]),
+    ...range(1, 5, 10, [6, 2_000]),
+    "1/5": [6, 300],
+    ...range(1, 13, 16, [5, 30_000]),
+    "1/21": [6, rivalMiss],
+    ...range(1, 22, 24, [5, 30_000]),
+    ...range(2, 30, 31, [4, 60_000]),
+    ...range(1, 1, 2, [4, 60_000]),
+  });
+}
+
+describe("chooseClosing", () => {
+  it("keeps the winner when a rival as good misses at least twice as far", () => {
+    expect(chooseClosing(tied(4_000))).toEqual({
+      candidate: { closingDay: 5, withdrawalMonthOffset: 1 },
+      earliestClosingDay: null,
+      matched: 6,
+    });
+  });
+
+  it("leaves no rule when a rival as good misses about as little", () => {
+    expect(chooseClosing(tied(500))).toBe("ambiguous");
+  });
+
+  it("ignores a candidate away from the winner that matches one month fewer", () => {
+    // A card billed 末日締め翌月26日 whose bill missed one month.
+    expect(
+      chooseClosing(fitsOf({ "1/31": [5, 2_500], "1/14": [4, 2_600], "1/15": [3, 45_000] })),
+    ).toEqual({
+      candidate: { closingDay: 31, withdrawalMonthOffset: 1 },
+      earliestClosingDay: null,
+      matched: 5,
     });
   });
 });
