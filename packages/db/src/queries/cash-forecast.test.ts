@@ -10,11 +10,13 @@ import {
   setCardSettlement,
 } from "../repositories/forecast-config.ts";
 import { saveScrapeResult } from "../repositories/save-scrape-result.ts";
+import { addDays, addMonths, dayInMonth, monthOf, nextWeekday } from "../domain/calendar.ts";
 import {
   balanceFloorInputSchema,
   isoDateSchema,
   manualFlowInputSchema,
   recurringFlowInputSchema,
+  yearMonthSchema,
 } from "../types.ts";
 import { getCashForecast } from "./cash-forecast.ts";
 
@@ -399,6 +401,86 @@ it("uses the scraped statement in place of the estimate for the same month", asy
     forecast.banks[0]?.events.map(({ date, amount, kind }) => ({ date, amount, kind })),
   ).toEqual([{ date: "2026-12-28", amount: -45_000, kind: "card_withdrawal" }]);
   expect(forecast.banks[0]?.events[0]).toMatchObject({ basis: { kind: "unconfirmed" } });
+});
+
+// Spending on the card from April through November that varies day by day,
+// and the bank's payment of each month's spending on the 27th of the next,
+// from June on: a card billed 末日締め翌月27日 with no setting.
+async function seedBilledCard() {
+  const spending = Array.from({ length: 244 }, (_, index) => {
+    const date = addDays(v.parse(isoDateSchema, "2026-04-01"), index);
+    const amount =
+      index % 3 === 1 ? 0 : -(500 + ((index * 7_919) % 9_000) * (index % 11 === 0 ? 5 : 1));
+    return { externalId: `spend-${date}`, date, amount };
+  }).filter((row) => row.amount !== 0);
+  const payments = ["06", "07", "08", "09", "10", "11"].map((month) => {
+    const billed = spending.filter(
+      (row) => monthOf(row.date) === addMonths(v.parse(yearMonthSchema, `2026-${month}`), -1),
+    );
+    const date = nextWeekday(dayInMonth(v.parse(yearMonthSchema, `2026-${month}`), 27));
+    return {
+      ...cardPayment(`payment-${month}`, "bank", date),
+      amount: billed.reduce((sum, row) => sum + row.amount, 0),
+    };
+  });
+  await saveScrapeResult(
+    db,
+    scrapeResult({
+      snapshots: [
+        { accountExternalId: "bank", date: "2026-11-30", category: "預金・現金", amount: 488_600 },
+      ],
+      transactions: [
+        ...spending.map((row) => spend(row.externalId, row.date, row.amount)),
+        ...payments,
+      ],
+    }),
+  );
+  return spending
+    .filter((row) => monthOf(row.date) === "2026-11")
+    .reduce((sum, row) => sum + row.amount, 0);
+}
+
+it("estimates a card with no setting by the billing rule its payments follow", async () => {
+  const november = await seedBilledCard();
+
+  const forecast = await getCashForecast(db, december);
+
+  expect(forecast.excludedCards).toEqual([]);
+  // 2026-12-27 is a Sunday.
+  expect(forecast.banks[0]?.events).toMatchObject([
+    {
+      kind: "card_withdrawal",
+      date: "2026-12-28",
+      accountExternalId: "bank",
+      amount: november,
+      basis: { kind: "estimated", periodStart: "2026-11-01", periodEnd: "2026-11-30" },
+    },
+  ]);
+});
+
+it("keeps a configured billing rule over the one the payments follow", async () => {
+  await seedBilledCard();
+  await setCardSettlement(db, "card", {
+    bankExternalId: "bank",
+    billing: { ...monthEndClosing, withdrawalDay: 10 },
+  });
+
+  const forecast = await getCashForecast(db, december);
+
+  expect(forecast.banks[0]?.events.map(({ date }) => date)).toEqual(["2026-12-10"]);
+});
+
+it("lists a card used lately whose billing it cannot infer as left out", async () => {
+  await seedCardSpending();
+
+  const forecast = await getCashForecast(db, december);
+
+  expect(forecast.excludedCards).toEqual([
+    {
+      card: { externalId: "card", name: "Card", institution: "Test Card" },
+      reason: "no-settlement-bank",
+    },
+  ]);
 });
 
 function repayment(externalId: string, date: string) {

@@ -24,17 +24,17 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 
 ### 読み取り
 
-| ルート                                                 | 返す内容                                                                                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、分類ごとの金額 (`byCategory`)。振替 (`isTransfer`) は含めません。`month` は必須です。            |
-| `GET /api/transactions?month=YYYY-MM`                  | その月か、`from` から `to` までの明細。全種類の口座の取引を新しい順に返します。中身は下に書きます。                          |
-| `GET /api/cashflow?from=YYYY-MM&to=YYYY-MM`            | `from` から `to` までの月ごとの収入、支出、差額。中身は下に書きます。                                                        |
-| `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。              |
-| `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                |
-| `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                   |
-| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`) と分類ごとの額 (`byCategory`)。MoneyForward の資産推移 (`asset_history`) から作ります。           |
-| `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                        |
-| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
+| ルート                                                 | 返す内容                                                                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/summary?month=YYYY-MM`                       | その月の収入、支出、差額と、分類ごとの金額 (`byCategory`)。振替 (`isTransfer`) は含めません。`month` は必須です。                                      |
+| `GET /api/transactions?month=YYYY-MM`                  | その月か、`from` から `to` までの明細。全種類の口座の取引を新しい順に返します。中身は下に書きます。                                                    |
+| `GET /api/cashflow?from=YYYY-MM&to=YYYY-MM`            | `from` から `to` までの月ごとの収入、支出、差額。中身は下に書きます。                                                                                  |
+| `GET /api/assets`                                      | 口座ごとの最新のスナップショットを分類 (`category`) ごとに合計した額と総額。スナップショットがなければ `null`。                                        |
+| `GET /api/holdings`                                    | 口座ごとに最新日の保有銘柄と合計。評価額、取得額、損益、損益率、構成比を含みます。保有銘柄がなければ `null`。                                          |
+| `GET /api/investment-history?months=12`                | 月ごとの評価額 (`value`) と取得額 (`cost`)                                                                                                             |
+| `GET /api/net-worth-history`                           | 月ごとの資産合計 (`total`) と分類ごとの額 (`byCategory`)。MoneyForward の資産推移 (`asset_history`) から作ります。                                     |
+| `GET /api/balance-sheet`                               | 資産、負債、純資産 (`netWorth`)。中身は下に書きます。                                                                                                  |
+| `GET /api/cash-forecast?from=YYYY-MM-DD&to=YYYY-MM-DD` | 銀行ごとと合計の残高予測、振替の提案、引き落とし口座が未設定のカード、利用分を見込めないカード。中身は[残高予測の決まり](cash-forecast.md)にあります。 |
 
 `GET /api/summary` と `GET /api/cashflow` の金額は次のとおりです。
 
@@ -189,7 +189,8 @@ Worker はすべてのリクエストで Access の JWT (`Cf-Access-Jwt-Assertio
 - `closingDay` と `withdrawalDay` は 1 から 31 です。31 は月末を表します。
 - `withdrawalMonthOffset` は 1 (翌月) か 2 (翌々月) です。
 - `billing` を省くか `null` にすると、ルールを消して引き落とし口座だけを設定します。
-- `GET /api/card-settlements` は、設定していないカードも含めて全カードを返します。未設定の項目は `null` です。
+- `GET /api/card-settlements` は、設定していないカードも含めて全カードを返します。
+- 各カードの `billing` は、見込みに使うルールです。設定したルールは `{ "source": "configured", "rule": { ... } }`、推定したルールは `{ "source": "inferred", "rule": { ... }, "matchedMonths": 5, "checkedMonths": 6 }` の形です。ほかの形と推定の決まりは[残高予測の決まり](cash-forecast.md#締め日の推定)にあります。
 - 各カードの `bank` は引き落とし口座で、`{ "externalId": "...", "source": "configured" }` の形です。`source` は、設定した口座なら `configured`、口座振替の履歴から推定した口座なら `derived` です。設定も推定もできなければ `bank` は `null` です。推定の決まりは[残高予測の決まり](cash-forecast.md#引き落とし口座の推定)にあります。
 
 `GET /api/cash-forecast` のカードの引き落としには `basis` が付き、取り込んだ請求か利用明細からの見込みかが分かります。中身は[残高予測の決まり](cash-forecast.md#カードの引き落とし)にあります。

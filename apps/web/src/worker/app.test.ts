@@ -657,16 +657,19 @@ describe("forecast config", () => {
       {
         card: { externalId: "card-main", name: "メインカード", institution: "Aカード" },
         bank: { externalId: "bank-b", source: "configured" },
-        billing,
+        billing: { source: "configured", rule: billing },
       },
       {
         card: { externalId: "card-sub", name: "サブカード", institution: "Bカード" },
         bank: null,
-        billing: null,
+        billing: { source: "none", reason: "unused" },
       },
     ]);
     expect(cleared).toMatchObject([
-      { bank: { externalId: "bank-b", source: "configured" }, billing: null },
+      {
+        bank: { externalId: "bank-b", source: "configured" },
+        billing: { source: "none", reason: "unused" },
+      },
       {},
     ]);
   });

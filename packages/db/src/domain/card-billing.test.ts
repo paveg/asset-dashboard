@@ -87,6 +87,7 @@ function estimates({
   to = "2027-01-31",
   today = "2026-12-03",
   billings = { card: rule(15, 10) },
+  recent = [],
   rows = [],
   scrapedRows = [],
 }: {
@@ -94,6 +95,7 @@ function estimates({
   to?: string;
   today?: string;
   billings?: Record<string, BillingRule>;
+  recent?: { card: string; withdrawalDay: number; amount: number }[];
   rows?: CardSpending[];
   scrapedRows?: CardWithdrawal[];
 }) {
@@ -106,6 +108,13 @@ function estimates({
       card: account(card),
       settlementBankExternalId: "bank",
       rule: billing,
+    })),
+    recent: recent.map(({ card, withdrawalDay, amount }) => ({
+      card: account(card),
+      settlementBankExternalId: "bank",
+      withdrawalDay,
+      amount: v.parse(yenSchema, amount),
+      months: 3,
     })),
     spending: rows,
   }).map(({ card, date, amount, basis, statementMonth }) => ({
@@ -241,6 +250,32 @@ describe("withCardEstimates", () => {
         rows: [spending("card", "2026-11-01", -3_000), spending("card", "2026-11-02", 3_000)],
       }),
     ).toEqual([]);
+  });
+
+  it("expects a card with recent bills only on each withdrawal day, but in a scraped month", () => {
+    // 2027-01-10 is a Sunday.
+    expect(
+      estimates({
+        billings: {},
+        recent: [{ card: "other", withdrawalDay: 10, amount: 42_000 }],
+        scrapedRows: [scraped("other", "2026-12-10", 40_000)],
+      }),
+    ).toEqual([
+      {
+        card: "other",
+        statementMonth: "2026-11",
+        date: "2026-12-10",
+        amount: 40_000,
+        basis: { kind: "unconfirmed" },
+      },
+      {
+        card: "other",
+        statementMonth: "2026-12",
+        date: "2027-01-11",
+        amount: 42_000,
+        basis: { kind: "recent", months: 3 },
+      },
+    ]);
   });
 });
 

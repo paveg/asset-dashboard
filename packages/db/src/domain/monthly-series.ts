@@ -391,7 +391,9 @@ export function paysStill(series: MonthlySeries, today: IsoDate): boolean {
   );
 }
 
-function dueRuleOf(rows: BankTransaction[], shifts: readonly Shift[]): DueRule {
+// The rule, among the days of the month and `shifts`, whose due dates
+// explain the most of `rows`, with ties broken as monthlySeries says.
+export function dueRuleOf(rows: { date: IsoDate }[], shifts: readonly Shift[]): DueRule {
   let best = { rule: { day: LAST_DAY, shift: shifts[0] ?? "later" }, explained: -1, delay: 0 };
   for (const shift of shifts) {
     for (let day = LAST_DAY; day >= 1; day--) {
@@ -411,7 +413,10 @@ function dueRuleOf(rows: BankTransaction[], shifts: readonly Shift[]): DueRule {
 
 // The month whose due date a payment on `date` pays, and how many days past
 // that due date, in the direction of the shift, the payment posted.
-function dueOf(date: IsoDate, rule: DueRule): { month: YearMonth; delay: number } | undefined {
+export function dueOf(
+  date: IsoDate,
+  rule: DueRule,
+): { month: YearMonth; delay: number } | undefined {
   for (const offset of [-1, 0, 1]) {
     const month = addMonths(monthOf(date), offset);
     const due = dueDate(month, rule);

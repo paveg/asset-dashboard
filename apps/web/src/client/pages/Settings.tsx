@@ -8,6 +8,7 @@ import { Check, CircleAlert, Inbox } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { putJson, useApi } from "../api.ts";
 import {
+  billingNote,
   bodyOf,
   dayLabel,
   draftOf,
@@ -79,20 +80,26 @@ function Cards() {
 // A card's row before the data arrives, laid out as CardRow lays it out.
 function RowSkeleton() {
   return (
-    <li className={rowClass}>
-      <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
-        <TextSkeleton sample="カードの名前" className="font-bold" />
-        <TextSkeleton sample="カード会社" className="text-xs" />
+    <li className={itemClass}>
+      <div className={rowClass}>
+        <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
+          <TextSkeleton sample="カードの名前" className="font-bold" />
+          <TextSkeleton sample="カード会社" className="text-xs" />
+        </div>
+        <div className={fieldsClass}>
+          <FieldSkeleton label="引き落とし口座" className="col-span-3 lg:col-span-1" />
+          <FieldSkeleton label="締め日" />
+          <FieldSkeleton label="引き落とし月" />
+          <FieldSkeleton label="引き落とし日" />
+        </div>
+        <div className="flex items-center gap-3 lg:flex-col lg:items-end lg:gap-1">
+          <div className="h-10 w-[74px] animate-pulse rounded-[10px] bg-track" />
+        </div>
       </div>
-      <div className={fieldsClass}>
-        <FieldSkeleton label="引き落とし口座" className="col-span-3 lg:col-span-1" />
-        <FieldSkeleton label="締め日" />
-        <FieldSkeleton label="引き落とし月" />
-        <FieldSkeleton label="引き落とし日" />
-      </div>
-      <div className="flex items-center gap-3 lg:flex-col lg:items-end lg:gap-1">
-        <div className="h-10 w-[74px] animate-pulse rounded-[10px] bg-track" />
-      </div>
+      <TextSkeleton
+        sample="締め日と引き落とし日は、6か月中6か月の引き落とし額と一致します"
+        className={noteClass}
+      />
     </li>
   );
 }
@@ -106,8 +113,9 @@ function FieldSkeleton({ label, className = "" }: { label: string; className?: s
   );
 }
 
-const rowClass =
-  "flex flex-col gap-3 border-b border-border py-4 last:border-b-0 lg:flex-row lg:items-end lg:gap-4";
+const itemClass = "flex flex-col gap-2 border-b border-border py-4 last:border-b-0";
+const rowClass = "flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-4";
+const noteClass = "text-xs text-muted";
 const fieldsClass = "grid min-w-0 grow grid-cols-3 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]";
 
 type SaveState = "idle" | "saving" | "failed";
@@ -144,73 +152,83 @@ function CardRow({
     saved.bankExternalId === null &&
     row.bank?.source === "derived" &&
     draft.bankExternalId === row.bank.externalId;
+  const inferred = row.billing.source === "inferred" && !bodyOf(saved)?.billing;
 
   return (
-    <li className={rowClass}>
-      <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
-        <span className="font-bold wrap-anywhere">{row.card.name}</span>
-        <span className="text-xs wrap-anywhere text-muted">{row.card.institution}</span>
+    <li className={itemClass}>
+      <div className={rowClass}>
+        <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
+          <span className="font-bold wrap-anywhere">{row.card.name}</span>
+          <span className="text-xs wrap-anywhere text-muted">{row.card.institution}</span>
+        </div>
+        <div className={fieldsClass}>
+          <Picker
+            label="引き落とし口座"
+            cardName={name}
+            className="col-span-3 lg:col-span-1"
+            value={draft.bankExternalId}
+            options={banks.map((bank) => ({ value: bank.externalId, label: labelOf(bank) }))}
+            onChange={(bankExternalId) => set({ bankExternalId })}
+            tag={suggested && <EstimateTag tip="口座振替の履歴から推定。保存すると確定します" />}
+          />
+          <Picker
+            label="締め日"
+            cardName={name}
+            value={draft.closingDay}
+            options={DAY_OPTIONS}
+            onChange={(closingDay) => set({ closingDay })}
+          />
+          <Picker
+            label="引き落とし月"
+            cardName={name}
+            value={draft.withdrawalMonthOffset}
+            options={OFFSET_OPTIONS}
+            onChange={(withdrawalMonthOffset) => set({ withdrawalMonthOffset })}
+          />
+          <Picker
+            label="引き落とし日"
+            cardName={name}
+            value={draft.withdrawalDay}
+            options={DAY_OPTIONS}
+            onChange={(withdrawalDay) => set({ withdrawalDay })}
+          />
+        </div>
+        <div className="flex items-center gap-3 lg:flex-col lg:items-end lg:gap-1">
+          <button
+            type="button"
+            onClick={save}
+            disabled={body === null || sameDraft(draft, saved) || state === "saving"}
+            aria-label={`${name}を保存`}
+            className="flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] bg-accent px-3.5 text-[13px] font-bold text-surface disabled:cursor-default disabled:bg-track disabled:text-muted"
+          >
+            <Check size={16} strokeWidth={1.75} aria-hidden />
+            保存
+          </button>
+          {state === "failed" && (
+            <span role="alert" className="flex items-center gap-1 text-xs text-loss">
+              <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
+              保存できませんでした
+            </span>
+          )}
+        </div>
       </div>
-      <div className={fieldsClass}>
-        <Picker
-          label="引き落とし口座"
-          cardName={name}
-          className="col-span-3 lg:col-span-1"
-          value={draft.bankExternalId}
-          options={banks.map((bank) => ({ value: bank.externalId, label: labelOf(bank) }))}
-          onChange={(bankExternalId) => set({ bankExternalId })}
-          tag={
-            suggested && (
-              <Tip
-                content="口座振替の履歴から推定。保存すると確定します"
-                className="border border-border px-1 text-[10px] text-muted"
-              >
-                推定
-              </Tip>
-            )
-          }
-        />
-        <Picker
-          label="締め日"
-          cardName={name}
-          value={draft.closingDay}
-          options={DAY_OPTIONS}
-          onChange={(closingDay) => set({ closingDay })}
-        />
-        <Picker
-          label="引き落とし月"
-          cardName={name}
-          value={draft.withdrawalMonthOffset}
-          options={OFFSET_OPTIONS}
-          onChange={(withdrawalMonthOffset) => set({ withdrawalMonthOffset })}
-        />
-        <Picker
-          label="引き落とし日"
-          cardName={name}
-          value={draft.withdrawalDay}
-          options={DAY_OPTIONS}
-          onChange={(withdrawalDay) => set({ withdrawalDay })}
-        />
-      </div>
-      <div className="flex items-center gap-3 lg:flex-col lg:items-end lg:gap-1">
-        <button
-          type="button"
-          onClick={save}
-          disabled={body === null || sameDraft(draft, saved) || state === "saving"}
-          aria-label={`${name}を保存`}
-          className="flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] bg-accent px-3.5 text-[13px] font-bold text-surface disabled:cursor-default disabled:bg-track disabled:text-muted"
-        >
-          <Check size={16} strokeWidth={1.75} aria-hidden />
-          保存
-        </button>
-        {state === "failed" && (
-          <span role="alert" className="flex items-center gap-1 text-xs text-loss">
-            <CircleAlert size={14} strokeWidth={1.75} aria-hidden />
-            保存できませんでした
+      <p className={`m-0 ${noteClass}`}>
+        {inferred && (
+          <span className="mr-1.5">
+            <EstimateTag tip="締め日、引き落とし月、引き落とし日を引き落としの履歴から推定。保存すると確定します" />
           </span>
         )}
-      </div>
+        {billingNote(row.billing, saved)}
+      </p>
     </li>
+  );
+}
+
+function EstimateTag({ tip }: { tip: string }) {
+  return (
+    <Tip content={tip} className="border border-border px-1 text-[10px] text-muted">
+      推定
+    </Tip>
   );
 }
 

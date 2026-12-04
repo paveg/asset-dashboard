@@ -54,6 +54,7 @@ const forecast: CashForecast = {
     { ...scope(631_400), account: bankB, balanceDate: date("2026-11-30") },
   ],
   unmappedCards: [],
+  excludedCards: [],
   suggestions: [
     {
       destination: bankA,
@@ -290,6 +291,10 @@ describe("withdrawalTag", () => {
     expect(withdrawalTag({ kind: "estimated", ...period, open: true })).toEqual({
       label: "利用中",
       tip: "11/16〜12/15の利用。締め日まで増えます",
+    });
+    expect(withdrawalTag({ kind: "recent", months: 3 })).toEqual({
+      label: "見込み",
+      tip: "締め日が分からないため、直近3か月で最も多い引き落とし額",
     });
   });
 });

@@ -473,6 +473,7 @@
         }
       ],
       "unmappedCards": [],
+      "excludedCards": [],
       "suggestions": []
     },
     "/api/net-worth-history": [
@@ -2484,9 +2485,12 @@
           "source": "configured"
         },
         "billing": {
-          "closingDay": 15,
-          "withdrawalDay": 10,
-          "withdrawalMonthOffset": 1
+          "source": "configured",
+          "rule": {
+            "closingDay": 15,
+            "withdrawalDay": 10,
+            "withdrawalMonthOffset": 1
+          }
         }
       },
       {
@@ -2499,7 +2503,16 @@
           "externalId": "bank-b",
           "source": "derived"
         },
-        "billing": null
+        "billing": {
+          "source": "inferred",
+          "rule": {
+            "closingDay": 31,
+            "withdrawalDay": 27,
+            "withdrawalMonthOffset": 1
+          },
+          "matchedMonths": 5,
+          "checkedMonths": 6
+        }
       },
       {
         "card": {
@@ -2508,7 +2521,10 @@
           "institution": "Cカード"
         },
         "bank": null,
-        "billing": null
+        "billing": {
+          "source": "none",
+          "reason": "no-settlement-bank"
+        }
       }
     ],
     "/api/banks": [
@@ -2975,6 +2991,16 @@
         }
       ],
       "unmappedCards": [],
+      "excludedCards": [
+        {
+          "card": {
+            "externalId": "card-3",
+            "name": "第三カード",
+            "institution": "Cカード"
+          },
+          "reason": "no-settlement-bank"
+        }
+      ],
       "suggestions": [
         {
           "destination": {

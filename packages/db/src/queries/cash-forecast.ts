@@ -1,8 +1,13 @@
-import { and, eq, gte, inArray, isNotNull, lt, lte, max, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
 import { addDays } from "../domain/calendar.ts";
-import { billingPeriods, withCardEstimates, type CardBilling } from "../domain/card-billing.ts";
+import {
+  billingPeriods,
+  forecastBillings,
+  withCardEstimates,
+  type CardBilling,
+} from "../domain/card-billing.ts";
 import {
   projectCashFlow,
   suggestTransfers,
@@ -19,29 +24,32 @@ import {
   periodicHistoryStart,
 } from "../domain/periodic-flow.ts";
 import type { Db } from "../index.ts";
-import { getSettlementBanks } from "./forecast-config.ts";
+import { getSettlementBanks, listCardSettlements } from "./forecast-config.ts";
 import {
   accounts,
   assetSnapshots,
   balanceFloors,
-  cardSettlementAccounts,
   cardWithdrawals,
   manualFlows,
   recurringFlows,
   transactions,
 } from "../schema.ts";
-import { yenSchema, type IsoDate } from "../types.ts";
-import { countedTransaction, isCountedAccountType } from "./counted.ts";
+import { yenSchema, type ExcludedCard, type IsoDate } from "../types.ts";
+import { billedTransaction, countedTransaction, isCountedAccountType } from "./counted.ts";
 
-export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestion[] };
+export type CashForecast = CashFlowProjection & {
+  suggestions: TransferSuggestion[];
+  excludedCards: ExcludedCard[];
+};
 
 // A bank's balance is the sum of its latest asset snapshot. The flows read
 // reach back past `from`, because projectCashFlow applies every flow after
 // each bank's snapshot date, so the card estimates start at the earliest of
 // `from` and the day after each snapshot. `today` decides which billing
 // periods are still open. A scraped withdrawal lands on the card's configured
-// bank, else its derived one. Only a configured card has a billing rule, so
-// only it gets estimates. Loan repayments, incomes, periodic flows and
+// bank, else its derived one. A card's estimates follow its configured or
+// inferred billing rule, else its recent bills (forecastBillings), and
+// excludedCards lists the cards left out. Loan repayments, incomes, periodic flows and
 // standing transfers are expected from the banks' recent transactions. A scope without a
 // configured floor has a floor of 0.
 export async function getCashForecast(
@@ -57,7 +65,6 @@ export async function getCashForecast(
     .groupBy(assetSnapshots.accountId)
     .as("latest");
   const card = alias(accounts, "card");
-  const settlementBank = alias(accounts, "settlement_bank");
   const counterpart = alias(accounts, "counterpart");
   const historyStart = [
     seriesHistoryStart(today, LOAN_SERIES),
@@ -74,7 +81,7 @@ export async function getCashForecast(
     manual,
     scrapedRows,
     settlementBanks,
-    billingRows,
+    cardSettlements,
     bankTransactions,
   ] = await Promise.all([
     db
@@ -110,19 +117,7 @@ export async function getCashForecast(
       .innerJoin(card, eq(card.id, cardWithdrawals.cardAccountId))
       .where(lte(cardWithdrawals.date, to)),
     getSettlementBanks(db),
-    db
-      .select({
-        cardAccountId: card.id,
-        card: { externalId: card.externalId, name: card.name, institution: card.institution },
-        settlementBankExternalId: settlementBank.externalId,
-        closingDay: cardSettlementAccounts.closingDay,
-        withdrawalDay: cardSettlementAccounts.withdrawalDay,
-        withdrawalMonthOffset: cardSettlementAccounts.withdrawalMonthOffset,
-      })
-      .from(cardSettlementAccounts)
-      .innerJoin(card, eq(card.id, cardSettlementAccounts.cardAccountId))
-      .innerJoin(settlementBank, eq(settlementBank.id, cardSettlementAccounts.bankAccountId))
-      .where(isNotNull(cardSettlementAccounts.closingDay)),
+    listCardSettlements(db, today),
     db
       .select({
         externalId: transactions.externalId,
@@ -156,13 +151,7 @@ export async function getCashForecast(
     settlementBankExternalId: settlementBanks.get(row.card.externalId)?.externalId ?? null,
     basis: { kind: confirmed ? "confirmed" : "unconfirmed" },
   }));
-  // The table's check keeps the three rule columns all set or all null.
-  const billings = billingRows.flatMap(
-    ({ closingDay, withdrawalDay, withdrawalMonthOffset, ...row }) =>
-      closingDay === null || withdrawalDay === null || withdrawalMonthOffset === null
-        ? []
-        : [{ ...row, rule: { closingDay, withdrawalDay, withdrawalMonthOffset } }],
-  );
+  const { billings, recent, excluded } = forecastBillings(cardSettlements);
   const estimatesFrom = banks.reduce(
     (start, bank) =>
       bank.balanceDate === null || start <= bank.balanceDate ? start : addDays(bank.balanceDate, 1),
@@ -205,24 +194,18 @@ export async function getCashForecast(
       today,
       scraped,
       billings,
+      recent,
       spending,
     }),
     periodicFlows: expectedPeriodicFlows({ today, to, transactions: bankRows }),
     standingTransfers: expectedStandingTransfers({ today, to, transactions: bankRows }),
   });
-  return { ...projection, suggestions: suggestTransfers(projection) };
+  return { ...projection, suggestions: suggestTransfers(projection), excludedCards: excluded };
 }
 
-// The transactions of the billed cards that fall in a billing period
-// withdrawn in [from, to], but an inbound transfer, which is a bank paying
-// the card. An outbound one, such as a fund 積立 charged to the card, is
-// spending the card bills.
-async function cardSpending(
-  db: Db,
-  billings: (CardBilling & { cardAccountId: number })[],
-  from: IsoDate,
-  to: IsoDate,
-) {
+// The transactions the billed cards bill (billedTransaction) that fall in
+// a billing period withdrawn in [from, to].
+async function cardSpending(db: Db, billings: CardBilling[], from: IsoDate, to: IsoDate) {
   const periods = billings.flatMap(({ rule }) => billingPeriods(rule, from, to));
   const [first, ...rest] = periods;
   if (!first) return [];
@@ -242,11 +225,10 @@ async function cardSpending(
     .where(
       and(
         inArray(
-          transactions.accountId,
-          billings.map((billing) => billing.cardAccountId),
+          accounts.externalId,
+          billings.map((billing) => billing.card.externalId),
         ),
-        or(eq(transactions.isTransfer, false), lt(transactions.amount, v.parse(yenSchema, 0))),
-        countedTransaction,
+        billedTransaction,
         gte(transactions.date, start),
         lte(transactions.date, end),
       ),
