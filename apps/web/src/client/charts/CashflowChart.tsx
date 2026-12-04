@@ -42,7 +42,7 @@ export function CashflowChart({
   const empty = points.every((point) => point.income === 0 && point.expense === 0);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-1">
           <CardTitle>月別収支推移</CardTitle>
@@ -176,9 +176,8 @@ function Plot({
   onSelect: (index: number) => void;
   onStep: (delta: -1 | 1) => void;
 }) {
-  const { ref, width } = useElementSize<HTMLDivElement>();
-  const height = width < 640 ? 200 : 240;
-  const layout = width > 0 ? layoutTrend(points, width, height) : null;
+  const { ref, width, height } = useElementSize<HTMLDivElement>();
+  const layout = width > 0 && height > 0 ? layoutTrend(points, width, height) : null;
   const pressed = useRef(false);
   const indexAt = (event: PointerEvent<HTMLDivElement>) =>
     layout === null
@@ -214,8 +213,7 @@ function Plot({
         pressed.current = false;
         onHover(null);
       }}
-      className="relative cursor-pointer touch-pan-y rounded-md outline-offset-4 outline-accent select-none has-[input:focus-visible]:outline-2"
-      style={{ height }}
+      className="relative cursor-pointer touch-pan-y rounded-md outline-offset-4 outline-accent select-none has-[input:focus-visible]:outline-2 h-[200px] @min-[640px]:h-[240px]"
     >
       {focusedPoint && (
         <input

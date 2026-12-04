@@ -210,6 +210,28 @@ export function lowDay(projection: ScopeProjection): string {
   return projection.minBalance === projection.startBalance ? "今" : formatDay(projection.minDate);
 }
 
+// What the headline says goes wrong: the scope's own fall below its floor,
+// or in the total, each bank that falls below its own. Empty when none does.
+export function shortfalls(forecast: CashForecast, view: ScopeView): string[] {
+  const own = floorStatus(view.projection).kind;
+  if (own === "breach" || own === "below-now") return [floorSentence(view.projection)];
+  if (view.scope.kind !== "total") return [];
+  return forecast.banks.flatMap((bank) => {
+    const status = floorStatus(bank);
+    const name = view.labelOf(bank.account);
+    const floor = formatYen(bank.floor);
+    switch (status.kind) {
+      case "below-now":
+        return [`${name}は今、安全ライン ${floor} を下回っています`];
+      case "breach":
+        return [`${name}は${formatDay(status.event.date)}に安全ライン ${floor} を下回ります`];
+      case "no-floor":
+      case "clear":
+        return [];
+    }
+  });
+}
+
 // One sentence on the floor, shared by the ⓘ under 最低残高 and the chart's
 // label so the two never disagree.
 export function floorSentence(projection: ScopeProjection): string {

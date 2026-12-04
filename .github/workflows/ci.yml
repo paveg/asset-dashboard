@@ -48,6 +48,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter ./apps/crawler exec playwright install --with-deps --only-shell chromium
       - run: pnpm --filter ./apps/crawler e2e
+      # The web screens hold their place while the API answers.
+      - run: pnpm --filter ./apps/web build
+      - run: pnpm --filter ./apps/web layout-shift
 
   infra:
     runs-on: ubuntu-latest

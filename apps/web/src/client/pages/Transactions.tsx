@@ -51,9 +51,11 @@ import {
   InfoButton,
   LoadError,
   MonthButton,
+  NativeSelect,
   Notice,
   RangeSwitch,
   Skeleton,
+  TextSkeleton,
   Tip,
 } from "../ui.tsx";
 
@@ -380,11 +382,11 @@ function Filters({
           id="transaction-filters"
           className={`${open ? "grid" : "hidden"} w-full grid-cols-2 gap-2 md:flex md:w-auto md:flex-wrap md:items-center`}
         >
-          <select
-            aria-label="口座"
+          <NativeSelect
+            label="口座"
             value={view.account ?? ""}
-            onChange={(event) => onChange({ account: event.target.value || null })}
-            className={`${control} col-span-2 md:max-w-52`}
+            onChange={(value) => onChange({ account: value || null })}
+            className="col-span-2 md:w-52"
           >
             <option value="">すべての口座</option>
             {view.account !== null && accountName === undefined && (
@@ -399,12 +401,12 @@ function Filters({
                 ))}
               </optgroup>
             ))}
-          </select>
-          <select
-            aria-label="大項目"
+          </NativeSelect>
+          <NativeSelect
+            label="大項目"
             value={view.category ?? ""}
-            onChange={(event) => onChange({ category: event.target.value || null, minor: null })}
-            className={`${control} ${view.category === null ? "col-span-2" : ""} md:max-w-40`}
+            onChange={(value) => onChange({ category: value || null, minor: null })}
+            className={`${view.category === null ? "col-span-2" : ""} md:w-40`}
           >
             <option value="">すべての大項目</option>
             {view.category !== null &&
@@ -416,20 +418,17 @@ function Filters({
                 {option.major}
               </option>
             ))}
-          </select>
+          </NativeSelect>
           {/* An option's value is a string, so a minor goes in as JSON, which
               tells null, the rows without one, from every name. */}
           {view.category !== null && (
-            <select
-              aria-label="中項目"
+            <NativeSelect
+              label="中項目"
               value={view.minor === null ? "" : JSON.stringify(view.minor.name)}
-              onChange={(event) =>
-                onChange({
-                  minor:
-                    event.target.value === "" ? null : { name: JSON.parse(event.target.value) },
-                })
+              onChange={(value) =>
+                onChange({ minor: value === "" ? null : { name: JSON.parse(value) } })
               }
-              className={`${control} md:max-w-40`}
+              className="md:w-40"
             >
               <option value="">すべての中項目</option>
               {view.minor !== null && !minorKnown && (
@@ -442,7 +441,7 @@ function Filters({
                   {minorLabel(minor)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           )}
           <div className="col-span-2 flex">
             <RangeSwitch
@@ -526,13 +525,43 @@ function Switch({
   );
 }
 
+// The list's frame with a screenful of rows, each as tall as a Row.
 function ListSkeleton() {
   return (
-    <Card label="明細" className="gap-3">
-      {Array.from({ length: 6 }, (_, index) => (
-        <Skeleton key={index} className="h-11" />
+    <section
+      aria-label="明細"
+      aria-busy
+      className="overflow-clip rounded-2xl border border-border bg-surface"
+    >
+      <div className="px-5 pt-3 pb-1 text-xs">
+        <TextSkeleton sample="00件" />
+      </div>
+      <DaySkeleton rows={2} />
+      <DaySkeleton rows={3} />
+      <DaySkeleton rows={4} />
+    </section>
+  );
+}
+
+function DaySkeleton({ rows }: { rows: number }) {
+  return (
+    <div>
+      <div className="border-y border-border bg-bg px-5 py-1.5 text-xs">
+        <TextSkeleton sample="00/00（月）" className="num font-semibold" />
+      </div>
+      {Array.from({ length: rows }, (_, index) => (
+        <div
+          key={index}
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-5 py-2.5 last:border-b-0"
+        >
+          <span className="flex flex-col gap-0.5">
+            <TextSkeleton sample="明細の内容" className="text-sm" />
+            <TextSkeleton sample="大項目 / 中項目  口座の名前" className="text-xs" />
+          </span>
+          <TextSkeleton sample="−¥00,000" className="num text-[15px] font-semibold" />
+        </div>
       ))}
-    </Card>
+    </div>
   );
 }
 

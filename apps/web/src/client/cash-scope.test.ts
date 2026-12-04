@@ -19,6 +19,7 @@ import {
   isWithdrawal,
   lowDay,
   parseStoredScope,
+  shortfalls,
   viewOf,
   withdrawalTag,
   type CashForecast,
@@ -188,6 +189,43 @@ function withBanks(...accounts: AccountSummary[]): CashForecast {
     })),
   };
 }
+
+describe("shortfalls", () => {
+  const falling = {
+    ...projected(150_000, [manual(1, "2026-12-05", -60_000, 90_000, "家賃")]),
+    account: bankA,
+    balanceDate: date("2026-11-30"),
+  };
+  const low = { ...projected(80_000, []), account: bankB, balanceDate: date("2026-11-30") };
+  const steady = { ...projected(500_000, []), account: bankB, balanceDate: date("2026-11-30") };
+  const total = projected(650_000, []);
+  const withProjections = (banks: CashForecast["banks"]): CashForecast => ({
+    ...forecast,
+    total,
+    banks,
+  });
+
+  it("names each bank that falls below its floor in the total", () => {
+    const both = withProjections([falling, low]);
+    expect(shortfalls(both, viewOf(both, { kind: "total" }))).toEqual([
+      "A銀行は12/5に安全ライン ¥100,000 を下回ります",
+      "B銀行は今、安全ライン ¥100,000 を下回っています",
+    ]);
+  });
+
+  it("says nothing when every bank stays above its floor", () => {
+    const fine = withProjections([steady]);
+    expect(shortfalls(fine, viewOf(fine, { kind: "total" }))).toEqual([]);
+  });
+
+  it("gives a bank's own floor sentence in its scope, and nothing for another bank", () => {
+    const both = withProjections([falling, steady]);
+    expect(shortfalls(both, viewOf(both, { kind: "bank", externalId: "a" }))).toEqual([
+      "12/5の家賃の後、安全ライン ¥100,000 を下回ります",
+    ]);
+    expect(shortfalls(both, viewOf(both, { kind: "bank", externalId: "b" }))).toEqual([]);
+  });
+});
 
 describe("bankLabels", () => {
   it("uses the institution alone when no other bank shares it", () => {

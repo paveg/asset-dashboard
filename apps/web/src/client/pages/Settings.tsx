@@ -4,7 +4,7 @@ import {
   type AccountSummary,
   type CardSettlementRow,
 } from "@asset-dashboard/db/types";
-import { Check, ChevronsUpDown, CircleAlert, Inbox } from "lucide-react";
+import { Check, CircleAlert, Inbox } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { putJson, useApi } from "../api.ts";
 import {
@@ -17,7 +17,17 @@ import {
   type Draft,
 } from "../card-settings.ts";
 import { bankLabels, type BankLabels } from "../cash-scope.ts";
-import { Card, CardTitle, InfoButton, LoadError, Notice, Skeleton, Tip } from "../ui.tsx";
+import {
+  Card,
+  CardTitle,
+  InfoButton,
+  LoadError,
+  Notice,
+  SelectChevron,
+  selectBox,
+  TextSkeleton,
+  Tip,
+} from "../ui.tsx";
 
 const DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 const DAY_OPTIONS = DAYS.map((day) => ({ value: day, label: dayLabel(day) }));
@@ -45,10 +55,10 @@ function Cards() {
   const banks = useApi<AccountSummary[]>("/api/banks");
   if (cards.status === "loading" || banks.status === "loading") {
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-16" />
-        <Skeleton className="h-16" />
-      </div>
+      <ul aria-hidden className="m-0 flex list-none flex-col p-0">
+        <RowSkeleton />
+        <RowSkeleton />
+      </ul>
     );
   }
   if (cards.status === "error") return <LoadError retry={cards.retry} />;
@@ -65,6 +75,40 @@ function Cards() {
     </ul>
   );
 }
+
+// A card's row before the data arrives, laid out as CardRow lays it out.
+function RowSkeleton() {
+  return (
+    <li className={rowClass}>
+      <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
+        <TextSkeleton sample="カードの名前" className="font-bold" />
+        <TextSkeleton sample="カード会社" className="text-xs" />
+      </div>
+      <div className={fieldsClass}>
+        <FieldSkeleton label="引き落とし口座" className="col-span-3 lg:col-span-1" />
+        <FieldSkeleton label="締め日" />
+        <FieldSkeleton label="引き落とし月" />
+        <FieldSkeleton label="引き落とし日" />
+      </div>
+      <div className="flex items-center gap-3 lg:flex-col lg:items-end lg:gap-1">
+        <div className="h-10 w-[74px] animate-pulse rounded-[10px] bg-track" />
+      </div>
+    </li>
+  );
+}
+
+function FieldSkeleton({ label, className = "" }: { label: string; className?: string }) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
+      <span className="text-[11px] text-muted">{label}</span>
+      <div className={`${selectBox} animate-pulse bg-track`} />
+    </div>
+  );
+}
+
+const rowClass =
+  "flex flex-col gap-3 border-b border-border py-4 last:border-b-0 lg:flex-row lg:items-end lg:gap-4";
+const fieldsClass = "grid min-w-0 grow grid-cols-3 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]";
 
 type SaveState = "idle" | "saving" | "failed";
 
@@ -102,12 +146,12 @@ function CardRow({
     draft.bankExternalId === row.bank.externalId;
 
   return (
-    <li className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0 lg:flex-row lg:items-end lg:gap-4">
+    <li className={rowClass}>
       <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
         <span className="font-bold wrap-anywhere">{row.card.name}</span>
         <span className="text-xs wrap-anywhere text-muted">{row.card.institution}</span>
       </div>
-      <div className="grid min-w-0 grow grid-cols-3 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
+      <div className={fieldsClass}>
         <Picker
           label="引き落とし口座"
           cardName={name}
@@ -202,11 +246,11 @@ function Picker<T extends string | number>({
         </div>
         <Select.Trigger
           aria-description={cardName}
-          className="flex h-10 min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-[10px] border border-border bg-surface px-3 text-[13px] hover:border-muted data-[popup-open]:border-muted"
+          className={`${selectBox} flex items-center justify-between gap-2 px-3 data-[popup-open]:border-muted`}
         >
           <Select.Value className="truncate data-[placeholder]:text-muted" placeholder="未設定" />
-          <Select.Icon className="shrink-0 text-muted">
-            <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden />
+          <Select.Icon className="flex shrink-0">
+            <SelectChevron />
           </Select.Icon>
         </Select.Trigger>
         <Select.Portal>

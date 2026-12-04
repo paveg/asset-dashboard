@@ -1,10 +1,16 @@
 import { Tabs } from "@base-ui/react/tabs";
 import type { CashEvent } from "@asset-dashboard/db/domain/cash-flow";
-import type { LatestAssets, MonthlySummary, NetWorthHistoryPoint } from "@asset-dashboard/db/types";
+import type {
+  BalanceSheet,
+  LatestAssets,
+  MonthlySummary,
+  NetWorthHistoryPoint,
+} from "@asset-dashboard/db/types";
 import { useLocalStorage } from "@mantine/hooks";
-import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, CircleAlert, Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
+import { cashDays } from "../cash-chart.ts";
 import {
   eventHref,
   eventTag,
@@ -14,6 +20,7 @@ import {
   parseStoredScope,
   scopeFromKey,
   scopeKey,
+  shortfalls,
   TOTAL_SCOPE,
   viewOf,
   type BankLabels,
@@ -23,8 +30,8 @@ import {
 } from "../cash-scope.ts";
 import { toSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
+import { CashChart } from "../charts/CashChart.tsx";
 import { Sparkline } from "../charts/Sparkline.tsx";
-import { StepLine } from "../charts/StepLine.tsx";
 import { currentMonth, formatAxisMonth, formatDay, formatMonth, shiftMonth } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
 import { monthlyHref } from "../report-month.ts";
@@ -32,6 +39,7 @@ import {
   Amount,
   Card,
   CardTitle,
+  Disclosure,
   Hint,
   InfoButton,
   Link,
@@ -39,7 +47,9 @@ import {
   Notice,
   Skeleton,
   SubTitle,
+  TextSkeleton,
   Tip,
+  useSettledHeight,
 } from "../ui.tsx";
 
 export function Home() {
@@ -55,8 +65,18 @@ export function Home() {
   );
 }
 
+// The card's parts sit in one grid. A phone reads them top to bottom: the
+// verdict, the balances, the chart, then the schedule folded away. From lg
+// the schedule takes the right column beside the other three.
+const cashGrid = "grid gap-x-10 gap-y-5 lg:grid-cols-[3fr_2fr] lg:grid-rows-[auto_auto_1fr]";
+const verdictCell = "lg:col-start-1 lg:row-start-1";
+const depositsCell = "lg:col-start-1 lg:row-start-3";
+const chartCell = "lg:col-start-1 lg:row-start-2";
+const eventsCell = "lg:col-start-2 lg:row-span-3 lg:row-start-1";
+
 function CashCard() {
   const forecast = useApi<CashForecast>("/api/cash-forecast");
+  const settled = useSettledHeight("cash", forecast.status === "ready");
   const [stored, setStored] = useLocalStorage<CashScope>({
     key: "asset-dashboard:cash-scope",
     defaultValue: TOTAL_SCOPE,
@@ -67,13 +87,7 @@ function CashCard() {
 
   switch (forecast.status) {
     case "loading":
-      return (
-        <Card label="現金" className="gap-4">
-          <CardTitle>現金</CardTitle>
-          <Skeleton className="h-10 w-48" />
-          <Skeleton className="h-[120px] md:h-[170px]" />
-        </Card>
-      );
+      return <CashSkeleton style={settled.style} />;
     case "error":
       return (
         <Card label="現金" className="gap-3">
@@ -90,18 +104,63 @@ function CashCard() {
           </Card>
         );
       }
-      return <CashView forecast={forecast.data} stored={stored} onScope={setStored} />;
+      return (
+        <CashView
+          forecast={forecast.data}
+          stored={stored}
+          onScope={setStored}
+          cardRef={settled.ref}
+        />
+      );
   }
+}
+
+// The ready card's frame, each part at its own height.
+function CashSkeleton({ style }: { style: ReturnType<typeof useSettledHeight>["style"] }) {
+  return (
+    <Card label="現金" className="gap-4" style={style}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <CardTitle>現金</CardTitle>
+        <Skeleton className="h-10 w-44 rounded-[10px] md:h-[38px]" />
+      </div>
+      <div className={cashGrid}>
+        <div className={`flex flex-col gap-0.5 ${verdictCell}`}>
+          <div className="flex h-8 items-center text-xs text-muted">最低残高</div>
+          <TextSkeleton
+            sample="¥0,000,000"
+            className="num text-[34px] leading-[1.1] font-semibold md:text-4xl"
+          />
+        </div>
+        <div className={`flex flex-col gap-2 ${depositsCell}`}>
+          <SubTitle>預金</SubTitle>
+          <Skeleton className="h-[136px]" />
+        </div>
+        <div className={`flex flex-col gap-1.5 ${chartCell}`}>
+          <Skeleton className="h-10 w-40" />
+          <Skeleton className="h-[140px] md:h-[180px]" />
+          <div className="h-4" />
+        </div>
+        <div className={`flex flex-col ${eventsCell}`}>
+          <div className="flex h-11 items-center md:h-auto md:pb-1">
+            <SubTitle>予定</SubTitle>
+          </div>
+          <Skeleton className="hidden h-[320px] md:block lg:h-[740px]" />
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 function CashView({
   forecast,
   stored,
   onScope,
+  cardRef,
 }: {
   forecast: CashForecast;
   stored: CashScope;
   onScope: (scope: CashScope) => void;
+  cardRef: (element: HTMLElement | null) => void;
 }) {
   const view = viewOf(forecast, stored);
   const tabs = [
@@ -117,6 +176,7 @@ function CashView({
     <Tabs.Root
       value={key}
       onValueChange={(value: string) => onScope(scopeFromKey(value))}
+      ref={cardRef}
       render={<section aria-label="現金" />}
       className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 md:p-6"
     >
@@ -137,25 +197,24 @@ function CashView({
           ))}
         </Tabs.List>
       </div>
-      <Tabs.Panel value={key} className="grid gap-x-10 gap-y-6 lg:grid-cols-[3fr_2fr]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-            <MinBalance view={view} />
-            <Suggestions view={view} />
-          </div>
-          <StepLine
-            start={view.projection.effectiveFrom}
-            end={forecast.to}
-            startBalance={view.projection.startBalance}
-            events={view.projection.events}
+      <Tabs.Panel value={key} className={cashGrid}>
+        <div className={`flex min-w-0 flex-col gap-3 ${verdictCell}`}>
+          <MinBalance view={view} />
+          <Shortfalls lines={shortfalls(forecast, view)} />
+          <Suggestions view={view} />
+        </div>
+        <div className={`min-w-0 ${depositsCell}`}>
+          <Deposits forecast={forecast} labelOf={view.labelOf} />
+        </div>
+        <div className={`min-w-0 ${chartCell}`}>
+          <CashChart
+            days={cashDays(view.projection, forecast.to)}
             floor={view.projection.floor}
-            marker={view.projection.floorBreachDate === null ? null : view.projection.minDate}
             label={forecastLabel(view, forecast.to)}
           />
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className={`min-w-0 ${eventsCell}`}>
           <Events view={view} />
-          <Deposits forecast={forecast} labelOf={view.labelOf} />
         </div>
       </Tabs.Panel>
     </Tabs.Root>
@@ -173,7 +232,7 @@ function forecastLabel(view: ScopeView, to: CashForecast["to"]): string {
 function MinBalance({ view: { projection } }: { view: ScopeView }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center gap-1 text-xs text-muted">
+      <div className="flex h-8 items-center gap-1 text-xs text-muted">
         最低残高
         <span className="num">{lowDay(projection)}</span>
         <InfoButton label="最低残高について">{floorSentence(projection)}</InfoButton>
@@ -184,6 +243,22 @@ function MinBalance({ view: { projection } }: { view: ScopeView }) {
         className="text-[34px] leading-[1.1] font-semibold md:text-4xl"
       />
     </div>
+  );
+}
+
+// The fall below a floor, said in words beside the number rather than only
+// in its color.
+function Shortfalls({ lines }: { lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] text-loss">
+      {lines.map((line) => (
+        <li key={line} className="flex items-start gap-1.5 text-pretty">
+          <CircleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-px shrink-0" />
+          {line}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -222,46 +297,29 @@ function Suggestions({ view }: { view: ScopeView }) {
   );
 }
 
-// Amount columns size to their amounts. The text column takes the rest and
-// wraps: max-w-0 lets it shrink below its content.
-const th = "py-1.5 text-[11px] font-normal text-muted";
-const td = "py-2.5";
-const fill = "w-full max-w-0";
-
+// Each event on two lines: what it is across the full width, then its
+// amount and the balance after it in columns shared by every row.
 function Events({ view: { projection } }: { view: ScopeView }) {
+  const count = projection.events.length;
   return (
-    <div className="flex flex-col">
-      <div className="pb-1">
-        <SubTitle>予定</SubTitle>
-      </div>
-      {projection.events.length === 0 ? (
+    <Disclosure title="予定" summary={count === 0 ? "なし" : `${count}件`}>
+      {count === 0 ? (
         <Notice icon={Inbox}>この期間の予定はありません</Notice>
       ) : (
-        <table className="w-full border-collapse text-[13px]">
-          <thead>
-            <tr className="border-b border-border">
-              <th scope="col" className={`${th} text-left`}>
-                <span className="sr-only">日付</span>
-              </th>
-              <th scope="col" className={`${th} ${fill} text-left`}>
-                <span className="sr-only">内容</span>
-              </th>
-              <th scope="col" className={`${th} pl-3 text-right`}>
-                金額
-              </th>
-              <th scope="col" className={`${th} pl-3 text-right`}>
-                残高
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {eventKeys(projection.events).map(([key, event]) => (
-              <EventRow key={key} event={event} floor={projection.floor} />
-            ))}
-          </tbody>
-        </table>
+        <ul className="m-0 grid list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 p-0 text-[13px]">
+          <li
+            aria-hidden
+            className="col-span-3 grid grid-cols-subgrid border-b border-border py-1.5 text-[11px] text-muted"
+          >
+            <span className="col-start-2 text-right">金額</span>
+            <span className="text-right">残高</span>
+          </li>
+          {eventKeys(projection.events).map(([key, event]) => (
+            <EventRow key={key} event={event} floor={projection.floor} />
+          ))}
+        </ul>
       )}
-    </div>
+    </Disclosure>
   );
 }
 
@@ -299,48 +357,54 @@ function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tag = eventTag(event);
   const href = eventHref(event);
   return (
-    <tr className="border-b border-border">
-      <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
-      {/* The link's hit area stretches over the whole cell, at least 44px
-          tall, and the tag sits above it. */}
-      <td className={`${td} ${fill} relative h-11`}>
-        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          {href === null ? (
-            <span className="wrap-anywhere">{event.description}</span>
-          ) : (
-            <Link
-              href={href}
-              label={`${event.description}の明細`}
-              className="wrap-anywhere underline decoration-border underline-offset-4 after:absolute after:inset-0 hover:decoration-ink"
+    // The link's hit area stretches over the whole row, and the tag sits
+    // above it.
+    <li className="relative col-span-3 grid grid-cols-subgrid gap-y-0.5 border-b border-border py-2.5 last:border-b-0">
+      <span className="num whitespace-nowrap text-muted">{formatDay(event.date)}</span>
+      <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        {href === null ? (
+          <span className="wrap-anywhere">{event.description}</span>
+        ) : (
+          <Link
+            href={href}
+            label={`${event.description}の明細`}
+            className="wrap-anywhere underline decoration-border underline-offset-4 after:absolute after:inset-0 hover:decoration-ink"
+          >
+            {event.description}
+          </Link>
+        )}
+        {tag && (
+          <Hint content={tag.tip}>
+            <button
+              type="button"
+              className="relative shrink-0 cursor-pointer rounded border border-border px-1.5 text-[11px] text-muted hover:text-ink"
             >
-              {event.description}
-            </Link>
-          )}
-          {tag && (
-            <Hint content={tag.tip}>
-              <button
-                type="button"
-                className="relative shrink-0 cursor-pointer rounded border border-border px-1.5 text-[11px] text-muted hover:text-ink"
-              >
-                {tag.label}
-              </button>
-            </Hint>
-          )}
-        </span>
-      </td>
-      <td className={`${td} pl-3 text-right`}>
+              {tag.label}
+            </button>
+          </Hint>
+        )}
+      </span>
+      <span className="col-start-2 text-right">
+        <span className="sr-only">金額 </span>
         <Amount value={event.amount} sign="always" tone={toneOf(event.amount, "direction")} />
-      </td>
-      <td className={`${td} pl-3 text-right`}>
+      </span>
+      <span className="text-right">
+        <span className="sr-only">残高 </span>
         <Amount
           value={event.balanceAfter}
           tone={tone}
           className={tone === "loss" ? "font-bold" : ""}
         />
-      </td>
-    </tr>
+      </span>
+    </li>
   );
 }
+
+// Amount columns size to their amounts. The label column takes the rest and
+// wraps: max-w-0 lets it shrink below its content.
+const th = "py-1.5 text-[11px] font-normal text-muted";
+const td = "py-2.5";
+const fill = "w-full max-w-0";
 
 function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: BankLabels }) {
   const withdrawals = forecast.total.events
@@ -449,70 +513,23 @@ function SmallCard({
   );
 }
 
-function NetWorthCard() {
-  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history");
-  if (history.status === "loading") {
-    return (
-      <SmallCard label="純資産">
-        <Skeleton className="h-9 w-44" />
-        <Skeleton className="h-16 md:h-[90px]" />
-      </SmallCard>
-    );
-  }
-  if (history.status === "error") {
-    return (
-      <SmallCard label="純資産">
-        <LoadError retry={history.retry} />
-      </SmallCard>
-    );
-  }
-  const points = history.data;
-  const latest = points.at(-1);
-  const first = points[0];
-  if (!latest || !first) {
-    return (
-      <SmallCard label="純資産">
-        <Notice icon={Inbox}>まだ記録がありません</Notice>
-      </SmallCard>
-    );
-  }
-  const previous = points.at(-2);
-  const change = previous ? latest.total - previous.total : null;
-  const trend = latest.total >= first.total ? "増加" : "減少";
+// The heading of a small card with a link to the screen that holds its
+// detail.
+function LinkedHeading({
+  title,
+  href,
+  label,
+}: {
+  title: string;
+  href: Parameters<typeof Link>[0]["href"];
+  label: string;
+}) {
   return (
-    <SmallCard label="純資産">
-      <Amount value={latest.total} className="text-[28px] font-semibold md:text-[30px]" />
-      {change !== null && (
-        <Tip content="先月末との差" className="self-start text-[13px]">
-          <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
-        </Tip>
-      )}
-      {points.length > 1 && (
-        <>
-          <Sparkline
-            values={points.map((point) => point.total)}
-            label={`純資産は${formatMonth(first.month, true)}の${formatYen(first.total)}から${formatMonth(latest.month, true)}の${formatYen(latest.total)}に${trend}`}
-            className="h-16 md:h-[90px]"
-          />
-          <div aria-hidden className="num flex justify-between text-[11px] text-muted">
-            <span>{formatAxisMonth(first.month)}</span>
-            <span>{formatAxisMonth(latest.month)}</span>
-          </div>
-        </>
-      )}
-    </SmallCard>
-  );
-}
-
-function MonthCard() {
-  const month = shiftMonth(currentMonth(), -1);
-  const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
-  const heading = (
     <div className="flex items-center justify-between">
-      <CardTitle>{formatMonth(month)}</CardTitle>
+      <CardTitle>{title}</CardTitle>
       <Link
-        href={monthlyHref(month)}
-        label={`${formatMonth(month)}の収支の詳細`}
+        href={href}
+        label={label}
         className="flex h-11 items-center gap-0.5 rounded-lg pr-1.5 pl-3 text-[13px] text-accent md:h-9"
       >
         <span className="hidden md:inline">詳細</span>
@@ -520,46 +537,159 @@ function MonthCard() {
       </Link>
     </div>
   );
+}
+
+const netWorthText = "text-[28px] font-semibold md:text-[30px]";
+
+// 純資産 is the balance sheet's: assets less liabilities, from the same
+// route. The history under it holds assets only, since liabilities are kept
+// from their first scrape on, so it says so.
+function NetWorthCard() {
+  const sheet = useApi<BalanceSheet>("/api/balance-sheet");
+  const heading = (
+    <LinkedHeading title="純資産" href="/balance-sheet" label="バランスシートを開く" />
+  );
   return (
-    <SmallCard label={`${formatMonth(month)}の収支`} heading={heading}>
+    <SmallCard label="純資産" heading={heading}>
+      <NetWorthFigure sheet={sheet} />
+      <AssetTrend />
+    </SmallCard>
+  );
+}
+
+function NetWorthFigure({ sheet }: { sheet: ApiState<BalanceSheet> }) {
+  if (sheet.status === "loading") {
+    return (
+      <div className="flex flex-col gap-0.5">
+        <TextSkeleton sample="¥0,000,000" className={`num ${netWorthText}`} />
+        <TextSkeleton sample="資産 ¥0,000,000 − 負債 ¥000,000" className="text-xs" />
+      </div>
+    );
+  }
+  if (sheet.status === "error") return <LoadError retry={sheet.retry} />;
+  const { assets, liabilities, netWorth } = sheet.data;
+  if (assets.date === null && liabilities.date === null) {
+    return <Notice icon={Inbox}>まだ記録がありません</Notice>;
+  }
+  return (
+    <div className="flex flex-col gap-0.5">
+      <Amount value={netWorth} tone={toneOf(netWorth, "outcome")} className={netWorthText} />
+      <span className="text-xs text-muted">
+        資産 <Amount value={assets.total} /> − 負債 <Amount value={liabilities.total} />
+      </span>
+    </div>
+  );
+}
+
+const trendChart = "h-16 md:h-[90px]";
+
+function AssetTrend() {
+  const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history");
+  const points = history.status === "ready" ? history.data : null;
+  const latest = points?.at(-1);
+  const first = points?.[0];
+  if (history.status === "error") return <LoadError retry={history.retry} />;
+  if (points !== null && (points.length < 2 || !latest || !first)) return null;
+  const previous = points?.at(-2);
+  const change = latest && previous ? latest.total - previous.total : null;
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-border pt-3">
+      <div className="flex items-baseline justify-between gap-3 text-xs">
+        <span className="text-muted">資産合計の推移</span>
+        {change === null ? (
+          history.status === "loading" && (
+            <TextSkeleton sample="+¥000,000" className="num text-xs" />
+          )
+        ) : (
+          <Tip content="資産合計の先月末との差">
+            <Amount value={change} sign="always" tone={toneOf(change, "direction")} />
+          </Tip>
+        )}
+      </div>
+      {points === null || !latest || !first ? (
+        <>
+          <Skeleton className={trendChart} />
+          <div className="h-4" />
+        </>
+      ) : (
+        <>
+          <Sparkline
+            values={points.map((point) => point.total)}
+            label={`資産合計は${formatMonth(first.month, true)}の${formatYen(first.total)}から${formatMonth(latest.month, true)}の${formatYen(latest.total)}`}
+            className={trendChart}
+          />
+          <div aria-hidden className="num flex h-4 justify-between text-[11px] text-muted">
+            <span>{formatAxisMonth(first.month)}</span>
+            <span>{formatAxisMonth(latest.month)}</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MonthCard() {
+  const month = shiftMonth(currentMonth(), -1);
+  const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
+  return (
+    <SmallCard
+      label={`${formatMonth(month)}の収支`}
+      heading={
+        <LinkedHeading
+          title={formatMonth(month)}
+          href={monthlyHref(month)}
+          label={`${formatMonth(month)}の収支の詳細`}
+        />
+      }
+    >
       <MonthBody summary={summary} />
     </SmallCard>
   );
 }
 
 function MonthBody({ summary }: { summary: ApiState<MonthlySummary> }) {
-  if (summary.status === "loading") return <Skeleton className="h-32" />;
   if (summary.status === "error") return <LoadError retry={summary.retry} />;
-  const { income, expense, net } = summary.data;
-  if (income === 0 && expense === 0) {
+  const data = summary.status === "ready" ? summary.data : null;
+  if (data !== null && data.income === 0 && data.expense === 0) {
     return <Notice icon={Inbox}>この月の取引はありません</Notice>;
   }
-  const rate = savingsRate(income, net);
+  const rate = data === null ? null : savingsRate(data.income, data.net);
+  const blank = <TextSkeleton sample="¥000,000" className="num" />;
   return (
     <>
       <dl className="m-0 flex flex-col text-sm">
         <MonthRow label="収入" className="border-b border-border">
-          <Amount value={income} />
+          {data === null ? blank : <Amount value={data.income} />}
         </MonthRow>
         <MonthRow label="支出" className="border-b border-border">
-          <Amount value={expense} />
+          {data === null ? blank : <Amount value={data.expense} />}
         </MonthRow>
         <MonthRow label="収支" className="font-semibold">
-          <Amount value={net} sign="always" tone={toneOf(net, "outcome")} />
+          {data === null ? (
+            blank
+          ) : (
+            <Amount value={data.net} sign="always" tone={toneOf(data.net, "outcome")} />
+          )}
         </MonthRow>
       </dl>
-      {rate !== null && (
+      {(data === null || rate !== null) && (
         <div className="flex items-center gap-3 text-xs">
           <span className="shrink-0 text-muted">貯蓄率</span>
           <span aria-hidden className="block h-1.5 grow rounded-[3px] bg-track">
-            <span
-              className="block h-1.5 rounded-[3px] bg-accent"
-              style={{ width: `${Math.min(Math.max(rate, 0), 1) * 100}%` }}
-            />
+            {rate !== null && (
+              <span
+                className="block h-1.5 rounded-[3px] bg-accent"
+                style={{ width: `${Math.min(Math.max(rate, 0), 1) * 100}%` }}
+              />
+            )}
           </span>
-          <span className={`num shrink-0 ${toneClass[toneOf(rate, "outcome")]}`}>
-            {formatPercent(rate, "negative", 0)}
-          </span>
+          {rate === null ? (
+            <TextSkeleton sample="00%" className="num" />
+          ) : (
+            <span className={`num shrink-0 ${toneClass[toneOf(rate, "outcome")]}`}>
+              {formatPercent(rate, "negative", 0)}
+            </span>
+          )}
         </div>
       )}
     </>
@@ -589,7 +719,13 @@ function AllocationCard() {
     return (
       <SmallCard label="資産配分">
         <Skeleton className="h-2.5" />
-        <Skeleton className="h-28" />
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0 text-[13px]">
+          {["0", "1", "2", "3"].map((key) => (
+            <li key={key} className="flex items-center gap-2.5">
+              <TextSkeleton sample="預金・現金・暗号資産" />
+            </li>
+          ))}
+        </ul>
       </SmallCard>
     );
   }

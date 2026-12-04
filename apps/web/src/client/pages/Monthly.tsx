@@ -24,6 +24,8 @@ import {
   MonthButton,
   Notice,
   Skeleton,
+  TextSkeleton,
+  useSettledHeight,
 } from "../ui.tsx";
 
 export function Monthly() {
@@ -69,11 +71,12 @@ function MonthBody({
   prior: MonthlySummary | null;
 }) {
   if (summary.status === "loading") {
+    const blank = <TextSkeleton sample="¥000,000" className="num" />;
     return (
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
-        <Skeleton className="h-[110px] rounded-[14px]" />
-        <Skeleton className="h-[110px] rounded-[14px]" />
-        <Skeleton className="h-[110px] rounded-[14px]" />
+      <div aria-busy className={statGrid}>
+        <Stat label="収入" value={blank} />
+        <Stat label="支出" value={blank} />
+        <Stat label="収支" value={blank} lead />
       </div>
     );
   }
@@ -88,7 +91,7 @@ function MonthBody({
   const expenseChange = prior === null ? null : expense - prior.expense;
   const rate = savingsRate(income, net);
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3 md:gap-4">
+    <div className={statGrid}>
       <Stat label="収入" value={<Amount value={income} />}>
         {prior !== null && (
           <span className="text-muted">
@@ -104,7 +107,11 @@ function MonthBody({
           </span>
         )}
       </Stat>
-      <Stat label="収支" value={<Amount value={net} sign="always" tone={toneOf(net, "outcome")} />}>
+      <Stat
+        label="収支"
+        value={<Amount value={net} sign="always" tone={toneOf(net, "outcome")} />}
+        lead
+      >
         {rate !== null && (
           <span className="text-muted">
             貯蓄率{" "}
@@ -118,19 +125,29 @@ function MonthBody({
   );
 }
 
+// A phone shows the month's 収支 first, across the width, and 収入 and
+// 支出 side by side under it. From md the three sit in a row.
+const statGrid = "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4";
+
 function Stat({
   label,
   value,
+  lead = false,
   children,
 }: {
   label: string;
   value: ReactNode;
-  children: ReactNode;
+  lead?: boolean;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-[14px] border border-border bg-surface p-5">
+    <div
+      className={`flex min-w-0 flex-col gap-1.5 rounded-[14px] border border-border bg-surface p-4 md:p-5 ${
+        lead ? "order-first col-span-2 md:order-none md:col-span-1" : ""
+      }`}
+    >
       <span className="text-xs text-muted">{label}</span>
-      <span className="text-[26px] font-semibold">{value}</span>
+      <span className="text-[22px] font-semibold md:text-[26px]">{value}</span>
       <span className="num min-h-[18px] text-xs">{children}</span>
     </div>
   );
@@ -155,6 +172,7 @@ function Trend({
   if (trend.status === "ready" && held?.points !== trend.data) {
     setHeld({ span, points: trend.data });
   }
+  const settled = useSettledHeight("cashflow-trend", held !== null);
 
   if (trend.status === "error") {
     return (
@@ -166,8 +184,8 @@ function Trend({
   if (held === null) {
     return (
       <>
-        <Skeleton className="h-[380px] rounded-2xl" />
-        <Skeleton className="h-[112px] rounded-2xl" />
+        <Skeleton className="min-h-[459px] rounded-2xl sm:min-h-[456px]" style={settled.style} />
+        <YearCard year={null} current={current} fade="" />
       </>
     );
   }
@@ -175,7 +193,7 @@ function Trend({
   const year = yearToDate(held.points, month);
   return (
     <>
-      <Card label="月別収支推移" className={fade}>
+      <Card label="月別収支推移" className={fade} ref={settled.ref}>
         <CashflowChart
           points={held.points.filter((point) => point.month >= held.span.first)}
           selected={month}
@@ -185,31 +203,53 @@ function Trend({
           onRange={setRange}
         />
       </Card>
-      {year === null ? (
-        <Skeleton className="h-[112px] rounded-2xl" />
-      ) : (
-        <Card label="年間の累計" className={`gap-3 ${fade}`}>
-          <div className="flex flex-wrap items-baseline gap-x-2">
+      <YearCard year={year} current={current} fade={fade} />
+    </>
+  );
+}
+
+// The year to date, the same frame while it loads.
+function YearCard({
+  year,
+  current,
+  fade,
+}: {
+  year: ReturnType<typeof yearToDate>;
+  current: YearMonth;
+  fade: string;
+}) {
+  const blank = <TextSkeleton sample="¥0,000,000" className="num" />;
+  return (
+    <Card label="年間の累計" className={`gap-3 ${fade}`}>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        {year === null ? (
+          <TextSkeleton sample="0000年の累計" className="text-[15px] font-bold" />
+        ) : (
+          <>
             <CardTitle>{year.first.slice(0, 4)}年の累計</CardTitle>
             <span className="text-xs text-muted">
               {formatMonth(year.first)}〜{formatMonth(year.last)}
               {year.last === current && "（集計中）"}
             </span>
-          </div>
-          <dl className="m-0 grid grid-cols-3 gap-3">
-            <YearFigure label="累計収入">
-              <Amount value={year.income} />
-            </YearFigure>
-            <YearFigure label="累計支出">
-              <Amount value={year.expense} />
-            </YearFigure>
-            <YearFigure label="累計収支">
-              <Amount value={year.net} sign="always" tone={toneOf(year.net, "outcome")} />
-            </YearFigure>
-          </dl>
-        </Card>
-      )}
-    </>
+          </>
+        )}
+      </div>
+      <dl className="m-0 grid grid-cols-3 gap-3">
+        <YearFigure label="累計収入">
+          {year === null ? blank : <Amount value={year.income} />}
+        </YearFigure>
+        <YearFigure label="累計支出">
+          {year === null ? blank : <Amount value={year.expense} />}
+        </YearFigure>
+        <YearFigure label="累計収支">
+          {year === null ? (
+            blank
+          ) : (
+            <Amount value={year.net} sign="always" tone={toneOf(year.net, "outcome")} />
+          )}
+        </YearFigure>
+      </dl>
+    </Card>
   );
 }
 

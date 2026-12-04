@@ -12,22 +12,44 @@ import { BalanceChart } from "../charts/BalanceChart.tsx";
 import { toColumns } from "../balance-chart.ts";
 import { formatDay } from "../dates.ts";
 import { formatPercent, toneOf } from "../money.ts";
-import { Amount, Card, CardTitle, LoadError, Notice, Skeleton, SubTitle, Tip } from "../ui.tsx";
+import type { ReactNode } from "react";
+import {
+  Amount,
+  Card,
+  CardTitle,
+  LoadError,
+  Notice,
+  Skeleton,
+  SubTitle,
+  TextSkeleton,
+  Tip,
+  useSettledHeight,
+} from "../ui.tsx";
 
 export function BalanceSheet() {
   const sheet = useApi<Sheet>("/api/balance-sheet");
+  const chart = useSettledHeight("balance-chart", sheet.status === "ready");
   switch (sheet.status) {
-    case "loading":
+    case "loading": {
+      const figure = (sample: string) => (
+        <TextSkeleton sample={sample} className={`num ${figureText}`} />
+      );
       return (
         <>
-          <Skeleton className="h-20 w-full max-w-xl" />
-          <Skeleton className="h-[420px] rounded-2xl" />
+          <TotalsFrame
+            netWorth={<TextSkeleton sample="¥0,000,000" className={`num ${netWorthText}`} />}
+            assets={figure("¥0,000,000")}
+            liabilities={figure("¥000,000")}
+          />
+          <Skeleton className="min-h-[497px] rounded-2xl md:min-h-[505px]" style={chart.style} />
+          <HistoryCard />
           <div className="grid gap-4 md:grid-cols-2 md:gap-5">
             <Skeleton className="h-64 rounded-2xl" />
             <Skeleton className="h-64 rounded-2xl" />
           </div>
         </>
       );
+    }
     case "error":
       return (
         <Card>
@@ -45,7 +67,7 @@ export function BalanceSheet() {
       return (
         <>
           <Totals sheet={sheet.data} />
-          <ChartCard sheet={sheet.data} />
+          <ChartCard sheet={sheet.data} cardRef={chart.ref} />
           <HistoryCard />
           <div className="grid items-start gap-4 md:grid-cols-2 md:gap-5">
             <AssetsCard assets={sheet.data.assets} />
@@ -56,7 +78,35 @@ export function BalanceSheet() {
   }
 }
 
+const netWorthText = "text-[34px] font-semibold md:text-[44px]";
+const figureText = "text-xl font-semibold md:text-2xl";
+
 function Totals({ sheet }: { sheet: Sheet }) {
+  return (
+    <TotalsFrame
+      netWorth={
+        <Amount
+          value={sheet.netWorth}
+          tone={toneOf(sheet.netWorth, "outcome")}
+          className={netWorthText}
+        />
+      }
+      assets={<Amount value={sheet.assets.total} className={figureText} />}
+      liabilities={<Amount value={sheet.liabilities.total} className={figureText} />}
+    />
+  );
+}
+
+// The totals, laid out the same while loading and once they arrive.
+function TotalsFrame({
+  netWorth,
+  assets,
+  liabilities,
+}: {
+  netWorth: ReactNode;
+  assets: ReactNode;
+  liabilities: ReactNode;
+}) {
   return (
     <section
       aria-label="純資産"
@@ -66,23 +116,25 @@ function Totals({ sheet }: { sheet: Sheet }) {
         <Tip content="資産 − 負債" className="self-start text-[13px] text-muted">
           純資産
         </Tip>
-        <Amount
-          value={sheet.netWorth}
-          tone={toneOf(sheet.netWorth, "outcome")}
-          className="text-[34px] font-semibold md:text-[44px]"
-        />
+        {netWorth}
       </div>
-      <Figure label="資産" value={sheet.assets.total} />
-      <Figure label="負債" value={sheet.liabilities.total} />
+      <Figure label="資産">{assets}</Figure>
+      <Figure label="負債">{liabilities}</Figure>
     </section>
   );
 }
 
-function ChartCard({ sheet }: { sheet: Sheet }) {
+function ChartCard({
+  sheet,
+  cardRef,
+}: {
+  sheet: Sheet;
+  cardRef: (element: HTMLElement | null) => void;
+}) {
   const columns = toColumns(sheet);
   if (columns === null) return null;
   return (
-    <Card label="バランスシートの図">
+    <Card label="バランスシートの図" ref={cardRef}>
       <BalanceChart columns={columns} />
     </Card>
   );
@@ -90,9 +142,12 @@ function ChartCard({ sheet }: { sheet: Sheet }) {
 
 function HistoryCard() {
   const history = useApi<NetWorthHistoryPoint[]>("/api/net-worth-history");
+  const settled = useSettledHeight("asset-history", history.status === "ready");
   switch (history.status) {
     case "loading":
-      return <Skeleton className="h-[480px] rounded-2xl" />;
+      return (
+        <Skeleton className="min-h-[558px] rounded-2xl md:min-h-[547px]" style={settled.style} />
+      );
     case "error":
       return (
         <Card label="資産推移" className="gap-3">
@@ -102,7 +157,7 @@ function HistoryCard() {
       );
     case "ready":
       return (
-        <Card label="資産推移">
+        <Card label="資産推移" ref={settled.ref}>
           {history.data.length < 2 ? (
             <div className="flex flex-col gap-3">
               <CardTitle>資産推移</CardTitle>
@@ -116,11 +171,11 @@ function HistoryCard() {
   }
 }
 
-function Figure({ label, value }: { label: string; value: number }) {
+function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[13px] text-muted">{label}</span>
-      <Amount value={value} className="text-xl font-semibold md:text-2xl" />
+      {children}
     </div>
   );
 }

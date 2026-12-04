@@ -47,7 +47,7 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <CardTitle>資産推移</CardTitle>
         {ranges.length > 1 && (
@@ -119,13 +119,12 @@ function Plot({
   active: number | null;
   onActive: Dispatch<SetStateAction<number | null>>;
 }) {
-  const { ref, width } = useElementSize<HTMLDivElement>();
+  const { ref, width, height } = useElementSize<HTMLDivElement>();
   const [dragging, setDragging] = useState(false);
   const first = points[0];
   const last = points.at(-1);
   if (!first || !last) return null;
 
-  const height = width < 640 ? 200 : 260;
   const low = Math.min(0, ...layers.flatMap((layer) => layer.below.low));
   const high = Math.max(0, ...layers.flatMap((layer) => layer.above.high));
   const ticks = amountTicks(low, high, height < 240 ? 4 : 5);
@@ -172,8 +171,7 @@ function Plot({
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") onActive(null);
       }}
-      className="relative cursor-crosshair touch-pan-y rounded-md outline-offset-4 outline-accent select-none has-[input:focus-visible]:outline-2"
-      style={{ height }}
+      className="relative cursor-crosshair touch-pan-y rounded-md outline-offset-4 outline-accent select-none has-[input:focus-visible]:outline-2 h-[200px] @min-[640px]:h-[260px]"
     >
       <input
         type="range"
@@ -189,7 +187,7 @@ function Plot({
         }}
         className="sr-only"
       />
-      {width > 0 && (
+      {width > 0 && height > 0 && (
         <svg width={width} height={height} aria-hidden className="block overflow-visible">
           {ticks.map((tick, index) => (
             <g key={tick}>
