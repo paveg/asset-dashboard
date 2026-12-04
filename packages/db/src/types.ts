@@ -260,11 +260,45 @@ export type CardSettlementInput = v.InferOutput<typeof cardSettlementInputSchema
 // the card by transfer, used until a bank is configured.
 export type SettlementBank = { externalId: string; source: "configured" | "derived" };
 
-// Every card, with null where nothing is set or derived yet.
+// How the forecast withdraws a card's spending. A configured rule is set on
+// 設定. An inferred one explains matchedMonths of the checkedMonths latest
+// withdrawals. When earliestClosingDay is set, the closing day lies anywhere
+// from it through rule.closingDay, the latest. A card whose withdrawals keep
+// a day but fit no single rule is expected at the largest of its latest
+// `months` withdrawals each month. The rest stay out of the forecast, for
+// `reason`.
+export type BillingSource =
+  | { source: "configured"; rule: BillingRule }
+  | {
+      source: "inferred";
+      rule: BillingRule;
+      earliestClosingDay: number | null;
+      matchedMonths: number;
+      checkedMonths: number;
+    }
+  | {
+      source: "recent";
+      withdrawalDay: number;
+      amount: Yen;
+      months: number;
+      reason: "mismatch" | "ambiguous";
+    }
+  | {
+      source: "none";
+      reason: "unused" | "no-settlement-bank" | "few-withdrawals" | "irregular-day";
+    };
+
+// Every card, with a null bank where none is set or derived yet.
 export type CardSettlementRow = {
   card: AccountSummary;
   bank: SettlementBank | null;
-  billing: BillingRule | null;
+  billing: BillingSource;
+};
+
+// A card the forecast leaves out though it was used lately.
+export type ExcludedCard = {
+  card: AccountSummary;
+  reason: Exclude<Extract<BillingSource, { source: "none" }>["reason"], "unused">;
 };
 
 export const recurringFlowInputSchema = v.object({

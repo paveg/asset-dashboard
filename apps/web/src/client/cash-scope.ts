@@ -7,14 +7,17 @@ import type {
 } from "@asset-dashboard/db/domain/cash-flow";
 import type { PaidMonth } from "@asset-dashboard/db/domain/income";
 import type { SeriesHistory } from "@asset-dashboard/db/domain/monthly-series";
-import type { AccountSummary } from "@asset-dashboard/db/types";
+import type { AccountSummary, ExcludedCard } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { formatDay } from "./dates.ts";
 import { formatYen } from "./money.ts";
 import { transactionsHref } from "./transaction-view.ts";
 
 // What GET /api/cash-forecast returns.
-export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestion[] };
+export type CashForecast = CashFlowProjection & {
+  suggestions: TransferSuggestion[];
+  excludedCards: ExcludedCard[];
+};
 
 export type CashScope = { kind: "total" } | { kind: "bank"; externalId: string };
 
@@ -214,6 +217,11 @@ export function withdrawalTag(basis: WithdrawalBasis): { label: string; tip: str
         ? { label: "利用中", tip: `${period}。締め日まで増えます` }
         : { label: "見込み", tip: `${period}から計算` };
     }
+    case "recent":
+      return {
+        label: "見込み",
+        tip: `締め日が分からないため、直近${basis.months}か月で最も多い引き落とし額`,
+      };
   }
 }
 

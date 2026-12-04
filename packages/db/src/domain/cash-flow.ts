@@ -36,11 +36,13 @@ export type BankInput = {
 // Where a withdrawal amount comes from. A scraped statement is confirmed
 // once the card issuer fixes the amount. An estimate sums the card's
 // spending over its billing period [periodStart, periodEnd], which is still
-// open, and so still growing, until periodEnd has passed.
+// open, and so still growing, until periodEnd has passed. A card with no
+// billing rule is expected at the largest of its latest `months` bills.
 export type WithdrawalBasis =
   | { kind: "confirmed" }
   | { kind: "unconfirmed" }
-  | { kind: "estimated"; periodStart: IsoDate; periodEnd: IsoDate; open: boolean };
+  | { kind: "estimated"; periodStart: IsoDate; periodEnd: IsoDate; open: boolean }
+  | { kind: "recent"; months: number };
 
 // statementMonth is the scraped statement's month, or an estimate's closing
 // month.

@@ -287,7 +287,13 @@ const cardAForDecember = {
 
 // The forecast from a day through January, of the one bank, whose lowest
 // balance is its last.
-function forecastFrom(from: string, events: { date: string; balanceAfter: number }[]) {
+// Card B's bills cover too few months to infer its billing rule, so it is
+// listed as left out while it was used lately.
+function forecastFrom(
+  from: string,
+  events: { date: string; balanceAfter: number }[],
+  excludedCards: unknown[] = [{ card: cardB, reason: "few-withdrawals" }],
+) {
   const last = events.at(-1);
   const scope = {
     effectiveFrom: from,
@@ -305,6 +311,7 @@ function forecastFrom(from: string, events: { date: string; balanceAfter: number
     total: scope,
     banks: [{ account: bank, balanceDate: from, ...scope }],
     unmappedCards: [],
+    excludedCards,
     suggestions: [],
   };
 }
@@ -363,8 +370,16 @@ describe("the crawler against the fake MoneyForward", () => {
 
   it("day 1: each card's settlement bank is the bank that paid it by transfer", async () => {
     expect(await api(NOW.day1, "/api/card-settlements")).toEqual([
-      { card: cardA, bank: { externalId: "mf-bank-1", source: "derived" }, billing: null },
-      { card: cardB, bank: { externalId: "mf-bank-1", source: "derived" }, billing: null },
+      {
+        card: cardA,
+        bank: { externalId: "mf-bank-1", source: "derived" },
+        billing: { source: "none", reason: "few-withdrawals" },
+      },
+      {
+        card: cardB,
+        bank: { externalId: "mf-bank-1", source: "derived" },
+        billing: { source: "none", reason: "few-withdrawals" },
+      },
     ]);
   });
 
@@ -571,9 +586,13 @@ describe("the crawler against the fake MoneyForward", () => {
       {
         card: cardA,
         bank: { externalId: "mf-bank-1", source: "configured" },
-        billing: cardABilling,
+        billing: { source: "configured", rule: cardABilling },
       },
-      { card: cardB, bank: { externalId: "mf-bank-1", source: "derived" }, billing: null },
+      {
+        card: cardB,
+        bank: { externalId: "mf-bank-1", source: "derived" },
+        billing: { source: "none", reason: "few-withdrawals" },
+      },
     ]);
     expect(await api(NOW.day2, "/api/cash-forecast")).toEqual(
       forecastFrom("2026-12-04", [
@@ -649,14 +668,19 @@ describe("the crawler against the fake MoneyForward", () => {
 
   // The forecast's water bill still reads September's 2,233 as the least.
   it("day 3: a withdrawal gone from its card's page leaves the forecast", async () => {
+    // Card B's purchase lately is now 計算対象外, so it is no longer listed.
     expect(await api(NOW.day3, "/api/cash-forecast")).toEqual(
-      forecastFrom("2026-12-07", [
-        { ...cardAForNovember, balanceAfter: 486_000 },
-        { ...waterBillOn("2026-12-15"), balanceAfter: 482_700 },
-        { ...loanInDecember, balanceAfter: 447_700 },
-        { ...cardAForDecember, balanceAfter: 441_700 },
-        { ...waterBillOn("2027-01-15"), balanceAfter: 438_400 },
-      ]),
+      forecastFrom(
+        "2026-12-07",
+        [
+          { ...cardAForNovember, balanceAfter: 486_000 },
+          { ...waterBillOn("2026-12-15"), balanceAfter: 482_700 },
+          { ...loanInDecember, balanceAfter: 447_700 },
+          { ...cardAForDecember, balanceAfter: 441_700 },
+          { ...waterBillOn("2027-01-15"), balanceAfter: 438_400 },
+        ],
+        [],
+      ),
     );
   });
 

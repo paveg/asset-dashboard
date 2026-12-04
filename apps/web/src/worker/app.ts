@@ -255,7 +255,7 @@ export function createApp(
       return c.json(await getNetWorthHistory(createDb(c.env.DB), months.output));
     })
     .get("/api/card-settlements", requireUser, async (c) =>
-      c.json(await listCardSettlements(createDb(c.env.DB))),
+      c.json(await listCardSettlements(createDb(c.env.DB), jstDateOf(now()))),
     )
     .put("/api/card-settlements/:cardExternalId", requireUser, async (c) => {
       const body = await parseBody(c, cardSettlementInputSchema);

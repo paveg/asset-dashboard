@@ -10,6 +10,7 @@ import { useLocalStorage } from "@mantine/hooks";
 import { ArrowLeftRight, ChevronRight, CircleAlert, Inbox } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
+import { excludedLabel } from "../card-settings.ts";
 import { cashDays } from "../cash-chart.ts";
 import {
   eventHref,
@@ -441,6 +442,15 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         >
           {forecast.unmappedCards.map((card) => card.card.name).join("、")}
           の引き落とし口座が未設定です
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
+        </Link>
+      )}
+      {forecast.excludedCards.length > 0 && (
+        <Link
+          href="/settings"
+          className="flex items-center gap-0.5 pt-2 text-xs text-muted underline-offset-2 hover:underline"
+        >
+          利用分を見込めていないカード：{forecast.excludedCards.map(excludedLabel).join("、")}
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
         </Link>
       )}

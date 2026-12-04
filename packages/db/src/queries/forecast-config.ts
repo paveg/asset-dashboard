@@ -1,22 +1,27 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
+import * as v from "valibot";
+import { billingHistoryStart, billingSourceOf } from "../domain/billing-inference.ts";
 import { settlementBanks } from "../domain/settlement-bank.ts";
 import type { Db } from "../index.ts";
 import {
   accounts,
   cardSettlementAccounts,
+  cardWithdrawals,
   manualFlows,
   recurringFlows,
   transactions,
 } from "../schema.ts";
-import type {
-  AccountSummary,
-  CardSettlementRow,
-  ManualFlowRow,
-  RecurringFlowRow,
-  SettlementBank,
+import {
+  yenSchema,
+  type AccountSummary,
+  type CardSettlementRow,
+  type IsoDate,
+  type ManualFlowRow,
+  type RecurringFlowRow,
+  type SettlementBank,
 } from "../types.ts";
-import { countedTransaction } from "./counted.ts";
+import { billedTransaction, countedTransaction } from "./counted.ts";
 
 export async function listBanks(db: Db): Promise<AccountSummary[]> {
   return db
@@ -30,9 +35,14 @@ export async function listBanks(db: Db): Promise<AccountSummary[]> {
     .orderBy(accounts.id);
 }
 
-// Every card, set or not, in id order.
-export async function listCardSettlements(db: Db): Promise<CardSettlementRow[]> {
-  const [rows, banks] = await Promise.all([
+// Every card, set or not, in id order, with the billing the forecast uses
+// as of `today`: the configured rule, else one inferred from the card's
+// bills since billingHistoryStart.
+export async function listCardSettlements(db: Db, today: IsoDate): Promise<CardSettlementRow[]> {
+  const since = billingHistoryStart(today);
+  const cardAccount = alias(accounts, "card");
+  const bankAccount = alias(accounts, "bank");
+  const [rows, banks, payments, statements, spending] = await Promise.all([
     db
       .select({
         card: {
@@ -49,15 +59,71 @@ export async function listCardSettlements(db: Db): Promise<CardSettlementRow[]> 
       .where(eq(accounts.type, "card"))
       .orderBy(accounts.id),
     getSettlementBanks(db),
+    db
+      .select({
+        cardExternalId: cardAccount.externalId,
+        date: transactions.date,
+        amount: transactions.amount,
+      })
+      .from(transactions)
+      .innerJoin(
+        bankAccount,
+        and(eq(bankAccount.id, transactions.accountId), eq(bankAccount.type, "bank")),
+      )
+      .innerJoin(
+        cardAccount,
+        and(eq(cardAccount.id, transactions.counterpartAccountId), eq(cardAccount.type, "card")),
+      )
+      .where(
+        and(
+          countedTransaction,
+          lt(transactions.amount, v.parse(yenSchema, 0)),
+          gte(transactions.date, since),
+        ),
+      ),
+    db
+      .select({
+        cardExternalId: cardAccount.externalId,
+        date: cardWithdrawals.date,
+        amount: cardWithdrawals.amount,
+      })
+      .from(cardWithdrawals)
+      .innerJoin(cardAccount, eq(cardAccount.id, cardWithdrawals.cardAccountId))
+      .where(and(eq(cardWithdrawals.confirmed, true), gte(cardWithdrawals.date, since))),
+    db
+      .select({
+        cardExternalId: accounts.externalId,
+        date: transactions.date,
+        amount: transactions.amount,
+      })
+      .from(transactions)
+      .innerJoin(accounts, and(eq(accounts.id, transactions.accountId), eq(accounts.type, "card")))
+      .where(and(billedTransaction, gte(transactions.date, since))),
   ]);
-  return rows.map(({ card, closingDay, withdrawalDay, withdrawalMonthOffset }) => ({
-    card,
-    bank: banks.get(card.externalId) ?? null,
-    billing:
-      closingDay === null || withdrawalDay === null || withdrawalMonthOffset === null
-        ? null
-        : { closingDay, withdrawalDay, withdrawalMonthOffset },
-  }));
+  const paymentsOf = Map.groupBy(payments, (row) => row.cardExternalId);
+  const statementsOf = Map.groupBy(statements, (row) => row.cardExternalId);
+  const spendingOf = Map.groupBy(spending, (row) => row.cardExternalId);
+  return rows.map(({ card, closingDay, withdrawalDay, withdrawalMonthOffset }) => {
+    const bank = banks.get(card.externalId) ?? null;
+    return {
+      card,
+      bank,
+      billing: billingSourceOf({
+        configured:
+          closingDay === null || withdrawalDay === null || withdrawalMonthOffset === null
+            ? null
+            : { closingDay, withdrawalDay, withdrawalMonthOffset },
+        hasBank: bank !== null,
+        payments: (paymentsOf.get(card.externalId) ?? []).map(({ date, amount }) => ({
+          date,
+          amount: v.parse(yenSchema, -amount),
+        })),
+        statements: statementsOf.get(card.externalId) ?? [],
+        spending: spendingOf.get(card.externalId) ?? [],
+        today,
+      }),
+    };
+  });
 }
 
 // Each card's settlement bank by card external id: the configured one, else
