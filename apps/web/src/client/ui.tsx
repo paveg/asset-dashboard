@@ -11,9 +11,9 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import * as v from "valibot";
 import { formatYen, toneClass, type Sign, type Tone } from "./money.ts";
 import { navigate, type Href } from "./router.ts";
+import { heightAt, parseHeights, rememberHeight, type SettledHeights } from "./settled-heights.ts";
 
 export function Card({
   label,
@@ -316,18 +316,22 @@ export function NativeSelect({
   );
 }
 
-// A section whose body folds away on a phone behind its heading, and stays
-// open from md up. `summary` shows beside the heading while folded.
+// A section whose body folds away behind its heading below lg, and stays
+// open from lg up, where it has a column of its own. `summary` shows beside the heading while folded. Its
+// owner holds `open`, as a box that remembers its height must know it.
 export function Disclosure({
   title,
   summary,
+  open,
+  onOpenChange: setOpen,
   children,
 }: {
   title: string;
   summary?: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   const id = useId();
   return (
     <div className="flex flex-col">
@@ -336,7 +340,7 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="-mx-2 flex h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-left hover:bg-bg md:hidden"
+        className="-mx-2 flex h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-left hover:bg-bg lg:hidden"
       >
         <SubTitle>{title}</SubTitle>
         <span className="min-w-0 grow text-xs text-muted">{summary}</span>
@@ -347,10 +351,10 @@ export function Disclosure({
           className={`shrink-0 text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
         />
       </button>
-      <div className="hidden pb-1 md:block">
+      <div className="hidden pb-1 lg:block">
         <SubTitle>{title}</SubTitle>
       </div>
-      <div id={id} className={open ? "" : "hidden md:block"}>
+      <div id={id} className={open ? "" : "hidden lg:block"}>
         {children}
       </div>
     </div>
@@ -359,18 +363,11 @@ export function Disclosure({
 
 const HEIGHT_KEY = "asset-dashboard:height:";
 
-const heightsSchema = v.record(v.string(), v.number());
-
-// Storage is outside the app, so what it holds is parsed.
-function storedHeights(key: string): Record<string, number> {
+function storedHeights(key: string): SettledHeights {
   try {
-    const parsed = v.safeParse(
-      heightsSchema,
-      JSON.parse(localStorage.getItem(HEIGHT_KEY + key) ?? "{}"),
-    );
-    return parsed.success ? parsed.output : {};
+    return parseHeights(localStorage.getItem(HEIGHT_KEY + key));
   } catch {
-    return {};
+    return [];
   }
 }
 
@@ -382,20 +379,22 @@ const SETTLE_MS = 300;
 // width, and holds that height while loading, so what sits below it stays
 // put. Only pixel heights are stored. A page being left can lay out once
 // more on its way out, so a height is kept only once it has held a moment,
-// and never after pagehide.
-export function useSettledHeight(key: string, ready: boolean) {
+// and never after pagehide. A box the reader has changed, such as by
+// opening a section that every visit opens folded, is not `asOpened`, and
+// its height is not kept.
+export function useSettledHeight(key: string, ready: boolean, asOpened = true) {
   const [width] = useState(() => window.innerWidth);
-  const [reserved] = useState(() => storedHeights(key)[width]);
+  const [reserved] = useState(() => heightAt(storedHeights(key), width));
   const ref = useCallback(
     (element: HTMLElement | null) => {
-      if (!ready || element === null) return;
+      if (!ready || !asOpened || element === null) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const save = () => {
         const height = Math.round(element.getBoundingClientRect().height);
         if (window.innerWidth !== width || height === 0) return;
         try {
-          const kept = Object.entries({ ...storedHeights(key), [width]: height }).slice(-4);
-          localStorage.setItem(HEIGHT_KEY + key, JSON.stringify(Object.fromEntries(kept)));
+          const heights = rememberHeight(storedHeights(key), width, height);
+          localStorage.setItem(HEIGHT_KEY + key, JSON.stringify(heights));
         } catch {
           // Blocked or full storage leaves the skeleton at its own height.
         }
@@ -415,7 +414,7 @@ export function useSettledHeight(key: string, ready: boolean) {
         window.removeEventListener("pagehide", stop);
       };
     },
-    [key, ready, width],
+    [key, ready, asOpened, width],
   );
   const style: CSSProperties | undefined =
     !ready && reserved !== undefined ? { minHeight: reserved } : undefined;

@@ -244,8 +244,8 @@ function HoldingsCard({ summary }: { summary: HoldingsSummary }) {
   );
 }
 
-// Below lg, each holding takes two lines: its name and value, then where
-// it is held and its gain. 取得額 and 構成比 stay in the wider table.
+// Below lg, each holding takes three lines: its name and value, where it
+// is held and its gain, then its 取得額 and 構成比.
 function HoldingList({ summary }: { summary: HoldingsSummary }) {
   return (
     <ul className="m-0 flex list-none flex-col p-0 text-[13px] lg:hidden">
@@ -264,6 +264,12 @@ function HoldingList({ summary }: { summary: HoldingsSummary }) {
           >
             <Amount value={holding.gain} sign="always" />
             {holding.gainRate !== null && `（${formatPercent(holding.gainRate, "always")}）`}
+          </span>
+          <span className="text-[11px] text-muted">
+            取得額 <Amount value={holding.cost} />
+          </span>
+          <span className="num text-right text-[11px] whitespace-nowrap text-muted">
+            構成比 {formatPercent(holding.weight, "negative", 0)}
           </span>
         </li>
       ))}

@@ -8,11 +8,12 @@ import type {
 } from "@asset-dashboard/db/types";
 import { useLocalStorage } from "@mantine/hooks";
 import { ArrowLeftRight, ChevronRight, CircleAlert, Inbox } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import { cashDays } from "../cash-chart.ts";
 import {
   eventHref,
+  eventKeys,
   eventTag,
   floorSentence,
   isWithdrawal,
@@ -65,7 +66,7 @@ export function Home() {
   );
 }
 
-// The card's parts sit in one grid. A phone reads them top to bottom: the
+// The card's parts sit in one grid. Below lg they read top to bottom: the
 // verdict, the balances, the chart, then the schedule folded away. From lg
 // the schedule takes the right column beside the other three.
 const cashGrid = "grid gap-x-10 gap-y-5 lg:grid-cols-[3fr_2fr] lg:grid-rows-[auto_auto_1fr]";
@@ -76,7 +77,9 @@ const eventsCell = "lg:col-start-2 lg:row-span-3 lg:row-start-1";
 
 function CashCard() {
   const forecast = useApi<CashForecast>("/api/cash-forecast");
-  const settled = useSettledHeight("cash", forecast.status === "ready");
+  // Every visit opens 予定 folded, so only the folded card's height is kept.
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const settled = useSettledHeight("cash", forecast.status === "ready", !eventsOpen);
   const [stored, setStored] = useLocalStorage<CashScope>({
     key: "asset-dashboard:cash-scope",
     defaultValue: TOTAL_SCOPE,
@@ -109,6 +112,8 @@ function CashCard() {
           forecast={forecast.data}
           stored={stored}
           onScope={setStored}
+          eventsOpen={eventsOpen}
+          onEventsOpen={setEventsOpen}
           cardRef={settled.ref}
         />
       );
@@ -131,20 +136,22 @@ function CashSkeleton({ style }: { style: ReturnType<typeof useSettledHeight>["s
             className="num text-[34px] leading-[1.1] font-semibold md:text-4xl"
           />
         </div>
-        <div className={`flex flex-col gap-2 ${depositsCell}`}>
-          <SubTitle>預金</SubTitle>
-          <Skeleton className="h-[136px]" />
+        <div className={`min-w-0 ${depositsCell}`}>
+          <DepositsSkeleton />
         </div>
         <div className={`flex flex-col gap-1.5 ${chartCell}`}>
-          <Skeleton className="h-10 w-40" />
+          <div className="flex h-15 flex-col justify-end">
+            <TextSkeleton sample="00/00（月）" className="num text-[11px]" />
+            <TextSkeleton sample="¥0,000,000" className="num text-[15px] leading-5 font-semibold" />
+          </div>
           <Skeleton className="h-[140px] md:h-[180px]" />
           <div className="h-4" />
         </div>
         <div className={`flex flex-col ${eventsCell}`}>
-          <div className="flex h-11 items-center md:h-auto md:pb-1">
+          <div className="flex h-11 items-center lg:h-auto lg:pb-1">
             <SubTitle>予定</SubTitle>
           </div>
-          <Skeleton className="hidden h-[320px] md:block lg:h-[740px]" />
+          <Skeleton className="hidden h-[740px] lg:block" />
         </div>
       </div>
     </Card>
@@ -155,11 +162,15 @@ function CashView({
   forecast,
   stored,
   onScope,
+  eventsOpen,
+  onEventsOpen,
   cardRef,
 }: {
   forecast: CashForecast;
   stored: CashScope;
   onScope: (scope: CashScope) => void;
+  eventsOpen: boolean;
+  onEventsOpen: (open: boolean) => void;
   cardRef: (element: HTMLElement | null) => void;
 }) {
   const view = viewOf(forecast, stored);
@@ -208,13 +219,14 @@ function CashView({
         </div>
         <div className={`min-w-0 ${chartCell}`}>
           <CashChart
+            key={key}
             days={cashDays(view.projection, forecast.to)}
             floor={view.projection.floor}
             label={forecastLabel(view, forecast.to)}
           />
         </div>
         <div className={`min-w-0 ${eventsCell}`}>
-          <Events view={view} />
+          <Events view={view} open={eventsOpen} onOpenChange={onEventsOpen} />
         </div>
       </Tabs.Panel>
     </Tabs.Root>
@@ -299,10 +311,23 @@ function Suggestions({ view }: { view: ScopeView }) {
 
 // Each event on two lines: what it is across the full width, then its
 // amount and the balance after it in columns shared by every row.
-function Events({ view: { projection } }: { view: ScopeView }) {
+function Events({
+  view: { projection },
+  open,
+  onOpenChange,
+}: {
+  view: ScopeView;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const count = projection.events.length;
   return (
-    <Disclosure title="予定" summary={count === 0 ? "なし" : `${count}件`}>
+    <Disclosure
+      title="予定"
+      summary={count === 0 ? "なし" : `${count}件`}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
       {count === 0 ? (
         <Notice icon={Inbox}>この期間の予定はありません</Notice>
       ) : (
@@ -321,35 +346,6 @@ function Events({ view: { projection } }: { view: ScopeView }) {
       )}
     </Disclosure>
   );
-}
-
-// Two events can share every field, as two equal payments of one series on
-// one day, so a repeated key takes a count.
-function eventKeys(events: CashEvent[]): [string, CashEvent][] {
-  const seen = new Map<string, number>();
-  return events.map((event) => {
-    const key = eventKey(event);
-    const count = seen.get(key) ?? 0;
-    seen.set(key, count + 1);
-    return [count === 0 ? key : `${key}-${count}`, event];
-  });
-}
-
-function eventKey(event: CashEvent): string {
-  switch (event.kind) {
-    case "card_withdrawal":
-      return `card-${event.card.externalId}-${event.statementMonth}-${event.date}`;
-    case "recurring":
-      return `recurring-${event.recurringFlowId}-${event.date}`;
-    case "manual":
-      return `manual-${event.manualFlowId}`;
-    case "loan_repayment":
-      return `loan-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}`;
-    case "income":
-      return `income-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
-    case "periodic":
-      return `periodic-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
-  }
 }
 
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
@@ -412,6 +408,51 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
     .reduce((sum, event) => sum - event.amount, 0);
   return (
     <div className="flex flex-col">
+      <DepositsFrame
+        footer={
+          <>
+            <span>{formatDay(forecast.to)}までの引き落とし</span>
+            <Amount value={withdrawals} className="text-sm text-ink" />
+          </>
+        }
+      >
+        {forecast.banks.map((bank) => (
+          <DepositRow
+            key={bank.account.externalId}
+            label={labelOf(bank.account)}
+            balance={bank.startBalance}
+            min={bank.minBalance}
+            floor={bank.floor}
+            className="border-b border-border"
+          />
+        ))}
+        <DepositRow
+          label="合計"
+          balance={forecast.total.startBalance}
+          min={forecast.total.minBalance}
+          floor={forecast.total.floor}
+          className="font-semibold"
+        />
+      </DepositsFrame>
+      {forecast.unmappedCards.length > 0 && (
+        <Link
+          href="/settings"
+          className="flex items-center gap-0.5 pt-2 text-xs text-loss underline-offset-2 hover:underline"
+        >
+          {forecast.unmappedCards.map((card) => card.card.name).join("、")}
+          の引き落とし口座が未設定です
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+// The table of deposits and the withdrawals under it, laid out the same
+// while loading.
+function DepositsFrame({ footer, children }: { footer: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col">
       <div className="pb-1">
         <SubTitle>預金</SubTitle>
       </div>
@@ -429,41 +470,38 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
             </th>
           </tr>
         </thead>
-        <tbody>
-          {forecast.banks.map((bank) => (
-            <DepositRow
-              key={bank.account.externalId}
-              label={labelOf(bank.account)}
-              balance={bank.startBalance}
-              min={bank.minBalance}
-              floor={bank.floor}
-              className="border-b border-border"
-            />
-          ))}
-          <DepositRow
-            label="合計"
-            balance={forecast.total.startBalance}
-            min={forecast.total.minBalance}
-            floor={forecast.total.floor}
-            className="font-semibold"
-          />
-        </tbody>
+        <tbody>{children}</tbody>
       </table>
       <div className="flex items-baseline justify-between border-t border-border pt-2.5 text-xs text-muted">
-        <span>{formatDay(forecast.to)}までの引き落とし</span>
-        <Amount value={withdrawals} className="text-sm text-ink" />
+        {footer}
       </div>
-      {forecast.unmappedCards.length > 0 && (
-        <Link
-          href="/settings"
-          className="flex items-center gap-0.5 pt-2 text-xs text-loss underline-offset-2 hover:underline"
-        >
-          {forecast.unmappedCards.map((card) => card.card.name).join("、")}
-          の引き落とし口座が未設定です
-          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        </Link>
-      )}
     </div>
+  );
+}
+
+// Two banks and the total: the fewest rows a forecast with a choice of
+// scope has.
+function DepositsSkeleton() {
+  const amount = <TextSkeleton sample="¥0,000,000" className="num ml-auto" />;
+  return (
+    <DepositsFrame
+      footer={
+        <>
+          <TextSkeleton sample="0/00までの引き落とし" />
+          <TextSkeleton sample="¥000,000" className="num text-sm" />
+        </>
+      }
+    >
+      {["0", "1", "total"].map((key) => (
+        <tr key={key} className={key === "total" ? "" : "border-b border-border"}>
+          <th scope="row" className={`${td} ${fill} text-left`}>
+            <TextSkeleton sample="A銀行" />
+          </th>
+          <td className={`${td} pl-3`}>{amount}</td>
+          <td className={`${td} pl-3`}>{amount}</td>
+        </tr>
+      ))}
+    </DepositsFrame>
   );
 }
 

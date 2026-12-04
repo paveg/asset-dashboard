@@ -668,6 +668,9 @@ function Row({
 }) {
   const muted = row.excluded && !row.isTransfer;
   const reason = uncountedReason(row);
+  // A closed row keeps to one line a line; the open row wraps, so a long
+  // name reads in full where it was tapped.
+  const clip = open ? "wrap-anywhere" : "truncate";
   return (
     <li className="border-b border-border last:border-b-0">
       <button
@@ -680,7 +683,7 @@ function Row({
       >
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={`truncate text-sm ${muted ? "text-muted" : ""}`}>
+            <span className={`text-sm ${clip} ${muted ? "text-muted" : ""}`}>
               {row.description || "（内容なし）"}
             </span>
             {row.isTransfer && (
@@ -691,7 +694,7 @@ function Row({
             )}
             {row.excluded && <Marker>計算対象外</Marker>}
           </span>
-          <span className="truncate text-xs text-muted">
+          <span className={`text-xs text-muted ${clip}`}>
             {categoryOf(row)}
             <span aria-hidden> · </span>
             {row.account.name}

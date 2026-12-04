@@ -250,3 +250,32 @@ export function floorSentence(projection: ScopeProjection): string {
       return `${formatDay(status.event.date)}の${status.event.description}の後、安全ライン ${floor} を下回ります`;
   }
 }
+
+// Two events can share every field, as two equal payments of one series on
+// one day, so a repeated key takes a count.
+export function eventKeys(events: CashEvent[]): [string, CashEvent][] {
+  const seen = new Map<string, number>();
+  return events.map((event) => {
+    const key = eventKey(event);
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
+    return [count === 0 ? key : `${key}-${count}`, event];
+  });
+}
+
+function eventKey(event: CashEvent): string {
+  switch (event.kind) {
+    case "card_withdrawal":
+      return `card-${event.card.externalId}-${event.statementMonth}-${event.date}`;
+    case "recurring":
+      return `recurring-${event.recurringFlowId}-${event.date}`;
+    case "manual":
+      return `manual-${event.manualFlowId}`;
+    case "loan_repayment":
+      return `loan-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}`;
+    case "income":
+      return `income-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
+    case "periodic":
+      return `periodic-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
+  }
+}
