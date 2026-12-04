@@ -1,6 +1,7 @@
-import { type IsoDate, type Yen } from "../types.ts";
+import * as v from "valibot";
+import { yenSchema, type IsoDate, type YearMonth, type Yen } from "../types.ts";
 import { addMonths, monthOf } from "./calendar.ts";
-import { expectedInflows, INCOME_MAJOR, INCOME_SERIES, paysLikeIncome } from "./income.ts";
+import { CARD_WITHDRAWAL_MINOR } from "./card-billing.ts";
 import { isLoanPayment } from "./loan-repayment.ts";
 import {
   AMOUNT_SPREAD,
@@ -9,7 +10,9 @@ import {
   dueMonthOf,
   isDueMonth,
   matchPayments,
+  MIN_PROJECTED_YEN,
   monthlySeries,
+  paysFixed,
   paysRegularly,
   paysSteadily,
   regularPayments,
@@ -20,13 +23,14 @@ import {
   type SeriesHistory,
   type SeriesKind,
 } from "./monthly-series.ts";
+import { ownMoves, plainDescription, type OwnMove } from "./own-moves.ts";
 
 // A flow expected on `date` from a series of bank transactions that are no
-// loan, income or card payment: a utility bill, a subscription, a transfer
-// between the user's own accounts. amount leaves accountExternalId when
-// negative and reaches it when positive. transferAccountExternalId is the
-// other bank of a transfer between two banks. categoryMinor is
-// MoneyForward's, or its categoryMajor for a transfer, which has none.
+// loan, income, card payment or move between the user's own banks: a utility
+// bill, a subscription, a transfer to securities. amount leaves
+// accountExternalId when negative and reaches it when positive.
+// categoryMinor is MoneyForward's, or its categoryMajor for a transfer,
+// which has none.
 export type ExpectedPeriodicFlow = {
   accountExternalId: string;
   description: string;
@@ -34,10 +38,32 @@ export type ExpectedPeriodicFlow = {
   date: IsoDate;
   amount: Yen;
   history: SeriesHistory;
-  transferAccountExternalId: string | null;
 };
 
-// A bill or a standing transfer is debited on its due date moved past a
+// One bank's side of a standing transfer, as its own transactions list it.
+export type TransferSide = {
+  accountExternalId: string;
+  description: string;
+  categoryMinor: string;
+};
+
+// The sides of a standing transfer still to post: both, or the one whose
+// bank has not listed it yet while the other bank has.
+export type PendingSides = "both" | "source" | "destination";
+
+// A standing transfer between two of the user's banks expected on `date`:
+// amount leaves source and reaches destination, on the pending sides.
+// history holds the payments of the side that leaves.
+export type ExpectedStandingTransfer = {
+  source: TransferSide;
+  destination: TransferSide;
+  date: IsoDate;
+  amount: Yen;
+  pending: PendingSides;
+  history: SeriesHistory;
+};
+
+// A bill or a savings plan is debited on its due date moved past a
 // weekend. One may be paid up to 10 days early, or debited again (再振替) up
 // to 10 days late after its debit failed. It must have paid each of its
 // three history months, three times on time, so an ATM withdrawal in two of
@@ -51,52 +77,60 @@ export const OUTFLOW_SERIES: SeriesKind = {
   onTimeMonths: 3,
 };
 
-// The kinds of series an outflow and an inflow form, tried in order: due
-// every other month, paid in all three of its due months in the six months
-// before this one, then due every month. An inflow is due like an income.
+// The kinds of series an outflow forms, tried in order: due every other
+// month, paid in all three of its due months in the six months before this
+// one, then due every month.
 const OUTFLOW_KINDS: readonly SeriesKind[] = [{ ...OUTFLOW_SERIES, period: 2 }, OUTFLOW_SERIES];
-const INFLOW_KINDS: readonly SeriesKind[] = [
-  { ...INCOME_SERIES, period: 2, paidMonths: 3 },
-  INCOME_SERIES,
-];
 
-// The earliest transaction expectedPeriodicFlows reads.
+// A standing transfer between two banks is debited on its due date moved
+// past a weekend, never early or late, each of its three history months.
+const STANDING_SERIES: SeriesKind = {
+  shifts: ["later"],
+  advanceDays: 0,
+  lateDays: 0,
+  period: 1,
+  paidMonths: 3,
+  onTimeMonths: 3,
+};
+
+// The earliest transaction expectedPeriodicFlows and expectedStandingTransfers
+// read.
 export function periodicHistoryStart(today: IsoDate): IsoDate {
-  return [...OUTFLOW_KINDS, ...INFLOW_KINDS]
+  return [...OUTFLOW_KINDS, STANDING_SERIES]
     .map((kind) => seriesHistoryStart(today, kind))
     .reduce((a, b) => (a < b ? a : b));
 }
 
-// The category MoneyForward gives a card's withdrawal it cannot link to the
-// card as a transfer.
-const CARD_WITHDRAWAL_MINOR = "カード引き落とし";
-
-// The flows expected from today through `to`, by date, of the bank
+// The outflows expected from today through `to`, by date, of the bank
 // transactions no other forecast reads:
 //
-// - Loan payments are loan-repayment.ts's, and inflows in the income
-//   category income.ts's.
+// - Loan payments are loan-repayment.ts's.
 // - A card's withdrawal comes from its statement or estimate, so a transfer
-//   to or from a card and an outflow in the card withdrawal category are left
-//   out.
-// - A transfer whose other side is unknown (未設定) may pay a card, so it
-//   forms no series. It only pays a due month of a series of its account,
-//   direction and description that paid nothing for that month, when its
-//   amount keeps the series' payments within AMOUNT_SPREAD of each other.
-// - Each bank is expected from its own transactions only. A transfer between
-//   two banks is an outflow of the bank it leaves and an inflow of the bank
-//   it reaches, whether or not that bank lists it as a transfer, so a side
-//   one bank has not imported yet is never expected from the other's.
+//   to a card and an outflow in the card withdrawal category are left out.
+// - A move between the user's own banks (see ownMoves) is theirs to make, so
+//   it is never expected here. expectedStandingTransfers expects the
+//   standing ones.
+// - An inflow is never expected here. Only an income is (see
+//   expectedIncomes), so money that may not come, as a refund, a partner's
+//   transfer or one of the same amount each month that nothing explains,
+//   never makes the forecast look better than it is.
+// - A transfer whose other side is unknown (未設定) may pay a card. It pays a
+//   due month of a series of its account and description that paid nothing
+//   for that month, when its amount keeps the series' payments within
+//   AMOUNT_SPREAD of each other.
 //
 // The rest form series (see monthlySeries) by account, description,
-// category, direction and the other side of a transfer, due every other
-// month when they pay so, else every month. An outflow is expected like a
-// loan repayment, and an inflow like an income, with its gates and amounts.
-// An outflow series is expected only while it pays regularly and steadily
-// (see monthly-series.ts), so spending on varying days or in varying
-// amounts, as at an ATM or a shop, is not. Its payment is the largest of the
-// latest months, and a due date already past without one is still owed, so
-// it moves to today, from last month on.
+// category, whether they are transfers and the other side of a transfer, due
+// every other month when they pay so, else every month. A series is expected
+// like a loan repayment, only while it pays regularly and steadily (see
+// monthly-series.ts), so spending on varying days or in varying amounts, as
+// at an ATM or a shop, is not. A transfer to securities or to an account
+// MoneyForward does not know, as a savings plan (積立), is expected the same
+// way, so a plan whose amount the user changed is still expected. Its
+// payment is the largest of the latest months, and a due date already past
+// without one is still owed, so it moves to today, from last month on.
+// Interest the user pays is expected as any outflow. An outflow under
+// MIN_PROJECTED_YEN is not expected.
 export function expectedPeriodicFlows({
   today,
   to,
@@ -106,69 +140,163 @@ export function expectedPeriodicFlows({
   to: IsoDate;
   transactions: BankTransaction[];
 }): ExpectedPeriodicFlow[] {
-  const rows = transactions
+  const moves = ownMoves(transactions).rows;
+  const others = transactions.filter((row) => !moves.has(row));
+  const rows = others
     .filter(isPeriodic)
     .map((row) => ({ ...row, categoryMinor: row.categoryMinor ?? row.categoryMajor }));
   // Each unlinked transfer pays one due month of one series at most.
-  const unlinked = new Set(transactions.filter(isUnlinkedTransfer));
+  const unlinked = new Set(others.filter(isUnlinkedTransfer));
   const groups = Map.groupBy(rows, (row) =>
-    JSON.stringify([row.amount < 0, row.counterpart?.externalId ?? null]),
+    JSON.stringify([row.isTransfer, row.counterpart?.externalId ?? null]),
   );
   return [...groups.values()]
-    .flatMap((payments) => {
-      const [first] = payments;
-      if (!first) return [];
-      const outflow = first.amount < 0;
-      const transferAccountExternalId =
-        first.counterpart?.type === "bank" ? first.counterpart.externalId : null;
-      return expectedSeries(payments, today, outflow).flatMap(({ series, kind }) => {
-        const paidSeries = withUnlinked({ series, kind, outflow, unlinked });
+    .flatMap((payments) =>
+      expectedSeries(payments, today).flatMap(({ series, kind }) => {
+        const paidSeries = withUnlinked({ series, kind, unlinked });
         const { accountExternalId, description, categoryMinor } = paidSeries;
         const history = seriesHistory(paidSeries);
-        const flows = outflow
-          ? expectedOutflows(paidSeries, today, to)
-          : expectedInflows(paidSeries, today, to);
-        return flows.map(({ date, amount }): ExpectedPeriodicFlow => ({
-          accountExternalId,
-          description,
-          categoryMinor,
-          date,
-          amount,
-          history,
-          transferAccountExternalId,
-        }));
-      });
-    })
+        return expectedOutflows(paidSeries, today, to)
+          .filter(({ amount }) => -amount >= MIN_PROJECTED_YEN)
+          .map(({ date, amount }): ExpectedPeriodicFlow => ({
+            accountExternalId,
+            description,
+            categoryMinor,
+            date,
+            amount,
+            history,
+          }));
+      }),
+    )
     .toSorted((a, b) => compare(a.date, b.date) || a.amount - b.amount);
 }
 
+// The standing transfers between the user's banks expected from this month
+// through `to`, by date. A standing transfer is a series (see monthlySeries)
+// of moves between two banks (see ownMoves), by the bank they leave and
+// reach and the description the bank they leave gives them. It is expected
+// only when, in each of the three months before this one, a move of one
+// amount, the same each month, left on its due date and reached the other
+// bank, with at most one other move of the series in those months (see
+// paysRegularly), so money moved at will is not, and when it moves at least
+// MIN_PROJECTED_YEN.
+//
+// A bank lists a month's move as a transaction of the side's description
+// and amount that pays that month (see dueMonthOf) and is no side of a move
+// with a third bank, so a refund or another move of the same amount is not
+// taken for it. A month whose move neither bank lists is expected on both
+// sides on the due date, and one both list is not. A month whose move one
+// bank lists and the other not yet is expected on the other side only: the
+// money already left the bank it leaves, or the bank it reaches already holds
+// it, so it is counted once.
+export function expectedStandingTransfers({
+  today,
+  to,
+  transactions,
+}: {
+  today: IsoDate;
+  to: IsoDate;
+  transactions: BankTransaction[];
+}): ExpectedStandingTransfer[] {
+  const { pairs } = ownMoves(transactions);
+  const otherBankOf = new Map(
+    pairs.flatMap(({ outflow, inflow }) => [
+      [outflow, inflow.accountExternalId],
+      [inflow, outflow.accountExternalId],
+    ]),
+  );
+  const moveOf = new Map<BankTransaction, OwnMove>(
+    pairs.map((move) => [
+      {
+        ...move.outflow,
+        categoryMinor: move.outflow.categoryMinor ?? move.outflow.categoryMajor,
+        counterpart: { externalId: move.inflow.accountExternalId, type: "bank" },
+      },
+      move,
+    ]),
+  );
+  const byDestination = Map.groupBy(moveOf.keys(), (row) => row.counterpart?.externalId);
+  return [...byDestination.values()]
+    .flatMap((payments) =>
+      monthlySeries({ payments, today, kind: STANDING_SERIES })
+        .filter(
+          (series) =>
+            series.regularCount === 1 && paysRegularly(series, today) && paysFixed(series),
+        )
+        .flatMap((series) => {
+          const latest = regularPayments(series, 1)?.payments[0];
+          const move = latest && moveOf.get(latest);
+          if (!move) return [];
+          const { inflow } = move;
+          const amount = v.parse(yenSchema, inflow.amount);
+          if (amount < MIN_PROJECTED_YEN) return [];
+          const source: TransferSide = {
+            accountExternalId: series.accountExternalId,
+            description: series.description,
+            categoryMinor: series.categoryMinor,
+          };
+          const destination: TransferSide = {
+            accountExternalId: inflow.accountExternalId,
+            description: inflow.description,
+            categoryMinor: inflow.categoryMinor ?? inflow.categoryMajor,
+          };
+          const listed = (
+            side: TransferSide,
+            other: TransferSide,
+            signed: number,
+            month: YearMonth,
+          ) =>
+            transactions.some(
+              (row) =>
+                row.accountExternalId === side.accountExternalId &&
+                plainDescription(row.description) === plainDescription(side.description) &&
+                row.amount === signed &&
+                (otherBankOf.get(row) ?? other.accountExternalId) === other.accountExternalId &&
+                dueMonthOf(series, row.date, OUTFLOW_SERIES) === month,
+            );
+          const history = seriesHistory(series);
+          const expected: ExpectedStandingTransfer[] = [];
+          for (let month = monthOf(today); month <= monthOf(to); month = addMonths(month, 1)) {
+            const date = dueDate(month, series.rule);
+            const left = listed(source, destination, -amount, month);
+            const reached = listed(destination, source, amount, month);
+            if (to < date || (left && reached)) continue;
+            const pending = left ? "destination" : reached ? "source" : "both";
+            expected.push({ source, destination, date, amount, pending, history });
+          }
+          return expected;
+        }),
+    )
+    .toSorted(
+      (a, b) =>
+        compare(a.date, b.date) ||
+        compare(a.source.accountExternalId, b.source.accountExternalId) ||
+        compare(a.source.description, b.source.description),
+    );
+}
+
 function isPeriodic(row: BankTransaction): boolean {
-  if (row.amount === 0 || isLoanPayment(row)) return false;
-  if (row.amount > 0 && row.categoryMajor === INCOME_MAJOR) return false;
+  if (row.amount >= 0 || isLoanPayment(row)) return false;
   if (row.categoryMinor === CARD_WITHDRAWAL_MINOR) return false;
   if (!row.isTransfer) return true;
   const other = row.counterpart?.type;
-  return other === "securities" || other === "bank";
+  return other === "securities" || other === undefined;
 }
 
 function isUnlinkedTransfer(row: BankTransaction): boolean {
-  return row.isTransfer && row.counterpart === null && row.amount !== 0;
+  return row.isTransfer && row.counterpart === null && row.amount < 0;
 }
 
-// The series of `payments` that pass the gates of their direction, each with
-// the kind it formed under: every other month where it pays so, else every
-// month.
+// The series of `payments` that pass the gates, each with the kind it formed
+// under: every other month where it pays so, else every month.
 function expectedSeries(
   payments: BankTransaction[],
   today: IsoDate,
-  outflow: boolean,
 ): { series: MonthlySeries; kind: SeriesKind }[] {
   const found = new Map<string, { series: MonthlySeries; kind: SeriesKind }>();
-  for (const kind of outflow ? OUTFLOW_KINDS : INFLOW_KINDS) {
+  for (const kind of OUTFLOW_KINDS) {
     for (const series of monthlySeries({ payments, today, kind })) {
-      const passes = outflow
-        ? paysRegularly(series, today) && paysSteadily(series)
-        : paysLikeIncome(series, today);
+      const passes = paysRegularly(series, today) && paysSteadily(series);
       const key = JSON.stringify([
         series.accountExternalId,
         series.description,
@@ -185,12 +313,10 @@ function expectedSeries(
 function withUnlinked({
   series,
   kind,
-  outflow,
   unlinked,
 }: {
   series: MonthlySeries;
   kind: SeriesKind;
-  outflow: boolean;
   unlinked: Set<BankTransaction>;
 }): MonthlySeries {
   const { least, most } = seriesHistory(series);
@@ -200,7 +326,6 @@ function withUnlinked({
     if (
       row.accountExternalId !== series.accountExternalId ||
       row.description !== series.description ||
-      row.amount < 0 !== outflow ||
       Math.max(most, size) > AMOUNT_SPREAD * Math.min(least, size)
     ) {
       continue;

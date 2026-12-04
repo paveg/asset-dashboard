@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNotNull, lte, max, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, lt, lte, max, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import * as v from "valibot";
 import { addDays } from "../domain/calendar.ts";
@@ -13,7 +13,11 @@ import {
 import { expectedIncomes, INCOME_SERIES } from "../domain/income.ts";
 import { expectedLoanRepayments, LOAN_SERIES } from "../domain/loan-repayment.ts";
 import { seriesHistoryStart, type BankTransaction } from "../domain/monthly-series.ts";
-import { expectedPeriodicFlows, periodicHistoryStart } from "../domain/periodic-flow.ts";
+import {
+  expectedPeriodicFlows,
+  expectedStandingTransfers,
+  periodicHistoryStart,
+} from "../domain/periodic-flow.ts";
 import type { Db } from "../index.ts";
 import { getSettlementBanks } from "./forecast-config.ts";
 import {
@@ -37,8 +41,8 @@ export type CashForecast = CashFlowProjection & { suggestions: TransferSuggestio
 // `from` and the day after each snapshot. `today` decides which billing
 // periods are still open. A scraped withdrawal lands on the card's configured
 // bank, else its derived one. Only a configured card has a billing rule, so
-// only it gets estimates. Loan repayments, incomes and periodic flows are
-// expected from each bank's own recent transactions. A scope without a
+// only it gets estimates. Loan repayments, incomes, periodic flows and
+// standing transfers are expected from the banks' recent transactions. A scope without a
 // configured floor has a floor of 0.
 export async function getCashForecast(
   db: Db,
@@ -204,12 +208,15 @@ export async function getCashForecast(
       spending,
     }),
     periodicFlows: expectedPeriodicFlows({ today, to, transactions: bankRows }),
+    standingTransfers: expectedStandingTransfers({ today, to, transactions: bankRows }),
   });
   return { ...projection, suggestions: suggestTransfers(projection) };
 }
 
-// The non-transfer transactions of the billed cards that fall in a billing
-// period withdrawn in [from, to].
+// The transactions of the billed cards that fall in a billing period
+// withdrawn in [from, to], but an inbound transfer, which is a bank paying
+// the card. An outbound one, such as a fund 積立 charged to the card, is
+// spending the card bills.
 async function cardSpending(
   db: Db,
   billings: (CardBilling & { cardAccountId: number })[],
@@ -238,7 +245,7 @@ async function cardSpending(
           transactions.accountId,
           billings.map((billing) => billing.cardAccountId),
         ),
-        eq(transactions.isTransfer, false),
+        or(eq(transactions.isTransfer, false), lt(transactions.amount, v.parse(yenSchema, 0))),
         countedTransaction,
         gte(transactions.date, start),
         lte(transactions.date, end),

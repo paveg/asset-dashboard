@@ -155,7 +155,7 @@ export function eventHref(event: CashEvent): ReturnType<typeof transactionsHref>
       return event.basis.kind === "estimated"
         ? transactionsHref(
             { kind: "range", from: event.basis.periodStart, to: event.basis.periodEnd },
-            { account: event.card.externalId, counted: true },
+            { account: event.card.externalId, billed: true },
           )
         : null;
     case "recurring":

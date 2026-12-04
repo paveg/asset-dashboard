@@ -7,9 +7,10 @@ import {
   type BankInput,
   type CardWithdrawal,
   type CashFlowInput,
+  type CashFlowProjection,
 } from "./cash-flow.ts";
 import type { LoanRepayment } from "./loan-repayment.ts";
-import type { ExpectedPeriodicFlow } from "./periodic-flow.ts";
+import type { ExpectedPeriodicFlow, ExpectedStandingTransfer } from "./periodic-flow.ts";
 
 const yen = (amount: number) => v.parse(yenSchema, amount);
 const day = (date: string) => v.parse(isoDateSchema, date);
@@ -93,10 +94,12 @@ function december(
   {
     cardWithdrawals = [],
     periodicFlows = [],
+    standingTransfers = [],
     totalFloor = 0,
   }: {
     cardWithdrawals?: CardWithdrawal[];
     periodicFlows?: ExpectedPeriodicFlow[];
+    standingTransfers?: ExpectedStandingTransfer[];
     totalFloor?: number;
   } = {},
 ): CashFlowInput {
@@ -107,6 +110,7 @@ function december(
     banks,
     cardWithdrawals,
     periodicFlows,
+    standingTransfers,
   };
 }
 
@@ -500,28 +504,61 @@ describe("projectCashFlow with an expected income", () => {
   });
 });
 
-function periodic(
-  accountExternalId: string,
-  date: string,
-  amount: number,
-  transferAccountExternalId: string | null = null,
-): ExpectedPeriodicFlow {
+const historyOf = (amount: number) => ({
+  months: 3,
+  first: day("2026-09-15"),
+  last: day("2026-11-16"),
+  least: yen(Math.abs(amount)),
+  most: yen(Math.abs(amount)),
+  payments: ["flow-09", "flow-10", "flow-11"],
+});
+
+function periodic(accountExternalId: string, date: string, amount: number): ExpectedPeriodicFlow {
   return {
     accountExternalId,
-    description: transferAccountExternalId === null ? "水道代" : "定額自動振替",
-    categoryMinor: transferAccountExternalId === null ? "水道代" : "振替",
+    description: "水道代",
+    categoryMinor: "水道代",
     date: day(date),
     amount: yen(amount),
-    history: {
-      months: 3,
-      first: day("2026-09-15"),
-      last: day("2026-11-16"),
-      least: yen(Math.abs(amount)),
-      most: yen(Math.abs(amount)),
-      payments: ["flow-09", "flow-10", "flow-11"],
-    },
-    transferAccountExternalId,
+    history: historyOf(amount),
   };
+}
+
+// A standing transfer of `amount` from `source` to `destination` on `date`,
+// pending on both sides unless `pending` says otherwise.
+function standing(
+  source: string,
+  destination: string,
+  date: string,
+  amount: number,
+  pending: ExpectedStandingTransfer["pending"] = "both",
+): ExpectedStandingTransfer {
+  return {
+    source: { accountExternalId: source, description: "定額自動振替", categoryMinor: "振替" },
+    destination: { accountExternalId: destination, description: "振込1", categoryMinor: "未分類" },
+    date: day(date),
+    amount: yen(amount),
+    pending,
+    history: historyOf(amount),
+  };
+}
+
+// A standing transfer of 50,000 from a to b on 12/1 still to post on one
+// side, with the banks' snapshots on balanceDates.
+function sides(pending: "source" | "destination", balanceDates: { a: string; b: string }) {
+  return projectCashFlow(
+    december(
+      [
+        bank("a", 300_000, { balanceDate: balanceDates.a }),
+        bank("b", 10_000, { balanceDate: balanceDates.b }),
+      ],
+      { standingTransfers: [standing("a", "b", "2026-12-01", 50_000, pending)] },
+    ),
+  );
+}
+
+function sideEvents({ banks }: CashFlowProjection) {
+  return banks.map(({ events }) => events.map(({ date, amount }) => ({ date, amount })));
 }
 
 describe("projectCashFlow with a periodic flow", () => {
@@ -545,20 +582,100 @@ describe("projectCashFlow with a periodic flow", () => {
     ]);
   });
 
-  it("moves each side of a transfer between banks only in its own bank", () => {
+  it("moves a standing transfer out of one bank and into the other, and leaves the total be", () => {
     const projection = projectCashFlow(
-      december([bank("a", 300_000), bank("b", 10_000)], {
-        periodicFlows: [periodic("a", "2026-12-25", -50_000, "b")],
+      december([bank("a", 300_000), bank("b", 10_000, { floor: 30_000 })], {
+        standingTransfers: [standing("a", "b", "2026-12-25", 50_000)],
+        totalFloor: 305_000,
       }),
     );
     const [a, b] = projection.banks;
 
-    expect(a?.events.map(({ date, amount }) => ({ date, amount }))).toEqual([
-      { date: "2026-12-25", amount: -50_000 },
+    expect(a?.events).toEqual([
+      {
+        kind: "periodic",
+        accountExternalId: "a",
+        transferAccountExternalId: "b",
+        categoryMinor: "振替",
+        history: historyOf(50_000),
+        date: "2026-12-25",
+        amount: -50_000,
+        description: "定額自動振替",
+        balanceAfter: 250_000,
+      },
     ]);
-    // b expects no side of its own, so the total dips by the transfer.
-    expect(b?.events).toEqual([]);
-    expect(projection.total).toMatchObject({ startBalance: 310_000, endBalance: 260_000 });
+    expect(b?.events).toEqual([
+      {
+        kind: "periodic",
+        accountExternalId: "b",
+        transferAccountExternalId: "a",
+        categoryMinor: "未分類",
+        history: historyOf(50_000),
+        date: "2026-12-25",
+        amount: 50_000,
+        description: "振込1",
+        balanceAfter: 60_000,
+      },
+    ]);
+    // The total never dips by the transfer, even within its day.
+    expect(projection.total).toMatchObject({
+      startBalance: 310_000,
+      endBalance: 310_000,
+      minBalance: 310_000,
+      floorBreachDate: null,
+      events: [],
+    });
+  });
+
+  it("moves neither side of a standing transfer either bank's snapshot shows did not happen", () => {
+    for (const [aDate, bDate] of [
+      ["2026-12-26", "2026-11-30"],
+      ["2026-11-30", "2026-12-26"],
+    ] as const) {
+      const projection = projectCashFlow({
+        ...december(
+          [bank("a", 300_000, { balanceDate: aDate }), bank("b", 10_000, { balanceDate: bDate })],
+          { standingTransfers: [standing("a", "b", "2026-12-25", 50_000)] },
+        ),
+      });
+
+      expect(projection.banks.flatMap(({ events }) => events)).toEqual([]);
+    }
+    // Both snapshots before its date: it lands on its date in both.
+    const projection = projectCashFlow(
+      december([bank("a", 300_000), bank("b", 10_000)], {
+        standingTransfers: [standing("a", "b", "2026-12-25", 50_000)],
+      }),
+    );
+    expect(
+      projection.banks.flatMap(({ events }) =>
+        events.map(({ date, amount }) => ({ date, amount })),
+      ),
+    ).toEqual([
+      { date: "2026-12-25", amount: -50_000 },
+      { date: "2026-12-25", amount: 50_000 },
+    ]);
+  });
+
+  it("moves the one side of a standing transfer the other bank already lists, and the total with it", () => {
+    // b holds December's already, and a's 11/30 balance still holds it.
+    const stale = sides("source", { a: "2026-11-30", b: "2026-12-01" });
+    expect(sideEvents(stale)).toEqual([[{ date: "2026-12-01", amount: -50_000 }], []]);
+    expect(stale.total.endBalance).toBe(260_000);
+    // A charge dated before a's snapshot is still owed.
+    expect(sideEvents(sides("source", { a: "2026-12-03", b: "2026-12-03" }))).toEqual([
+      [{ date: "2026-12-04", amount: -50_000 }],
+      [],
+    ]);
+    // a's side left on 12/1, and b's 11/30 balance does not hold it yet.
+    const arriving = sides("destination", { a: "2026-12-01", b: "2026-11-30" });
+    expect(sideEvents(arriving)).toEqual([[], [{ date: "2026-12-01", amount: 50_000 }]]);
+    expect(arriving.total.endBalance).toBe(360_000);
+    // b synced on 12/1 without it, so it is not counted on to arrive.
+    expect(sideEvents(sides("destination", { a: "2026-12-01", b: "2026-12-01" }))).toEqual([
+      [],
+      [],
+    ]);
   });
 
   it("still charges a bill dated before the snapshot, and drops an inflow there", () => {

@@ -308,8 +308,8 @@ function Filters({
   const minors = categories.find((option) => option.major === view.category)?.minors ?? [];
   const minorKnown = view.minor === null || minors.includes(view.minor.name);
   // The panel's filters show as chips on a phone while it is closed. A
-  // drill-down's counted and ids have no control in the panel, so their
-  // chips show everywhere.
+  // drill-down's counted, billed and ids have no control in the panel, so
+  // their chips show everywhere.
   const chips = [
     !open &&
       view.account !== null && {
@@ -337,6 +337,12 @@ function Filters({
       key: "counted",
       label: "収支に数える明細",
       clear: { counted: false },
+      panel: false,
+    },
+    view.billed && {
+      key: "billed",
+      label: "カードの請求に入る明細",
+      clear: { billed: false },
       panel: false,
     },
     view.ids !== null && {
