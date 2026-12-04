@@ -8,8 +8,9 @@ import type { BankTransaction } from "./monthly-series.ts";
 
 const day = (date: string) => v.parse(isoDateSchema, date);
 
+// externalId names the date and amount unless overridden.
 function payment(date: string, overrides: Partial<BankTransaction> = {}): BankTransaction {
-  return {
+  const row = {
     accountExternalId: "bank",
     date: day(date),
     amount: v.parse(yenSchema, -38_500),
@@ -20,6 +21,7 @@ function payment(date: string, overrides: Partial<BankTransaction> = {}): BankTr
     counterpart: null,
     ...overrides,
   };
+  return { externalId: `${row.date} ${row.amount}`, ...row };
 }
 
 // Today is Thursday 2026-12-03, so September through November decide which
@@ -41,7 +43,14 @@ it("repeats the latest payment on the series' day each month, moved past a weeke
     categoryMinor: "自動車ローン",
     amount: 38_500,
     lastPaymentDate: "2026-11-24",
-    history: { months: 2, first: "2026-10-23", last: "2026-11-24", least: 38_500, most: 40_000 },
+    history: {
+      months: 2,
+      first: "2026-10-23",
+      last: "2026-11-24",
+      least: 38_500,
+      most: 40_000,
+      payments: ["2026-10-23 -40000", "2026-11-24 -38500"],
+    },
   };
 
   expect(

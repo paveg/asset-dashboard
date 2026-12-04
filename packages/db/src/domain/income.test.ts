@@ -9,8 +9,9 @@ import type { BankTransaction } from "./monthly-series.ts";
 const day = (date: string) => v.parse(isoDateSchema, date);
 const yen = (amount: number) => v.parse(yenSchema, amount);
 
+// externalId names the date and amount unless overridden.
 function income(date: string, overrides: Partial<BankTransaction> = {}): BankTransaction {
-  return {
+  const row = {
     accountExternalId: "bank",
     date: day(date),
     amount: yen(300_000),
@@ -21,6 +22,7 @@ function income(date: string, overrides: Partial<BankTransaction> = {}): BankTra
     counterpart: null,
     ...overrides,
   };
+  return { externalId: `${row.date} ${row.amount}`, ...row };
 }
 
 function expected(
@@ -52,7 +54,14 @@ it("expects a month-end salary on the last weekday of each month", () => {
     description: "給与 テスト商事",
     categoryMinor: "給与",
     amount: 300_000,
-    history: { months: 3, first: "2026-09-30", last: "2026-11-30", least: 300_000, most: 300_000 },
+    history: {
+      months: 3,
+      first: "2026-09-30",
+      last: "2026-11-30",
+      least: 300_000,
+      most: 300_000,
+      payments: ["2026-09-30 300000", "2026-10-30 300000", "2026-11-30 300000"],
+    },
   };
 
   expect(expected([income("2026-09-30"), income("2026-10-30"), income("2026-11-30")])).toEqual([

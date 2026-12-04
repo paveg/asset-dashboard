@@ -126,6 +126,14 @@ export const liabilitySnapshots = sqliteTable("liability_snapshots", {
   items: text("items", { mode: "json" }).$type<LiabilityItem[]>().notNull(),
 });
 
+// Each day whose 明細 a run read whole on MoneyForward's /cf, and when it
+// last did: the result's fetchedAt, as a UTC instant, so a later read sorts
+// last. A day without a row was never read, or not since this table began.
+export const cashFlowReads = sqliteTable("cash_flow_reads", {
+  date: text("date").$type<IsoDate>().primaryKey(),
+  fetchedAt: text("fetched_at").notNull(),
+});
+
 // User config tables. The config routes are their only writer.
 
 // How a card settles: the bank it withdraws from and, once set, its billing

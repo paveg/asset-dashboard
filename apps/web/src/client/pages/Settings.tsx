@@ -104,8 +104,8 @@ function CardRow({
   return (
     <li className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0 lg:flex-row lg:items-end lg:gap-4">
       <div className="flex min-w-0 flex-col lg:w-48 lg:self-center">
-        <span className="truncate font-bold">{row.card.name}</span>
-        <span className="truncate text-xs text-muted">{row.card.institution}</span>
+        <span className="font-bold wrap-anywhere">{row.card.name}</span>
+        <span className="text-xs wrap-anywhere text-muted">{row.card.institution}</span>
       </div>
       <div className="grid min-w-0 grow grid-cols-3 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <Picker

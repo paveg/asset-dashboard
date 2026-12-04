@@ -184,6 +184,15 @@ const transactionListSchema = v.object({
   transactions: v.array(v.object({ externalId: v.string() })),
 });
 
+// When a month's 明細 were last read, as the 明細 screen's pill shows it.
+async function readAt(now: string, month: string) {
+  const list = v.parse(
+    v.object({ readAt: v.nullable(v.string()) }),
+    await api(now, `/api/transactions?month=${month}`),
+  );
+  return list.readAt;
+}
+
 // The ids of a month's 明細, newest first.
 async function transactionIds(now: string, query: string) {
   const list = v.parse(transactionListSchema, await api(now, `/api/transactions?${query}`));
@@ -234,7 +243,14 @@ const loanInDecember = {
   kind: "loan_repayment",
   categoryMinor: "自動車ローン",
   lastPaymentDate: "2026-11-30",
-  history: { months: 3, first: "2026-09-30", last: "2026-11-30", least: 35_000, most: 35_000 },
+  history: {
+    months: 3,
+    first: "2026-09-30",
+    last: "2026-11-30",
+    least: 35_000,
+    most: 35_000,
+    payments: ["mf-loan-09", "mf-loan-10", "mf-loan-11"],
+  },
   date: "2026-12-31",
   accountExternalId: "mf-bank-1",
   amount: -35_000,
@@ -245,7 +261,14 @@ const waterBillOn = (date: string) => ({
   accountExternalId: "mf-bank-1",
   transferAccountExternalId: null,
   categoryMinor: "水道代",
-  history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
+  history: {
+    months: 3,
+    first: "2026-09-15",
+    last: "2026-11-16",
+    least: 2_233,
+    most: 3_300,
+    payments: ["mf-water-09", "mf-water-10", "mf-water-11"],
+  },
   date,
   amount: -3_300,
   description: "水道料金",
@@ -614,6 +637,13 @@ describe("the crawler against the fake MoneyForward", () => {
       },
       netWorth: 842_000,
     });
+  });
+
+  // Day 2 read September through December, and day 3 November and December.
+  it("day 3: each month's copy is as old as the run that last read it", async () => {
+    expect(await readAt(NOW.day3, "2026-09")).toMatch(/^2026-12-04T/);
+    expect(await readAt(NOW.day3, "2026-11")).toMatch(/^2026-12-07T/);
+    expect(await readAt(NOW.day3, "2026-08")).toBeNull();
   });
 
   // The forecast's water bill still reads September's 2,233 as the least.

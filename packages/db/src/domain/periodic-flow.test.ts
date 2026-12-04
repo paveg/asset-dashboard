@@ -8,8 +8,9 @@ import { expectedPeriodicFlows, periodicHistoryStart } from "./periodic-flow.ts"
 const day = (date: string) => v.parse(isoDateSchema, date);
 const yen = (amount: number) => v.parse(yenSchema, amount);
 
+// externalId names the date and amount unless overridden.
 function row(date: string, amount: number, overrides: Partial<BankTransaction> = {}) {
-  return {
+  const fields = {
     accountExternalId: "bank",
     date: day(date),
     amount: yen(amount),
@@ -19,7 +20,8 @@ function row(date: string, amount: number, overrides: Partial<BankTransaction> =
     isTransfer: false,
     counterpart: null,
     ...overrides,
-  } satisfies BankTransaction;
+  };
+  return { externalId: `${fields.date} ${fields.amount}`, ...fields } satisfies BankTransaction;
 }
 
 function transfer(
@@ -60,7 +62,14 @@ it("expects a utility bill at the largest of its latest months", () => {
       categoryMinor: "水道代",
       date: "2026-12-15",
       amount: -3_300,
-      history: { months: 3, first: "2026-09-15", last: "2026-11-16", least: 2_233, most: 3_300 },
+      history: {
+        months: 3,
+        first: "2026-09-15",
+        last: "2026-11-16",
+        least: 2_233,
+        most: 3_300,
+        payments: ["2026-09-15 -2233", "2026-10-15 -3300", "2026-11-16 -2810"],
+      },
       transferAccountExternalId: null,
     },
     expect.objectContaining({ date: "2027-01-15", amount: -3_300 }),
@@ -135,7 +144,7 @@ it("expects each side of a transfer between two banks from its own bank", () => 
       categoryMinor: "振替",
       date: "2026-12-25",
       amount: -50_000,
-      history,
+      history: { ...history, payments: leaving.map(({ externalId }) => externalId) },
       transferAccountExternalId: "savings",
     },
     {
@@ -144,7 +153,7 @@ it("expects each side of a transfer between two banks from its own bank", () => 
       categoryMinor: "振替",
       date: "2026-12-25",
       amount: 50_000,
-      history,
+      history: { ...history, payments: reaching.map(({ externalId }) => externalId) },
       transferAccountExternalId: "bank",
     },
   ]);
@@ -538,7 +547,7 @@ function januaryOwed(first: string, last: string, months: number) {
     expect.objectContaining({
       date: "2027-01-04",
       amount: -30_000,
-      history: { months, first, last, least: 30_000, most: 30_000 },
+      history: expect.objectContaining({ months, first, last, least: 30_000, most: 30_000 }),
     }),
   ];
 }

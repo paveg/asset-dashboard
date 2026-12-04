@@ -1,9 +1,19 @@
-import { isoDateSchema, yenSchema, type AccountSummary } from "@asset-dashboard/db/types";
+import {
+  isoDateSchema,
+  yearMonthSchema,
+  yenSchema,
+  type AccountSummary,
+} from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import type { CashEvent, ScopeProjection } from "@asset-dashboard/db/domain/cash-flow";
+import type {
+  CashEvent,
+  ScopeProjection,
+  WithdrawalBasis,
+} from "@asset-dashboard/db/domain/cash-flow";
 import {
   bankLabels,
+  eventHref,
   eventTag,
   floorSentence,
   isWithdrawal,
@@ -13,6 +23,7 @@ import {
   withdrawalTag,
   type CashForecast,
 } from "./cash-scope.ts";
+import { NO_FILTERS, parseView } from "./transaction-view.ts";
 
 const date = (value: string) => v.parse(isoDateSchema, value);
 const yen = (value: number) => v.parse(yenSchema, value);
@@ -251,6 +262,7 @@ const history = (first: string, last: string, least: number, most: number) => ({
   last: date(last),
   least: yen(least),
   most: yen(most),
+  payments: ["september", "october", "november"],
 });
 
 function periodic(amount: number, transferAccountExternalId: string | null): CashEvent {
@@ -319,5 +331,50 @@ describe("isWithdrawal", () => {
     expect(isWithdrawal(periodic(1_000, null))).toBe(false);
     expect(isWithdrawal(periodic(-50_000, "savings"))).toBe(false);
     expect(isWithdrawal(periodic(50_000, "bank"))).toBe(false);
+  });
+});
+
+// The view of the 明細 an event opens, as the screen reads its link, or null.
+function viewOfHref(event: CashEvent) {
+  const href = eventHref(event);
+  return href === null
+    ? null
+    : parseView(
+        new URL(href, "https://example.com").searchParams,
+        v.parse(yearMonthSchema, "2026-12"),
+      );
+}
+
+describe("eventHref", () => {
+  it("opens the payments of the history an expected flow's tag names, and no other", () => {
+    expect(viewOfHref(periodic(-3_300, null))).toEqual({
+      period: { kind: "range", from: "2026-09-15", to: "2026-11-16" },
+      ...NO_FILTERS,
+      account: "bank",
+      ids: ["september", "october", "november"],
+    });
+  });
+
+  it("opens a card's spending over the billing period its estimate sums, and nothing for a statement", () => {
+    const withdrawal = (basis: WithdrawalBasis): CashEvent => ({
+      kind: "card_withdrawal",
+      accountExternalId: "bank",
+      card: { externalId: "card", name: "カード", institution: "Aカード" },
+      statementMonth: v.parse(yearMonthSchema, "2026-11"),
+      basis,
+      date: date("2026-12-10"),
+      amount: yen(-20_000),
+      description: "カード",
+      balanceAfter: yen(480_000),
+    });
+    const period = { periodStart: date("2026-10-16"), periodEnd: date("2026-11-15") };
+
+    expect(viewOfHref(withdrawal({ kind: "estimated", ...period, open: false }))).toEqual({
+      period: { kind: "range", from: "2026-10-16", to: "2026-11-15" },
+      ...NO_FILTERS,
+      account: "card",
+      counted: true,
+    });
+    expect(viewOfHref(withdrawal({ kind: "confirmed" }))).toBeNull();
   });
 });

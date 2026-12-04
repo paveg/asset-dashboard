@@ -121,6 +121,7 @@ export async function getCashForecast(
       .where(isNotNull(cardSettlementAccounts.closingDay)),
     db
       .select({
+        externalId: transactions.externalId,
         accountExternalId: accounts.externalId,
         date: transactions.date,
         amount: transactions.amount,

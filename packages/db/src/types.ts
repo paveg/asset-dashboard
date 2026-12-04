@@ -314,12 +314,13 @@ export type MonthlySummary = CashflowMonth & {
 export const TRANSACTION_KINDS = ["income", "expense", "transfer"] as const;
 export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
 
-// What a 明細 list may narrow a month to. category is a major category. q
-// matches part of the description. Without includeExcluded, a 計算対象外 row
-// is left out unless it is a transfer, which MoneyForward leaves out of its
-// totals either way.
+// What a 明細 list may narrow its days, from through to, to. category is a
+// major category. q matches part of the description. Without
+// includeExcluded, a 計算対象外 row is left out unless it is a transfer,
+// which MoneyForward leaves out of its totals either way.
 export type TransactionFilter = {
-  month: YearMonth;
+  from: IsoDate;
+  to: IsoDate;
   account?: string;
   category?: string;
   kind?: TransactionKind;
@@ -329,23 +330,30 @@ export type TransactionFilter = {
 
 export type AccountRef = { externalId: string; name: string; type: AccountType };
 
-// One month of MoneyForward's 明細, newest first. moneyforwardUrl opens the
-// month on MoneyForward's /cf.
+export type TransactionRow = {
+  externalId: string;
+  date: IsoDate;
+  amount: Yen;
+  description: string;
+  categoryMajor: string;
+  categoryMinor: string | null;
+  isTransfer: boolean;
+  excluded: boolean;
+  account: AccountRef;
+  counterpart: AccountRef | null;
+};
+
+// MoneyForward's 明細 from through to, newest first. moneyforwardUrl opens
+// the month of from on MoneyForward's /cf. readAt is how old the copy of
+// these days is: the oldest of their last reads (see cashFlowReads), the
+// days after today left out, as they hold no 明細 yet. It is null when one
+// of the days was never read, or when every day is after today.
 export type TransactionList = {
-  month: YearMonth;
+  from: IsoDate;
+  to: IsoDate;
   moneyforwardUrl: string;
-  transactions: {
-    externalId: string;
-    date: IsoDate;
-    amount: Yen;
-    description: string;
-    categoryMajor: string;
-    categoryMinor: string | null;
-    isTransfer: boolean;
-    excluded: boolean;
-    account: AccountRef;
-    counterpart: AccountRef | null;
-  }[];
+  readAt: string | null;
+  transactions: TransactionRow[];
 };
 
 // date is the newest snapshot date summed and oldestDate the oldest.

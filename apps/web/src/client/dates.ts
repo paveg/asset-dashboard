@@ -69,6 +69,34 @@ export function formatAxisMonth(month: YearMonth): string {
   return `${month.slice(0, 4)}/${Number(month.slice(5, 7))}`;
 }
 
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+// "2026-12-04" reads "12/4（金）".
+export function formatDayWithWeekday(date: IsoDate): string {
+  return `${formatDay(date)}（${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}）`;
+}
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// An instant as the clock in Japan reads it: "2026-12-03T15:52:00Z" reads
+// "12/4 0:52".
+export function formatJstTime(instant: string): string {
+  const jst = new Date(Date.parse(instant) + JST_OFFSET_MS);
+  const minutes = String(jst.getUTCMinutes()).padStart(2, "0");
+  return `${jst.getUTCMonth() + 1}/${jst.getUTCDate()} ${jst.getUTCHours()}:${minutes}`;
+}
+
+// How long before `now` an instant was: "たった今", "12分前", "3時間前",
+// "2日前".
+export function formatAge(instant: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(instant)) / 60_000);
+  if (minutes < 1) return "たった今";
+  if (minutes < 60) return `${minutes}分前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}時間前`;
+  return `${Math.floor(hours / 24)}日前`;
+}
+
 // Days from `from` to `to`, counting neither end: 12-01 to 12-10 is 9.
 export function daysBetween(from: IsoDate, to: IsoDate): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;

@@ -1,13 +1,14 @@
 import { and, between, count, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { jstDateOf } from "../domain/calendar.ts";
+import { addDays, jstDateOf } from "../domain/calendar.ts";
 import type { Db } from "../index.ts";
 import {
   accounts,
   assetHistory,
   assetSnapshots,
   cardWithdrawals,
+  cashFlowReads,
   holdings,
   holdingSnapshots,
   liabilitySnapshots,
@@ -48,7 +49,9 @@ function looksShort({ stored, missing, listed }: PeriodCounts): boolean {
 // transaction of a covered account that the result leaves out is marked
 // missing, unless the period looksShort: such a period marks nothing and is
 // returned in deletionSkipped. A transaction the result lists is shown again.
-// A transaction without excluded keeps its stored flag.
+// A transaction without excluded keeps its stored flag. Each day of a period
+// that does not look short is recorded as read at fetchedAt, in UTC, unless a
+// later read of the day is already recorded.
 export async function saveScrapeResult(
   db: Db,
   result: ScrapeResult,
@@ -115,6 +118,10 @@ export async function saveScrapeResult(
       return { ...period, stored: stored?.count ?? 0, missing: stored?.missing ?? 0, listed };
     }),
   );
+
+  const fetchedAt = new Date(result.fetchedAt).toISOString();
+  const readDays = new Set(periods.filter((period) => !looksShort(period)).flatMap(daysOf));
+  const readRows = [...readDays].map((date) => ({ date, fetchedAt }));
 
   const statements: BatchItem<"sqlite">[] = [
     ...chunkByBoundParameters(result.accounts).map((rows) =>
@@ -240,11 +247,28 @@ export async function saveScrapeResult(
               set: { items: excluded(liabilitySnapshots.items) },
             }),
         ]),
+    ...chunkByBoundParameters(readRows).map((rows) =>
+      db
+        .insert(cashFlowReads)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: cashFlowReads.date,
+          set: {
+            fetchedAt: sql`max(${cashFlowReads.fetchedAt}, ${excluded(cashFlowReads.fetchedAt)})`,
+          },
+        }),
+    ),
   ];
 
   const [first, ...rest] = statements;
   if (first) await db.batch([first, ...rest]);
   return { deletionSkipped: periods.filter(looksShort) };
+}
+
+function daysOf({ start, end }: Period): Period["start"][] {
+  const days = [];
+  for (let date = start; date <= end; date = addDays(date, 1)) days.push(date);
+  return days;
 }
 
 // The stored 計算対象外 flag of each transaction stored under these ids. A

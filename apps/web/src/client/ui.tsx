@@ -1,8 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
 import { CircleAlert, Info, RotateCw, type LucideIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { formatYen, toneClass, type Sign, type Tone } from "./money.ts";
+import { navigate, type Href } from "./router.ts";
 
 export function Card({
   label,
@@ -150,32 +151,88 @@ export function LoadError({ retry }: { retry: () => void }) {
   );
 }
 
-// Picks one period for a chart.
+// A square icon button beside a month heading, such as 前の月.
+export function MonthButton({
+  label,
+  disabled = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-[10px] border border-border bg-surface text-ink disabled:cursor-default disabled:text-border"
+    >
+      {children}
+    </button>
+  );
+}
+
+// A link to a screen of the app. A plain click opens it in place; a click
+// with a modifier key, or a middle click, is left to the browser.
+export function Link({
+  href,
+  className,
+  label,
+  children,
+}: {
+  href: Href;
+  className?: string;
+  label?: string;
+  children: ReactNode;
+}) {
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(href);
+  };
+  return (
+    <a href={href} onClick={onClick} aria-label={label} className={className}>
+      {children}
+    </a>
+  );
+}
+
+// Picks one of a few options, such as a period for a chart.
 export function RangeSwitch<K extends string>({
   options,
   value,
   onChange,
+  label = "期間",
 }: {
   options: readonly { key: K; label: string }[];
   value: K;
   onChange: (key: K) => void;
+  label?: string;
 }) {
   return (
     <fieldset
-      aria-label="期間"
+      aria-label={label}
       className="m-0 flex min-w-0 shrink-0 rounded-lg border-0 bg-bg p-0.5"
     >
-      {options.map(({ key, label }) => (
+      {options.map((option) => (
         <button
-          key={key}
+          key={option.key}
           type="button"
-          aria-pressed={key === value}
-          onClick={() => onChange(key)}
+          aria-pressed={option.key === value}
+          onClick={() => onChange(option.key)}
           className={`h-8 cursor-pointer rounded-md px-3 text-xs ${
-            key === value ? "bg-surface font-bold text-ink shadow-xs" : "text-muted hover:text-ink"
+            option.key === value
+              ? "bg-surface font-bold text-ink shadow-xs"
+              : "text-muted hover:text-ink"
           }`}
         >
-          {label}
+          {option.label}
         </button>
       ))}
     </fieldset>

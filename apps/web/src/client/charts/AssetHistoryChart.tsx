@@ -93,7 +93,7 @@ export function AssetHistoryChart({ points }: { points: NetWorthHistoryPoint[] }
                 aria-hidden
                 className={`size-2.5 shrink-0 rounded-[3px] ${layer.series.swatch}`}
               />
-              <span className="min-w-0 grow truncate">{layer.label}</span>
+              <span className="min-w-0 grow wrap-anywhere">{layer.label}</span>
               <Amount value={amount} tone={amount === 0 ? "muted" : undefined} />
               {plus !== 0 && minus !== 0 && (
                 <span className="basis-full text-right text-xs text-muted">

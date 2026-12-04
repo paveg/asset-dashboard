@@ -1,7 +1,39 @@
-import { yearMonthSchema } from "@asset-dashboard/db/types";
+import { isoDateSchema, yearMonthSchema } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { currentMonth, defaultMonth, parseMonth, parseStoredMonth, shiftMonth } from "./dates.ts";
+import {
+  currentMonth,
+  defaultMonth,
+  formatAge,
+  formatDayWithWeekday,
+  formatJstTime,
+  parseMonth,
+  parseStoredMonth,
+  shiftMonth,
+} from "./dates.ts";
+
+describe("formatJstTime", () => {
+  it("reads an instant on the clock in Japan, across the date line", () => {
+    expect(formatJstTime("2026-12-03T15:52:00.000Z")).toBe("12/4 0:52");
+    expect(formatJstTime("2026-12-31T14:59:00Z")).toBe("12/31 23:59");
+  });
+});
+
+describe("formatAge", () => {
+  const now = new Date("2026-12-04T03:00:00Z");
+  it("says how long ago in the largest whole unit", () => {
+    expect(formatAge("2026-12-04T02:59:30Z", now)).toBe("たった今");
+    expect(formatAge("2026-12-04T02:48:00Z", now)).toBe("12分前");
+    expect(formatAge("2026-12-03T23:30:00Z", now)).toBe("3時間前");
+    expect(formatAge("2026-12-02T02:00:00Z", now)).toBe("2日前");
+  });
+});
+
+describe("formatDayWithWeekday", () => {
+  it("adds the weekday", () => {
+    expect(formatDayWithWeekday(v.parse(isoDateSchema, "2026-12-04"))).toBe("12/4（金）");
+  });
+});
 
 const month = (value: string) => v.parse(yearMonthSchema, value);
 

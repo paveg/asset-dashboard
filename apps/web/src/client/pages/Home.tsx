@@ -3,9 +3,10 @@ import type { CashEvent } from "@asset-dashboard/db/domain/cash-flow";
 import type { LatestAssets, MonthlySummary, NetWorthHistoryPoint } from "@asset-dashboard/db/types";
 import { useLocalStorage } from "@mantine/hooks";
 import { ArrowLeftRight, ChevronRight, Inbox } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useApi, type ApiState } from "../api.ts";
 import {
+  eventHref,
   eventTag,
   floorSentence,
   isWithdrawal,
@@ -27,13 +28,13 @@ import { StepLine } from "../charts/StepLine.tsx";
 import { currentMonth, formatAxisMonth, formatDay, formatMonth, shiftMonth } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
 import { monthlyHref } from "../report-month.ts";
-import { navigate } from "../router.ts";
 import {
   Amount,
   Card,
   CardTitle,
   Hint,
   InfoButton,
+  Link,
   LoadError,
   Notice,
   Skeleton,
@@ -222,7 +223,7 @@ function Suggestions({ view }: { view: ScopeView }) {
 }
 
 // Amount columns size to their amounts. The text column takes the rest and
-// truncates: max-w-0 lets it shrink below its content.
+// wraps: max-w-0 lets it shrink below its content.
 const th = "py-1.5 text-[11px] font-normal text-muted";
 const td = "py-2.5";
 const fill = "w-full max-w-0";
@@ -296,19 +297,34 @@ function eventKey(event: CashEvent): string {
 function EventRow({ event, floor }: { event: CashEvent; floor: number }) {
   const tone = balanceTone(event.balanceAfter, floor);
   const tag = eventTag(event);
+  const href = eventHref(event);
   return (
     <tr className="border-b border-border">
       <td className={`${td} num pr-3 whitespace-nowrap text-muted`}>{formatDay(event.date)}</td>
-      <td className={`${td} ${fill}`}>
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate">{event.description}</span>
-          {tag && (
-            <Tip
-              content={tag.tip}
-              className="shrink-0 border border-border px-1.5 text-[11px] text-muted"
+      {/* The link's hit area stretches over the whole cell, at least 44px
+          tall, and the tag sits above it. */}
+      <td className={`${td} ${fill} relative h-11`}>
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {href === null ? (
+            <span className="wrap-anywhere">{event.description}</span>
+          ) : (
+            <Link
+              href={href}
+              label={`${event.description}の明細`}
+              className="wrap-anywhere underline decoration-border underline-offset-4 after:absolute after:inset-0 hover:decoration-ink"
             >
-              {tag.label}
-            </Tip>
+              {event.description}
+            </Link>
+          )}
+          {tag && (
+            <Hint content={tag.tip}>
+              <button
+                type="button"
+                className="relative shrink-0 cursor-pointer rounded border border-border px-1.5 text-[11px] text-muted hover:text-ink"
+              >
+                {tag.label}
+              </button>
+            </Hint>
           )}
         </span>
       </td>
@@ -374,26 +390,17 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         <Amount value={withdrawals} className="text-sm text-ink" />
       </div>
       {forecast.unmappedCards.length > 0 && (
-        <a
+        <Link
           href="/settings"
-          onClick={openSettings}
           className="flex items-center gap-0.5 pt-2 text-xs text-loss underline-offset-2 hover:underline"
         >
           {forecast.unmappedCards.map((card) => card.card.name).join("、")}
           の引き落とし口座が未設定です
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        </a>
+        </Link>
       )}
     </div>
   );
-}
-
-function openSettings(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    return;
-  }
-  event.preventDefault();
-  navigate("/settings");
 }
 
 function DepositRow({
@@ -412,7 +419,7 @@ function DepositRow({
   const tone = balanceTone(min, floor);
   return (
     <tr className={className}>
-      <th scope="row" className={`${td} ${fill} truncate text-left [font-weight:inherit]`}>
+      <th scope="row" className={`${td} ${fill} text-left wrap-anywhere [font-weight:inherit]`}>
         {label}
       </th>
       <td className={`${td} pl-3 text-right`}>
@@ -500,26 +507,17 @@ function NetWorthCard() {
 function MonthCard() {
   const month = shiftMonth(currentMonth(), -1);
   const summary = useApi<MonthlySummary>(`/api/summary?month=${month}`);
-  const href = monthlyHref(month);
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    event.preventDefault();
-    navigate(href);
-  };
   const heading = (
     <div className="flex items-center justify-between">
       <CardTitle>{formatMonth(month)}</CardTitle>
-      <a
-        href={href}
-        onClick={open}
-        aria-label={`${formatMonth(month)}の収支の詳細`}
+      <Link
+        href={monthlyHref(month)}
+        label={`${formatMonth(month)}の収支の詳細`}
         className="flex h-11 items-center gap-0.5 rounded-lg pr-1.5 pl-3 text-[13px] text-accent md:h-9"
       >
         <span className="hidden md:inline">詳細</span>
         <ChevronRight size={18} strokeWidth={1.75} aria-hidden />
-      </a>
+      </Link>
     </div>
   );
   return (
@@ -619,7 +617,7 @@ function AllocationCard() {
         {slices.map((slice) => (
           <li key={slice.label} className="flex items-center gap-2.5">
             <span aria-hidden className={`size-2 shrink-0 rounded-[2px] ${slice.series.swatch}`} />
-            <span className="min-w-0 grow truncate">{slice.label}</span>
+            <span className="min-w-0 grow wrap-anywhere">{slice.label}</span>
             <Amount value={slice.amount} />
             <span className="num w-10 text-right text-muted">
               {formatPercent(slice.amount / total, "negative", 0)}

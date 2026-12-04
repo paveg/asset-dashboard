@@ -14,6 +14,7 @@ import {
 // A transaction of a bank account. An outflow is negative. counterpart is
 // the other side of a transfer, when it names a known account.
 export type BankTransaction = {
+  externalId: string;
   accountExternalId: string;
   date: IsoDate;
   amount: Yen;
@@ -25,14 +26,16 @@ export type BankTransaction = {
 };
 
 // The payments a series made in the due months it paid, which an expected
-// payment repeats: how many months, the first and last payment, and the
-// least and most a payment moved.
+// payment repeats: how many months, the first and last payment, the least
+// and most a payment moved, and the payments themselves by externalId, in
+// the order they posted.
 export type SeriesHistory = {
   months: number;
   first: IsoDate;
   last: IsoDate;
   least: Yen;
   most: Yen;
+  payments: string[];
 };
 
 // Where a due date on a Saturday or Sunday moves: to the Monday after, as a
@@ -289,11 +292,10 @@ export function cautiousAmounts(
 }
 
 export function seriesHistory(series: MonthlySeries): SeriesHistory {
-  const paid = [...series.paidByMonth.values()].flat();
-  const dates = paid.map((row) => row.date).toSorted(compare);
+  const paid = [...series.paidByMonth.values()].flat().toSorted((a, b) => compare(a.date, b.date));
   const sizes = paid.map((row) => Math.abs(row.amount));
-  const [first] = dates;
-  const last = dates.at(-1);
+  const first = paid[0]?.date;
+  const last = paid.at(-1)?.date;
   // monthlySeries keeps only series with a paid month.
   if (!first || !last) throw new Error("a series without payments");
   return {
@@ -302,6 +304,7 @@ export function seriesHistory(series: MonthlySeries): SeriesHistory {
     last,
     least: v.parse(yenSchema, Math.min(...sizes)),
     most: v.parse(yenSchema, Math.max(...sizes)),
+    payments: paid.map((row) => row.externalId),
   };
 }
 
