@@ -104,6 +104,30 @@ it("counts a payday that a weekend moved into the month before the history", () 
   ).toEqual(["2026-12-01"]);
 });
 
+it("expects a salary whose amount swings by more than its steadiness allows, at its least", () => {
+  // Paid on the 15th, moved to Friday 11-13 before a weekend.
+  const history = [
+    income("2026-09-15", { amount: yen(200_000) }),
+    income("2026-10-15", { amount: yen(496_000) }),
+    income("2026-11-13", { amount: yen(310_000) }),
+  ];
+
+  expect(expected(history).map(({ date, amount }) => ({ date, amount }))).toEqual([
+    { date: "2026-12-15", amount: 200_000 },
+    { date: "2027-01-15", amount: 200_000 },
+  ]);
+});
+
+it("does not expect another income whose amount swings like that", () => {
+  const history = [
+    income("2026-09-15", { amount: yen(200_000), categoryMinor: "事業・副業" }),
+    income("2026-10-15", { amount: yen(496_000), categoryMinor: "事業・副業" }),
+    income("2026-11-13", { amount: yen(310_000), categoryMinor: "事業・副業" }),
+  ];
+
+  expect(expected(history)).toEqual([]);
+});
+
 it("expects the least of the latest three months", () => {
   const history = [
     income("2026-09-25", { amount: yen(280_000) }),
@@ -458,6 +482,9 @@ it("does not expect an income that missed last month's payday", () => {
 });
 
 it("expects what main expected before the income gates moved onto monthly-series.ts", () => {
+  // A 給与 no longer has to pay steadily, which main required, so these
+  // incomes take another category of income to compare like with like.
+  const other = { categoryMinor: "事業・副業" };
   const random = seeded(11);
   const differing: string[] = [];
   for (let run = 0; run < 3000; run++) {
@@ -473,12 +500,12 @@ it("expects what main expected before the income gates moved onto monthly-series
         const date = addDays(due, random() < 0.2 ? Math.floor(random() * 15) - 10 : 0);
         if (date > today) continue;
         transactions.push(
-          income(date, { amount: yen(Math.round(usual * (0.7 + 0.6 * random()))) }),
+          income(date, { ...other, amount: yen(Math.round(usual * (0.7 + 0.6 * random()))) }),
         );
       }
       if (random() < 0.3) {
         const date = addDays(day(`${month}-01`), Math.floor(random() * 28));
-        if (date <= today) transactions.push(income(date, { amount: yen(600_000) }));
+        if (date <= today) transactions.push(income(date, { ...other, amount: yen(600_000) }));
       }
       // Another bank's spending, of which none is the user's own move.
       for (let i = Math.floor(random() * 6); i > 0; i--) {

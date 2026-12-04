@@ -34,6 +34,11 @@ export type ExpectedIncome = {
 // MoneyForward's income category, and its minors that do not recur.
 export const INCOME_MAJOR = "収入";
 const IRREGULAR_MINORS: ReadonlySet<string> = new Set(["一時所得", "不明な入金"]);
+// MoneyForward's own category for wages. A salary swings with overtime,
+// allowances and deductions, so it need not pay steadily (see paysSteadily),
+// which only screens out inflows that merely look monthly. It is still
+// expected at its least (see cautiousAmounts).
+const SALARY_MINOR = "給与";
 // A salary may be paid up to 10 days early, before the year-end or Golden
 // Week holidays.
 export const INCOME_SERIES: SeriesKind = {
@@ -98,7 +103,11 @@ export function expectedIncomes({
 }
 
 export function paysLikeIncome(series: MonthlySeries, today: IsoDate): boolean {
-  return paysRegularly(series, today) && paysSteadily(series) && paysStill(series, today);
+  return (
+    paysRegularly(series, today) &&
+    (series.categoryMinor === SALARY_MINOR || paysSteadily(series)) &&
+    paysStill(series, today)
+  );
 }
 
 // What a series of inflows is expected to bring from today through `to`.
