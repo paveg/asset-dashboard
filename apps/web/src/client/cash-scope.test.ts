@@ -19,6 +19,7 @@ import {
   isWithdrawal,
   lowDay,
   parseStoredScope,
+  reserveSummary,
   shortfalls,
   viewOf,
   withdrawalTag,
@@ -442,4 +443,13 @@ describe("eventHref", () => {
     });
     expect(viewOfHref(withdrawal({ kind: "confirmed" }))).toBeNull();
   });
+});
+
+it("shows the margin at the minimum, including its date", () => {
+  expect(reserveSummary(scope(150000))).toBe(
+    "全口座合計の最低残高日 2026/12/10\n余裕額 ¥50,000（最低確保残高 ¥100,000）",
+  );
+  expect(reserveSummary(scope(90000))).toBe(
+    "全口座合計の最低残高日 2026/12/10\n不足額 ¥10,000（最低確保残高 ¥100,000）",
+  );
 });

@@ -1,8 +1,8 @@
 import type { LatestAssets } from "@asset-dashboard/db/types";
 import { RefreshCw } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { useState, useEffect, type MouseEvent, type ReactNode } from "react";
 import { useApi } from "./api.ts";
-import { formatDay } from "./dates.ts";
+import { cashFlowFreshness, formatDay } from "./dates.ts";
 import { navigate, ROUTES, type Route } from "./router.ts";
 import { Tip } from "./ui.tsx";
 
@@ -30,7 +30,10 @@ export function Shell({ current, children }: { current: Route; children: ReactNo
               </NavLink>
             ))}
           </nav>
-          <AsOf />
+          <div className="flex min-h-16 flex-col items-end justify-center text-right text-xs text-muted sm:min-h-12 md:max-lg:col-span-3 md:max-lg:min-h-8 md:max-lg:flex-row md:max-lg:items-center md:max-lg:gap-4 lg:col-start-3">
+            <AsOf />
+            <Freshness />
+          </div>
         </header>
         <main className="flex flex-col gap-4 md:gap-6">{children}</main>
       </div>
@@ -87,7 +90,28 @@ function NavLink({
   );
 }
 
-// The date of the newest balance, so a stale screen says so.
+function Freshness() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const read = useApi<{ fetchedAt: string | null }>("/api/assets/freshness", now.getTime());
+  if (read.status === "loading") return null;
+  const { label, overdue } = cashFlowFreshness(
+    read.status === "ready" ? read.data.fetchedAt : null,
+    now,
+  );
+  return (
+    <div>
+      {label}
+      {overdue && (
+        <div className="text-loss md:max-lg:ml-4 md:max-lg:inline">入出金の取得が遅れています</div>
+      )}
+    </div>
+  );
+}
+
 function AsOf() {
   const assets = useApi<LatestAssets | null>("/api/assets");
   if (assets.status !== "ready" || assets.data === null) return null;

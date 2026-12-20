@@ -1,5 +1,6 @@
 {
   "routes": {
+    "/api/assets/freshness": { "fetchedAt": "2026-12-09T00:00:00.000Z" },
     "/api/assets": {
       "date": "2026-12-09",
       "oldestDate": "2026-12-08",

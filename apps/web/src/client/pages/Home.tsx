@@ -17,6 +17,7 @@ import {
   eventKeys,
   eventTag,
   floorSentence,
+  reserveSummary,
   isWithdrawal,
   lowDay,
   parseStoredScope,
@@ -32,7 +33,7 @@ import {
 } from "../cash-scope.ts";
 import { toSlices } from "../allocation.ts";
 import { AllocationBar } from "../charts/AllocationBar.tsx";
-import { CashChart } from "../charts/CashChart.tsx";
+import { CashChart, cashReadoutHeight } from "../charts/CashChart.tsx";
 import { Sparkline } from "../charts/Sparkline.tsx";
 import { currentMonth, formatAxisMonth, formatDay, formatMonth, shiftMonth } from "../dates.ts";
 import { balanceTone, formatPercent, formatYen, savingsRate, toneClass, toneOf } from "../money.ts";
@@ -139,9 +140,10 @@ function CashSkeleton({ style }: { style: ReturnType<typeof useSettledHeight>["s
         </div>
         <div className={`min-w-0 ${depositsCell}`}>
           <DepositsSkeleton />
+          <div aria-hidden className="mt-2 h-10 animate-pulse rounded-md bg-track" />
         </div>
         <div className={`flex flex-col gap-1.5 ${chartCell}`}>
-          <div className="flex h-15 flex-col justify-end">
+          <div className={`flex flex-col justify-end ${cashReadoutHeight}`}>
             <TextSkeleton sample="00/00（月）" className="num text-[11px]" />
             <TextSkeleton sample="¥0,000,000" className="num text-[15px] leading-5 font-semibold" />
           </div>
@@ -428,13 +430,18 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
           />
         ))}
         <DepositRow
-          label="合計"
+          label="全口座合計"
           balance={forecast.total.startBalance}
           min={forecast.total.minBalance}
           floor={forecast.total.floor}
           className="font-semibold"
         />
       </DepositsFrame>
+      <p
+        className={`pt-2 text-sm whitespace-pre-line ${forecast.total.minBalance < forecast.total.floor ? "text-loss" : "text-muted"}`}
+      >
+        {reserveSummary(forecast.total)}
+      </p>
       {forecast.unmappedCards.length > 0 && (
         <Link
           href="/settings"

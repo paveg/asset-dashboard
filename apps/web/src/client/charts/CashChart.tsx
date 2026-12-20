@@ -7,6 +7,8 @@ import { formatDay, formatDayWithWeekday } from "../dates.ts";
 import { balanceTone, formatYen, toneOf } from "../money.ts";
 import { Amount, Hint } from "../ui.tsx";
 
+export const cashReadoutHeight = "min-h-20 sm:min-h-15";
+
 const TOP = 10;
 const BOTTOM = 6;
 
@@ -44,7 +46,7 @@ export function CashChart({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="grid min-h-15">
+      <div className={`grid ${cashReadoutHeight}`}>
         {days.map((day, index) => (
           <Readout
             key={day.date}

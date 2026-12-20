@@ -38,7 +38,7 @@ const ALL = VIEWPORTS.map((viewport) => viewport.width);
 // phone wraps long flow names in the chart's readout as the fonts fall. A
 // return visit holds the height they took.
 const PAGES = [
-  { name: "ホーム", path: "/", firstVisit: [768] },
+  { name: "ホーム", path: "/", firstVisit: [390, 768] },
   { name: "ホーム（安全ライン割れ）", path: "/", firstVisit: [], routes: fixtures.tight },
   { name: "収支", path: "/monthly?month=2026-11", firstVisit: ALL },
   { name: "明細", path: "/transactions?month=2026-11", firstVisit: ALL },
@@ -238,7 +238,44 @@ const plot = `${cash} .cursor-crosshair`;
 const readout = `${cash} :has(+ .cursor-crosshair)`;
 const readoutText = (page) => page.locator(readout).innerText();
 
+const separateMinima = structuredClone(fixtures.routes["/api/cash-forecast"]);
+separateMinima.total.floor = 180_000;
+separateMinima.banks.find((bank) => bank.account.externalId === "bank-b").floor = 280_000;
+
 const INTERACTIONS = [
+  {
+    name: "ホーム: B銀行の不足と全口座合計の余裕額を区別できる",
+    viewport: VIEWPORTS[0],
+    routes: {
+      "/api/cash-forecast": withFlows(separateMinima, "bank-b", [
+        { ...manual(907, "2026-12-28", -50_000, "家賃"), accountExternalId: "bank-b" },
+      ]),
+    },
+    run: async ({ page, heldVisit }) => {
+      const { cls, move } = await heldVisit("/");
+      const card = page.locator(cash);
+      await card.getByRole("tab", { name: "B銀行" }).tap();
+      const chart = await readoutText(page);
+      const summary = card.locator("p").filter({ hasText: "全口座合計" });
+      const text = await summary.innerText();
+      const fits = await summary.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const height = el.clientHeight - parseFloat(style.paddingTop);
+        return el.scrollWidth <= el.clientWidth && height === 2 * parseFloat(style.lineHeight);
+      });
+      const ok =
+        cls <= MAX_CLS &&
+        fits &&
+        chart.includes("12/28") &&
+        chart.includes("¥250,000") &&
+        (await card.innerText()).includes("安全ライン ¥280,000 を下回ります") &&
+        text.includes("全口座合計の最低残高日 2026/12/15\n余裕額 ¥883,000");
+      return [
+        ok,
+        `CLS ${cls.toFixed(4)}, moved ${move.px}px, ${JSON.stringify(chart)}, ${JSON.stringify(text)}`,
+      ];
+    },
+  },
   {
     name: "ホーム: 予定を開いてから再訪",
     viewport: VIEWPORTS[0],

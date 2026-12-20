@@ -17,7 +17,7 @@ import {
   savedOf,
   type Draft,
 } from "../card-settings.ts";
-import { bankLabels, type BankLabels } from "../cash-scope.ts";
+import { bankLabels, type CashForecast, type BankLabels } from "../cash-scope.ts";
 import {
   Card,
   CardTitle,
@@ -39,15 +39,80 @@ const OFFSET_OPTIONS = WITHDRAWAL_MONTH_OFFSETS.map((offset) => ({
 
 export function SettingsPage() {
   return (
-    <Card label="カード" className="gap-2">
-      <div className="flex items-center gap-1">
-        <CardTitle>カード</CardTitle>
-        <InfoButton label="カードの設定について">
-          締め日までの利用分を、引き落とし月の引き落とし日に引き落とし口座から引きます。土日は翌営業日です。
-        </InfoButton>
-      </div>
-      <Cards />
-    </Card>
+    <>
+      <Card label="最低確保残高" className="gap-2">
+        <CardTitle>最低確保残高</CardTitle>
+        <p className="text-sm text-muted">全口座の合計で確保しておきたい金額を入力してください。</p>
+        <Reserve />
+      </Card>
+      <Card label="カード" className="gap-2">
+        <div className="flex items-center gap-1">
+          <CardTitle>カード</CardTitle>
+          <InfoButton label="カードの設定について">
+            締め日までの利用分を、引き落とし月の引き落とし日に引き落とし口座から引きます。土日は翌営業日です。
+          </InfoButton>
+        </div>
+        <Cards />
+      </Card>
+    </>
+  );
+}
+
+function Reserve() {
+  const forecast = useApi<CashForecast>("/api/cash-forecast");
+  if (forecast.status === "loading")
+    return <div className="h-10 animate-pulse rounded-lg bg-track" />;
+  if (forecast.status === "error") return <LoadError retry={forecast.retry} />;
+  return <ReserveForm initial={forecast.data.total.floor} />;
+}
+
+function ReserveForm({ initial }: { initial: number }) {
+  const [value, setValue] = useState(String(initial));
+  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const floor = Number(value);
+  const valid = /^\d+$/.test(value) && Number.isSafeInteger(floor);
+  const saving = status === "saving";
+  return (
+    <form
+      className="flex flex-wrap items-center gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!valid || saving) return;
+        setStatus("saving");
+        const ok = await putJson("/api/balance-floors", { scope: "total", floor });
+        setStatus(ok ? "saved" : "error");
+      }}
+    >
+      <label className="flex items-center gap-2">
+        <input
+          aria-label="最低確保残高"
+          inputMode="numeric"
+          className="num h-10 w-36 rounded-lg border border-border px-3 text-right"
+          value={value}
+          disabled={saving}
+          aria-invalid={!valid}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setStatus("idle");
+          }}
+        />
+        円
+      </label>
+      <button
+        type="submit"
+        disabled={!valid || saving}
+        className="h-10 rounded-[10px] bg-accent px-3.5 text-sm font-bold text-surface disabled:bg-track disabled:text-muted"
+      >
+        {saving ? "保存中…" : "保存"}
+      </button>
+      <output className="text-sm">
+        {!valid && <span className="text-loss">0以上の整数を入力してください</span>}
+        {status === "saved" && "保存しました"}
+        {status === "error" && (
+          <span className="text-loss">保存できませんでした。もう一度お試しください</span>
+        )}
+      </output>
+    </form>
   );
 }
 

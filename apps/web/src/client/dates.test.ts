@@ -2,6 +2,7 @@ import { isoDateSchema, yearMonthSchema } from "@asset-dashboard/db/types";
 import * as v from "valibot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  cashFlowFreshness,
   currentMonth,
   defaultMonth,
   formatAge,
@@ -99,5 +100,33 @@ describe("currentMonth", () => {
     expect(currentMonth()).toBe("2026-11");
     vi.setSystemTime(new Date("2026-11-30T15:00:00Z"));
     expect(currentMonth()).toBe("2026-12");
+  });
+});
+
+const at = (time: string) => new Date(`2026-12-02T${time}:00+09:00`);
+
+describe("cash flow freshness", () => {
+  it("distinguishes unknown and fresh reads in Japan", () => {
+    expect(cashFlowFreshness(null, at("01:15"))).toEqual({
+      label: "入出金の最終取得 不明",
+      overdue: false,
+    });
+    expect(cashFlowFreshness("2026-12-01T15:30:00Z", at("01:15"))).toEqual({
+      label: "入出金の最終取得 12/2 0:30 JST",
+      overdue: false,
+    });
+  });
+  it.each([
+    ["00:29", "01:14", "01:15"],
+    ["06:59", "07:44", "07:45"],
+    ["12:29", "13:14", "13:15"],
+    ["18:29", "19:14", "19:15"],
+  ])("allows 45 minutes after the slot following %s", (read, before, due) => {
+    expect(cashFlowFreshness(at(read).toISOString(), at(before)).overdue).toBe(false);
+    expect(cashFlowFreshness(at(read).toISOString(), at(due)).overdue).toBe(true);
+  });
+  it("checks yesterday's evening slot across midnight", () => {
+    expect(cashFlowFreshness("2026-12-01T18:29:00+09:00", at("00:05")).overdue).toBe(true);
+    expect(cashFlowFreshness("2026-12-01T18:30:00+09:00", at("00:05")).overdue).toBe(false);
   });
 });

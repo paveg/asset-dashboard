@@ -101,3 +101,17 @@ export function formatAge(instant: string, now: Date): string {
 export function daysBetween(from: IsoDate, to: IsoDate): number {
   return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 }
+
+const crawlMinutes = [30, 7 * 60, 12 * 60 + 30, 18 * 60 + 30];
+const graceMinutes = 45;
+
+export function cashFlowFreshness(fetchedAt: string | null, now: Date) {
+  const cutoff = now.getTime() - graceMinutes * 60_000;
+  const midnight = Date.parse(`${jstDateOf(new Date(cutoff))}T00:00:00+09:00`);
+  const slots = crawlMinutes.map((minutes) => midnight + minutes * 60_000);
+  const due = slots.findLast((slot) => slot <= cutoff) ?? Math.max(...slots) - 86_400_000;
+  return {
+    label: `入出金の最終取得 ${fetchedAt ? formatJstTime(fetchedAt) + " JST" : "不明"}`,
+    overdue: fetchedAt !== null && Date.parse(fetchedAt) < due,
+  };
+}

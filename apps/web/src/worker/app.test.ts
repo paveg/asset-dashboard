@@ -204,6 +204,36 @@ describe("ingest", () => {
     expect(await summary.json()).toMatchObject({ income: 300_000 });
   });
 
+  it("requires a signed-in user to read cash flow freshness", async () => {
+    const path = "/api/assets/freshness";
+    expect((await send(path)).status).toBe(401);
+    expect((await send(path, { token: await sign(ingestClaims) })).status).toBe(403);
+  });
+
+  it("distinguishes a failed freshness query from an empty read history", async () => {
+    const prepare = vi.spyOn(bindings.DB, "prepare").mockImplementationOnce(() => {
+      throw new Error("read failed");
+    });
+    try {
+      expect((await asUser("/api/assets/freshness")).status).toBe(500);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it("records the latest cash flow read even with no transactions", async () => {
+    expect(await readFreshness()).toEqual({ fetchedAt: null });
+    await ingest({
+      ...scrapeResult,
+      transactions: [],
+      cashFlowCoverage: {
+        accountExternalIds: ["bank"],
+        periods: [{ start: "2026-11-01", end: "2026-11-30" }],
+      },
+    });
+    expect(await readFreshness()).toEqual({ fetchedAt: "2026-12-01T00:00:00.000Z" });
+  });
+
   it("reports and logs a month whose page lists none of its stored rows, and keeps them", async () => {
     const november = { start: "2026-11-01", end: "2026-11-30" };
     const cashFlowCoverage = { accountExternalIds: ["bank"], periods: [november] };
@@ -889,6 +919,19 @@ describe("forecast config", () => {
     expect(await (await asUser("/api/manual-flows")).json()).toEqual([]);
   });
 
+  it("loads a zero reserve by default and after clearing a saved reserve", async () => {
+    await ingest(householdScrape);
+
+    expect(await loadTotalFloor()).toBe(0);
+    for (const floor of [120000, 0]) {
+      expect(
+        (await asUser("/api/balance-floors", { method: "PUT", body: { scope: "total", floor } }))
+          .status,
+      ).toBe(200);
+      expect(await loadTotalFloor()).toBe(floor);
+    }
+  });
+
   it("keeps the latest floor of the total and of each bank", async () => {
     await ingest(householdScrape);
     for (const body of [
@@ -913,6 +956,7 @@ describe("forecast config", () => {
   it.each([
     ["a card account", { scope: "account", accountExternalId: "card-main", floor: 1 }],
     ["an account scope without an account", { scope: "account", floor: 1 }],
+    ["a negative total", { scope: "total", floor: -1 }],
     ["an unknown scope", { scope: "bank", floor: 1 }],
   ])("rejects a floor on %s with 400", async (_, body) => {
     await ingest(householdScrape);
@@ -1661,3 +1705,8 @@ describe("the age of the copy", () => {
     expect(november.readAt).toBeNull();
   });
 });
+
+const readFreshness = async () => (await asUser("/api/assets/freshness")).json();
+
+const loadTotalFloor = async () =>
+  (await (await asUser("/api/cash-forecast")).json<CashForecast>()).total.floor;

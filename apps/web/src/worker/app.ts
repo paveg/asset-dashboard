@@ -15,7 +15,7 @@ import {
   listRecurringFlows,
 } from "@asset-dashboard/db/queries/forecast-config";
 import { getHoldings } from "@asset-dashboard/db/queries/holdings";
-import { getLatestAssets } from "@asset-dashboard/db/queries/latest-assets";
+import { getCashFlowFreshness, getLatestAssets } from "@asset-dashboard/db/queries/latest-assets";
 import { getCashflow, getMonthlySummary } from "@asset-dashboard/db/queries/monthly-summary";
 import {
   getInvestmentHistory,
@@ -221,6 +221,9 @@ export function createApp(
         ),
       );
     })
+    .get("/api/assets/freshness", requireUser, async (c) =>
+      c.json(await getCashFlowFreshness(createDb(c.env.DB))),
+    )
     .get("/api/assets", requireUser, async (c) => c.json(await getLatestAssets(createDb(c.env.DB))))
     .get("/api/balance-sheet", requireUser, async (c) =>
       c.json(await getBalanceSheet(createDb(c.env.DB))),
