@@ -17,6 +17,7 @@ import {
   eventKeys,
   eventTag,
   floorSentence,
+  reserveSummary,
   isWithdrawal,
   lowDay,
   parseStoredScope,
@@ -139,6 +140,7 @@ function CashSkeleton({ style }: { style: ReturnType<typeof useSettledHeight>["s
         </div>
         <div className={`min-w-0 ${depositsCell}`}>
           <DepositsSkeleton />
+          <TextSkeleton className="pt-2 text-sm" sample="2026/12/10 最低確保残高との差 ¥50,000" />
         </div>
         <div className={`flex flex-col gap-1.5 ${chartCell}`}>
           <div className="flex h-15 flex-col justify-end">
@@ -435,6 +437,11 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
           className="font-semibold"
         />
       </DepositsFrame>
+      <p
+        className={`pt-2 text-sm ${forecast.total.minBalance < forecast.total.floor ? "text-loss" : "text-muted"}`}
+      >
+        {reserveSummary(forecast.total)}
+      </p>
       {forecast.unmappedCards.length > 0 && (
         <Link
           href="/settings"

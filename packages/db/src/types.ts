@@ -321,7 +321,13 @@ export type ManualFlowInput = v.InferOutput<typeof manualFlowInputSchema>;
 export type ManualFlowRow = ManualFlowInput & { id: number };
 
 export const balanceFloorInputSchema = v.variant("scope", [
-  v.object({ scope: v.literal("total"), floor: yenSchema }),
+  v.object({
+    scope: v.literal("total"),
+    floor: v.pipe(
+      yenSchema,
+      v.check((amount) => amount >= 0),
+    ),
+  }),
   v.object({ scope: v.literal("account"), accountExternalId: nonEmpty, floor: yenSchema }),
 ]);
 export type BalanceFloorInput = v.InferOutput<typeof balanceFloorInputSchema>;

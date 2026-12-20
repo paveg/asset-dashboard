@@ -9,7 +9,7 @@ import type { PaidMonth } from "@asset-dashboard/db/domain/income";
 import type { SeriesHistory } from "@asset-dashboard/db/domain/monthly-series";
 import type { AccountSummary, ExcludedCard } from "@asset-dashboard/db/types";
 import * as v from "valibot";
-import { formatDay } from "./dates.ts";
+import { formatDate, formatDay } from "./dates.ts";
 import { formatYen } from "./money.ts";
 import { transactionsHref } from "./transaction-view.ts";
 
@@ -299,4 +299,11 @@ function eventKey(event: CashEvent): string {
     case "periodic":
       return `periodic-${event.accountExternalId}-${event.categoryMinor}-${event.description}-${event.date}-${event.amount}`;
   }
+}
+
+export function reserveSummary({ minBalance, minDate, floor }: ScopeProjection): string {
+  const difference = minBalance - floor;
+  const margin =
+    difference < 0 ? `不足額 ${formatYen(-difference)}` : `余裕額 ${formatYen(difference)}`;
+  return `${formatDate(minDate)} 最低残高時の${margin}（最低確保残高 ${formatYen(floor)}）`;
 }

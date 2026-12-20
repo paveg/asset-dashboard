@@ -26,9 +26,9 @@ export async function putJson(path: string, body: unknown): Promise<boolean> {
 // the route returns. A route may legitimately answer null (no data yet), so
 // the state tracks which request settled instead of testing the data. A new
 // path or a retry is loading until its own response lands.
-export function useApi<T>(path: string): ApiState<T> {
+export function useApi<T>(path: string, refreshKey?: number): ApiState<T> {
   const [attempt, setAttempt] = useState(0);
-  const request = useMemo(() => ({ path, attempt }), [path, attempt]);
+  const request = useMemo(() => ({ path, attempt, refreshKey }), [path, attempt, refreshKey]);
   const [settled, setSettled] = useState<Settled<T> | null>(null);
 
   useEffect(() => {
@@ -47,7 +47,8 @@ export function useApi<T>(path: string): ApiState<T> {
 
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
 
-  if (settled?.request !== request) return { status: "loading" };
+  if (settled?.request.path !== path || settled.request.attempt !== attempt)
+    return { status: "loading" };
   if (!settled.outcome.ok) return { status: "error", retry };
   return { status: "ready", data: settled.outcome.data };
 }

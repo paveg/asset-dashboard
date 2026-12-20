@@ -1,7 +1,7 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, max, sql } from "drizzle-orm";
 import * as v from "valibot";
 import type { Db } from "../index.ts";
-import { assetSnapshots } from "../schema.ts";
+import { assetSnapshots, cashFlowReads } from "../schema.ts";
 import { yenSchema, type IsoDate, type LatestAssets } from "../types.ts";
 
 // Totals each category over every account's latest snapshot, so an account
@@ -44,4 +44,9 @@ export async function getLatestAssets(db: Db): Promise<LatestAssets | null> {
       amount: v.parse(yenSchema, row.amount),
     })),
   };
+}
+
+export async function getCashFlowFreshness(db: Db) {
+  const [row] = await db.select({ fetchedAt: max(cashFlowReads.fetchedAt) }).from(cashFlowReads);
+  return { fetchedAt: row?.fetchedAt ?? null };
 }
