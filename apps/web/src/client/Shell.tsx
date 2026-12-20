@@ -30,7 +30,7 @@ export function Shell({ current, children }: { current: Route; children: ReactNo
               </NavLink>
             ))}
           </nav>
-          <div className="flex min-h-12 flex-col items-end justify-center text-right text-xs text-muted md:max-lg:col-span-3 md:max-lg:min-h-8 md:max-lg:flex-row md:max-lg:items-center md:max-lg:gap-4 lg:col-start-3">
+          <div className="flex min-h-16 flex-col items-end justify-center text-right text-xs text-muted sm:min-h-12 md:max-lg:col-span-3 md:max-lg:min-h-8 md:max-lg:flex-row md:max-lg:items-center md:max-lg:gap-4 lg:col-start-3">
             <AsOf />
             <Freshness />
           </div>
