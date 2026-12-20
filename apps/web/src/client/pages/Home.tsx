@@ -140,7 +140,7 @@ function CashSkeleton({ style }: { style: ReturnType<typeof useSettledHeight>["s
         </div>
         <div className={`min-w-0 ${depositsCell}`}>
           <DepositsSkeleton />
-          <TextSkeleton className="pt-2 text-sm" sample="2026/12/10 最低確保残高との差 ¥50,000" />
+          <div aria-hidden className="mt-2 h-10 animate-pulse rounded-md bg-track" />
         </div>
         <div className={`flex flex-col gap-1.5 ${chartCell}`}>
           <div className="flex h-15 flex-col justify-end">
@@ -430,7 +430,7 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
           />
         ))}
         <DepositRow
-          label="合計"
+          label="全口座合計"
           balance={forecast.total.startBalance}
           min={forecast.total.minBalance}
           floor={forecast.total.floor}
@@ -438,7 +438,7 @@ function Deposits({ forecast, labelOf }: { forecast: CashForecast; labelOf: Bank
         />
       </DepositsFrame>
       <p
-        className={`pt-2 text-sm ${forecast.total.minBalance < forecast.total.floor ? "text-loss" : "text-muted"}`}
+        className={`pt-2 text-sm whitespace-pre-line ${forecast.total.minBalance < forecast.total.floor ? "text-loss" : "text-muted"}`}
       >
         {reserveSummary(forecast.total)}
       </p>

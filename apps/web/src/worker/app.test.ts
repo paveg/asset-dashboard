@@ -204,6 +204,23 @@ describe("ingest", () => {
     expect(await summary.json()).toMatchObject({ income: 300_000 });
   });
 
+  it("requires a signed-in user to read cash flow freshness", async () => {
+    const path = "/api/assets/freshness";
+    expect((await send(path)).status).toBe(401);
+    expect((await send(path, { token: await sign(ingestClaims) })).status).toBe(403);
+  });
+
+  it("distinguishes a failed freshness query from an empty read history", async () => {
+    const prepare = vi.spyOn(bindings.DB, "prepare").mockImplementationOnce(() => {
+      throw new Error("read failed");
+    });
+    try {
+      expect((await asUser("/api/assets/freshness")).status).toBe(500);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
   it("records the latest cash flow read even with no transactions", async () => {
     expect(await readFreshness()).toEqual({ fetchedAt: null });
     await ingest({

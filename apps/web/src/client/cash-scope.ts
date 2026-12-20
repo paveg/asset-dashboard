@@ -305,5 +305,5 @@ export function reserveSummary({ minBalance, minDate, floor }: ScopeProjection):
   const difference = minBalance - floor;
   const margin =
     difference < 0 ? `不足額 ${formatYen(-difference)}` : `余裕額 ${formatYen(difference)}`;
-  return `${formatDate(minDate)} 最低残高時の${margin}（最低確保残高 ${formatYen(floor)}）`;
+  return `全口座合計の最低残高日 ${formatDate(minDate)}\n${margin}（最低確保残高 ${formatYen(floor)}）`;
 }
